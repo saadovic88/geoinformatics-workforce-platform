@@ -23,7 +23,7 @@ const installTarget = () => {
 export function PwaInstallPrompt() {
   const { isRtl } = useLanguage();
   const { isAuthenticated } = useAuth();
-  const [promptEvent, setPromptEvent] = useState<InstallPromptEvent | null>(null);
+  const [promptEvent, setPromptEvent] = useState<InstallPromptEvent | null>(() => window.__geoinformaticsInstallPrompt || null);
   const [dismissed, setDismissed] = useState(() => sessionStorage.getItem('pwa-install-dismissed') === 'true');
   const [showFallback, setShowFallback] = useState(false);
   const [isInstalling, setIsInstalling] = useState(false);
@@ -31,19 +31,20 @@ export function PwaInstallPrompt() {
   const [hasOpenDialog, setHasOpenDialog] = useState(() => Boolean(document.querySelector('[role="dialog"][aria-modal="true"]')));
 
   useEffect(() => {
-    const receivePrompt = (event: Event) => {
-      event.preventDefault();
-      setPromptEvent(event as InstallPromptEvent);
+    const receivePrompt = () => {
+      setPromptEvent(window.__geoinformaticsInstallPrompt || null);
     };
     const installed = () => {
       sessionStorage.setItem('pwa-install-dismissed', 'true');
       setDismissed(true);
       setPromptEvent(null);
+      window.__geoinformaticsInstallPrompt = undefined;
     };
-    window.addEventListener('beforeinstallprompt', receivePrompt);
+    receivePrompt();
+    window.addEventListener('geoinformatics-install-available', receivePrompt);
     window.addEventListener('appinstalled', installed);
     return () => {
-      window.removeEventListener('beforeinstallprompt', receivePrompt);
+      window.removeEventListener('geoinformatics-install-available', receivePrompt);
       window.removeEventListener('appinstalled', installed);
     };
   }, []);
