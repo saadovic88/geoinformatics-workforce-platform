@@ -54,7 +54,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
   // KPI is intentionally a multi-review process. The three named company
   // leaders submit independent reviews; none of them overwrites another.
   const kpiEvaluators = users.filter((user) =>
-    ['m.badawy@geoinformatics.com', 'amr.soghayar@geoinformatics.com', 'badr.salama@geoinformatics.com']
+    ['m.badawy@geoinformatics.com', 'amr.soghayar@geoinformatics.com', 'badr.ibrahim@geoinformatics.com']
       .includes(user.email.toLowerCase())
   );
 

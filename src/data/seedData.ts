@@ -158,7 +158,7 @@ export const INITIAL_USERS: User[] = [
     username: 'badr.salama',
     nameEn: 'Eng. Badr El Din Salama',
     nameAr: 'م. بدر الدين سلامة',
-    email: 'badr.salama@geoinformatics.com',
+    email: 'badr.ibrahim@geoinformatics.com',
     phone: '+20 104 567 8901',
     jobTitleEn: 'Technical Manager',
     jobTitleAr: 'المدير التقني',

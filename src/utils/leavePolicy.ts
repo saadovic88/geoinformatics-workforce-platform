@@ -24,12 +24,12 @@ export const canSubmitOwnLeave = (user: User | undefined) =>
 export const getLeaveApprovers = (requester: User | undefined, users: User[]): User[] => {
   if (!requester || !canSubmitOwnLeave(requester)) return [];
   const byEmail = (email: string) => users.find((user) => user.email.toLowerCase() === email);
-  const emails = requester.email.toLowerCase() === 'badr.salama@geoinformatics.com' || requester.email.toLowerCase() === 'amr.soghayar@geoinformatics.com'
+  const emails = requester.email.toLowerCase() === 'badr.ibrahim@geoinformatics.com' || requester.email.toLowerCase() === 'amr.soghayar@geoinformatics.com'
     ? ['m.badawy@geoinformatics.com']
     : requester.departmentId === 'gis'
-      ? ['badr.salama@geoinformatics.com', 'amr.soghayar@geoinformatics.com']
+      ? ['badr.ibrahim@geoinformatics.com', 'amr.soghayar@geoinformatics.com']
       : requester.departmentId === 'remote_sensing'
-        ? ['badr.salama@geoinformatics.com', 'amr.soghayar@geoinformatics.com', 'sherif.younes@geoinformatics.com']
+        ? ['badr.ibrahim@geoinformatics.com', 'amr.soghayar@geoinformatics.com', 'sherif.younes@geoinformatics.com']
         : [];
   return emails.map(byEmail).filter((user): user is User => !!user && user.id !== requester.id);
 };

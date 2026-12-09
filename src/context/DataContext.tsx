@@ -1053,9 +1053,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const canCreateForAssignees = hasOnlyApprovedAssignees && (
       currentUser?.roleId === 'sys_admin' ||
       (actorEmail === 'm.badawy@geoinformatics.com' && activeAssignees.every((user) =>
-        ['badr.salama@geoinformatics.com', 'amr.soghayar@geoinformatics.com'].includes(user.email.toLowerCase())
+        ['badr.ibrahim@geoinformatics.com', 'amr.soghayar@geoinformatics.com'].includes(user.email.toLowerCase())
       )) ||
-      (actorEmail === 'badr.salama@geoinformatics.com' && activeAssignees.every(isGisOrRsMember)) ||
+      (actorEmail === 'badr.ibrahim@geoinformatics.com' && activeAssignees.every(isGisOrRsMember)) ||
       (actorEmail === 'amr.soghayar@geoinformatics.com' && activeAssignees.every((user) =>
         user.email.toLowerCase() === 'adel.ahmed@geoinformatics.com' || businessMemberEmails.has(user.email.toLowerCase())
       )));
@@ -1393,9 +1393,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const target = users.find((user) => user.id === record.employeeId);
     const actorEmail = currentUser?.email?.toLowerCase();
     const ceoMayReviewTarget = actorEmail === 'm.badawy@geoinformatics.com' &&
-      ['badr.salama@geoinformatics.com', 'amr.soghayar@geoinformatics.com'].includes(target?.email.toLowerCase() || '');
+      ['badr.ibrahim@geoinformatics.com', 'amr.soghayar@geoinformatics.com'].includes(target?.email.toLowerCase() || '');
     const canReview = currentUser?.roleId === 'sys_admin' ||
-      actorEmail === 'badr.salama@geoinformatics.com' || actorEmail === 'amr.soghayar@geoinformatics.com' || ceoMayReviewTarget;
+      actorEmail === 'badr.ibrahim@geoinformatics.com' || actorEmail === 'amr.soghayar@geoinformatics.com' || ceoMayReviewTarget;
     if (!canReview || record.evaluatorId !== currentUser?.id) return;
     setKpiRecords((prev) => {
       const existingIndex = prev.findIndex((k) => k.id === record.id);

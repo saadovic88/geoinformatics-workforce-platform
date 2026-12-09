@@ -11,7 +11,7 @@ type CVProfile = CVPdfData & { revisions: unknown[] };
 type Field = keyof CVPdfData;
 type LabelKey = 'summary' | 'skills' | 'experience' | 'education' | 'languages' | 'phone' | 'linkedin' | 'portfolio' | 'location';
 
-const ADMIN_EMAILS = new Set(['m.badawy@geoinformatics.com', 'amr.soghayar@geoinformatics.com', 'badr.salama@geoinformatics.com']);
+const ADMIN_EMAILS = new Set(['m.badawy@geoinformatics.com', 'amr.soghayar@geoinformatics.com', 'badr.ibrahim@geoinformatics.com']);
 const fields: Array<[Field, LabelKey, boolean]> = [
   ['professionalSummary', 'summary', true], ['specializations', 'skills', true],
   ['experienceHighlights', 'experience', true], ['educationCertifications', 'education', true],

@@ -28,7 +28,7 @@ interface AuthContextType {
 export const FULL_ACCESS_EMAILS = new Set([
   'm.badawy@geoinformatics.com',
   'amr.soghayar@geoinformatics.com',
-  'badr.salama@geoinformatics.com',
+  'badr.ibrahim@geoinformatics.com',
 ]);
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
