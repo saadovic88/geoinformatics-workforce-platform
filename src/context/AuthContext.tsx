@@ -91,19 +91,23 @@ const AVATAR_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_AVATAR_SIZE_BYTES = 2 * 1024 * 1024;
 const isStoredAvatarPath = (value: string) => !!value && !value.startsWith('/') && !value.startsWith('http') && !value.startsWith('data:');
 
-const getAvatarSignedUrl = async (path: string): Promise<{ url: string; error?: string }> => {
+const getAvatarObjectUrl = async (path: string): Promise<{ url: string; error?: string }> => {
   if (!supabase || !isStoredAvatarPath(path)) return { url: path };
-  const { data, error } = await supabase.storage.from('avatars').createSignedUrl(path, 60 * 60 * 24 * 7);
-  if (error || !data?.signedUrl) {
+  // Download through the authenticated client instead of handing an <img> a
+  // signed URL. This remains private and avoids browser/CDN signed-URL
+  // rendering failures that previously produced initials after a successful
+  // upload.
+  const { data, error } = await supabase.storage.from('avatars').download(path);
+  if (error || !data) {
     return { url: '', error: error?.message || 'The private avatar could not be read.' };
   }
-  return { url: data.signedUrl };
+  return { url: URL.createObjectURL(data) };
 };
 
 const hydrateAvatar = async (profile: ProfileRow): Promise<User> => {
   const user = fromProfile(profile);
   if (!supabase || !isStoredAvatarPath(user.avatarUrl)) return user;
-  const result = await getAvatarSignedUrl(user.avatarUrl);
+  const result = await getAvatarObjectUrl(user.avatarUrl);
   if (result.error) console.warn('Unable to load private avatar:', result.error);
   return { ...user, avatarUrl: result.url };
 };
@@ -329,11 +333,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       : await supabase.from('profiles').update({ avatar_url: storagePath }).eq('id', targetUser.id);
     if (persist.error) return { ok: false, message: persist.error.message };
 
-    const signed = await getAvatarSignedUrl(storagePath);
-    if (signed.error) {
-      return { ok: false, message: `The photo was saved but cannot be displayed yet: ${signed.error}` };
-    }
-    const nextUser = { ...targetUser, avatarUrl: signed.url };
+    // Use the exact user-selected file immediately. A later session hydrates
+    // the same private object through the authenticated download above.
+    const nextUser = { ...targetUser, avatarUrl: URL.createObjectURL(file) };
     setUsers((previous) => previous.map((user) => user.id === targetUser.id ? nextUser : user));
     if (targetUser.id === currentUser.id) setCurrentUserState(nextUser);
     return { ok: true };
