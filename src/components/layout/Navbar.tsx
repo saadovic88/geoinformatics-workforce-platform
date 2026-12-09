@@ -75,7 +75,9 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
   }, [isPasswordRecovery]);
 
   // Notifications are private to the intended recipient (or company-wide).
-  const visibleNotifications = notifications.filter((n) => n.userId === currentUser.id || n.userId === 'all');
+  const visibleNotifications = notifications
+    .filter((n) => n.userId === currentUser.id || n.userId === 'all')
+    .sort((first, second) => Date.parse(second.createdAt) - Date.parse(first.createdAt));
   const unreadNotifs = visibleNotifications.filter((n) => !n.isRead);
 
   const getNotificationAudioContext = () => {
@@ -415,7 +417,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
                         onClick={() => {
                           markNotificationRead(notif.id);
                           setShowNotifMenu(false);
-                          onNotificationAction?.(notif.actionUrl);
+                          onNotificationAction?.(notif.actionUrl || `${notif.type}:`);
                         }}
                         className={`p-3.5 text-xs hover:bg-blue-50 dark:hover:bg-slate-800/80 transition cursor-pointer flex gap-3 ${
                           !notif.isRead ? 'bg-blue-50/40 dark:bg-blue-950/30' : ''

@@ -236,7 +236,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setLeaveBalances(byKind('leave_balance') as LeaveBalance[]);
       setTasks(byKind('task') as Task[]);
       setKpiRecords(byKind('kpi') as MonthlyKPIRecord[]);
-      setNotifications(byKind('notification') as NotificationItem[]);
+      setNotifications((byKind('notification') as NotificationItem[]).sort((first, second) => Date.parse(second.createdAt) - Date.parse(first.createdAt)));
       setAuditLogs(byKind('audit') as AuditLogItem[]);
     }
     setCloudReady(true);
@@ -285,7 +285,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const payloads = (kind: CloudKind) => byKind.get(kind) || [];
       if (changed.includes('leave_request')) setLeaveRequests(payloads('leave_request') as LeaveRequest[]);
       if (changed.includes('task')) setTasks(payloads('task') as Task[]);
-      if (changed.includes('notification')) setNotifications(payloads('notification') as NotificationItem[]);
+      if (changed.includes('notification')) setNotifications((payloads('notification') as NotificationItem[]).sort((first, second) => Date.parse(second.createdAt) - Date.parse(first.createdAt)));
       if (changed.includes('attendance')) setAttendanceRecords(payloads('attendance') as AttendanceRecord[]);
       if (changed.includes('zone')) setGeofenceZones(payloads('zone') as GeofenceZone[]);
       if (changed.includes('schedule')) setWorkSchedules(payloads('schedule') as WorkSchedule[]);

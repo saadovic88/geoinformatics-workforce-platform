@@ -34,8 +34,13 @@ const MainAppContent: React.FC = () => {
   const mainViewportRef = useRef<HTMLElement>(null);
 
   const handleNotificationAction = useCallback((actionUrl?: string) => {
-    const [kind, itemId] = (actionUrl || '').split(':');
-    const page: ActivePage = kind === 'task' || kind === 'tasks' ? 'tasks_my'
+    const action = (actionUrl || '').trim();
+    const [kind, itemId] = action.split(':');
+    const page: ActivePage = action === 'tasks_my' || action === 'tasks_kanban' ? 'tasks_my'
+      : action === 'leaves_requests' ? 'leaves_requests'
+      : action === 'attendance_my' ? 'attendance_my'
+      : action === 'kpi_my' ? 'kpi_my'
+      : kind === 'task' || kind === 'tasks' ? 'tasks_my'
       : kind === 'leave' || kind === 'leaves' ? 'leaves_requests'
       : kind === 'attendance' ? 'attendance_my'
       : kind === 'kpi' ? 'kpi_my'
