@@ -74,7 +74,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
 
   // Normalize image source path
   const normalizedSrc = src
-    ? src.startsWith('/') || src.startsWith('http') || src.startsWith('data:')
+    ? src.startsWith('/') || src.startsWith('http') || src.startsWith('data:') || src.startsWith('blob:')
       ? src
       : `/${src}`
     : '';
