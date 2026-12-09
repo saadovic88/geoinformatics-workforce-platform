@@ -25,7 +25,7 @@ export function PwaInstallPrompt() {
   const { isAuthenticated } = useAuth();
   const [promptEvent, setPromptEvent] = useState<InstallPromptEvent | null>(null);
   const [dismissed, setDismissed] = useState(() => sessionStorage.getItem('pwa-install-dismissed') === 'true');
-  const [showHelp, setShowHelp] = useState(false);
+  const [showFallback, setShowFallback] = useState(false);
   const [isInstalling, setIsInstalling] = useState(false);
   const [isNarrowPhone, setIsNarrowPhone] = useState(() => window.matchMedia('(max-width: 639px)').matches);
   const [hasOpenDialog, setHasOpenDialog] = useState(() => Boolean(document.querySelector('[role="dialog"][aria-modal="true"]')));
@@ -76,7 +76,7 @@ export function PwaInstallPrompt() {
   };
   const install = async () => {
     if (!promptEvent) {
-      setShowHelp(true);
+      setShowFallback(true);
       return;
     }
     setIsInstalling(true);
@@ -88,7 +88,6 @@ export function PwaInstallPrompt() {
   };
   const openIosShare = async () => {
     if (!navigator.share) {
-      setShowHelp(true);
       return;
     }
     try {
@@ -101,19 +100,17 @@ export function PwaInstallPrompt() {
   const copy = isRtl
     ? {
         title: 'ثبّت منصة جيوانفورماتكس',
-        description: ios ? 'أضف المنصة إلى الشاشة الرئيسية لتعمل كتطبيق مستقل.' : 'افتح المنصة كتطبيق مستقل من جهازك بضغطة واحدة.',
-        install: `اضغط لتثبيت التطبيق على ${target}`, installing: 'جارٍ فتح نافذة التثبيت...', help: `اضغط لتثبيت التطبيق على ${target}`, iosShare: 'اضغط لفتح قائمة المشاركة',
-        iosHint: 'من قائمة المشاركة اختر «إضافة إلى الشاشة الرئيسية».',
-        browserHint: 'من قائمة المتصفح ⋮ اختر «تثبيت التطبيق» أو «Install app».',
-        unavailable: 'قد يظهر خيار التثبيت بعد فتح المنصة مرة واحدة مع اتصال بالإنترنت.',
+        description: ios ? 'على iPhone وiPad اتبع الخطوتين التاليتين لإضافتها كتطبيق.' : 'ثبّت المنصة كتطبيق مستقل بضغطة واحدة.',
+        install: `تنزيل وتثبيت على ${target}`, installing: 'جارٍ فتح المثبّت…', iosShare: 'فتح قائمة المشاركة',
+        iosStepOne: '1. من Safari اضغط زر المشاركة.', iosStepTwo: '2. اختر «إضافة إلى الشاشة الرئيسية».',
+        browserHint: 'هذا المتصفح لا يعرض المثبّت الآن. من قائمته ⋮ اختر «تثبيت التطبيق» أو «Install app».',
       }
     : {
         title: 'Install Geoinformatics',
-        description: ios ? 'Add the platform to your Home Screen as a standalone app.' : 'Open the platform as a standalone app with one click.',
-        install: `Click to install on ${target}`, installing: 'Opening installer…', help: `Click to install on ${target}`, iosShare: 'Click to open Share menu',
-        iosHint: 'From Share, choose “Add to Home Screen”.',
-        browserHint: 'From your browser menu ⋮, choose “Install app”.',
-        unavailable: 'Installation may appear after opening the platform once while online.',
+        description: ios ? 'On iPhone and iPad, follow these two steps to add the app.' : 'Install the platform as a standalone app in one click.',
+        install: `Download & install on ${target}`, installing: 'Opening installer…', iosShare: 'Open Share menu',
+        iosStepOne: '1. In Safari, tap Share.', iosStepTwo: '2. Choose “Add to Home Screen”.',
+        browserHint: 'This browser is not showing the installer yet. From its ⋮ menu, choose “Install app”.',
       };
 
   return (
@@ -127,15 +124,15 @@ export function PwaInstallPrompt() {
           {ios ? (
             <>
               <button onClick={openIosShare} className="mt-2.5 inline-flex min-h-9 items-center gap-2 rounded-lg bg-blue-700 px-3 text-[11px] font-bold text-white transition hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900"><Share className="h-3.5 w-3.5" />{copy.iosShare}</button>
-              <p className="mt-2 rounded-lg bg-blue-50 px-2.5 py-2 text-[11px] leading-5 text-blue-800 dark:bg-blue-950/50 dark:text-blue-200">{copy.iosHint}</p>
+              <ol className="mt-2 space-y-0.5 rounded-lg bg-blue-50 px-2.5 py-2 text-[11px] leading-5 text-blue-800 dark:bg-blue-950/50 dark:text-blue-200"><li>{copy.iosStepOne}</li><li>{copy.iosStepTwo}</li></ol>
             </>
           ) : (
             <>
               <button onClick={install} disabled={isInstalling} className="mt-2.5 inline-flex min-h-9 items-center gap-2 rounded-lg bg-blue-700 px-3 text-[11px] font-bold text-white transition hover:bg-blue-800 disabled:cursor-wait disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900">
                 {promptEvent ? <Download className="h-3.5 w-3.5" /> : <ExternalLink className="h-3.5 w-3.5" />}
-                {isInstalling ? copy.installing : promptEvent ? copy.install : copy.help}
+                {isInstalling ? copy.installing : copy.install}
               </button>
-              {!promptEvent && (showHelp ? <p className="mt-2 rounded-lg bg-blue-50 px-2.5 py-2 text-[11px] leading-5 text-blue-800 dark:bg-blue-950/50 dark:text-blue-200">{copy.browserHint}<br />{copy.unavailable}</p> : <p className="mt-1.5 text-[10px] text-slate-400">{copy.unavailable}</p>)}
+              {!promptEvent && showFallback && <p className="mt-2 rounded-lg bg-blue-50 px-2.5 py-2 text-[11px] leading-5 text-blue-800 dark:bg-blue-950/50 dark:text-blue-200">{copy.browserHint}</p>}
             </>
           )}
         </div>

@@ -21,11 +21,11 @@ const admin = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVIC
 
 const employees = [
   ['GEO-001','dr.badawy','Dr. Mohamed Badawy','CEO','ceo','executive','m.badawy@geoinformatics.com',null],
-  ['GEO-002','eng.omar','Eng. Mohamed Omar','Co-Founder','co_founder','executive','m.omar@geoinformatics.com',null],
+  ['GEO-002','eng.omar','Eng. Mohamed Omar','Remote Sensing & GIS Consultant','co_founder','executive','m.omar@geoinformatics.com',null],
   ['GEO-003','dr.ghada','Dr. Ghada','Co-Founder','co_founder','executive','dr.ghada@geoinformatics.com',null],
-  ['GEO-004','amr.soghayar','Mr. Amr Elsagher','Administrative Manager','admin_manager','administrative','amr.soghayar@geoinformatics.com',null],
+  ['GEO-004','amr.soghayar','Mr. Amr Elsagher','Business Development Manager','admin_manager','administrative','amr.soghayar@geoinformatics.com',null],
   ['GEO-005','badr.salama','Eng. Badr El Din Salama','Technical Manager','tech_manager','technical','badr.salama@geoinformatics.com',null],
-  ['GEO-006','saad.barghouth','Eng. Saad Barghouth','GIS Manager','gis_manager','gis','saad.barghouth@geoinformatics.com',null],
+  ['GEO-006','saad.barghouth','Eng. Saad Barghouth','GIS Team Leader','gis_manager','gis','saad.barghouth@geoinformatics.com',null],
   ['GEO-007','kyrillos.talaat','Eng. Kyrillos Talaat','Training Manager','gis_specialist','gis','kyrillos.talaat@geoinformatics.com','badr.salama@geoinformatics.com'],
   ['GEO-008','sherif.younes','Eng. Sherif Younes','Remote Sensing Manager','rs_manager','remote_sensing','sherif.younes@geoinformatics.com',null],
   ['GEO-009','ahmed.salah','Eng. Ahmed Salah','Senior Remote Sensing Specialist','senior_specialist','remote_sensing','ahmed.salah@geoinformatics.com','sherif.younes@geoinformatics.com'],
@@ -36,7 +36,7 @@ const employees = [
   ['GEO-014','abdelrahman.mostafa','Eng. Abdelrahman Mostafa','GIS Specialist','gis_specialist','gis','abdelrahman.mostafa@geoinformatics.com','saad.barghouth@geoinformatics.com'],
   ['GEO-015','ahmed.tammam','Eng. Ahmed Tammam','GIS Specialist','gis_specialist','gis','ahmed.tammam@geoinformatics.com','saad.barghouth@geoinformatics.com'],
   ['GEO-016','mohamed.mokhtar','Eng. Mohamed Mokhtar','GIS Specialist','gis_specialist','gis','mohamed.mokhtar@geoinformatics.com','saad.barghouth@geoinformatics.com'],
-  ['GEO-017','adel.ahmed','Adel Ahmed','Administrative Specialist','admin_specialist','administrative','adel.ahmed@geoinformatics.com','amr.soghayar@geoinformatics.com'],
+  ['GEO-017','adel.ahmed','Adel Ahmed','Administration Officer','admin_specialist','administrative','adel.ahmed@geoinformatics.com','amr.soghayar@geoinformatics.com'],
 ];
 
 // Public employee portraits bundled with the application. Keeping this map in
