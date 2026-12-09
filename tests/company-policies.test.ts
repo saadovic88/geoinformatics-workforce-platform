@@ -18,12 +18,13 @@ test('geofence distance and boundary decisions are deterministic', () => {
   assert.equal(evaluateGeofence(30.0444, 31.2357, [{ ...zone, isActive: false }]).isInside, false);
 });
 
-test('executive exempt accounts cannot submit employee leave', () => {
-  for (const email of ['m.badawy@geoinformatics.com', 'amr.soghayar@geoinformatics.com']) {
-    const user = userByEmail(email);
-    assert.equal(isLeaveExempt(user), true);
-    assert.equal(canSubmitOwnLeave(user), false);
-  }
+test('only the CEO is leave-exempt under the approved authority plan', () => {
+  const ceo = userByEmail('m.badawy@geoinformatics.com');
+  const amr = userByEmail('amr.soghayar@geoinformatics.com');
+  assert.equal(isLeaveExempt(ceo), true);
+  assert.equal(canSubmitOwnLeave(ceo), false);
+  assert.equal(isLeaveExempt(amr), false);
+  assert.equal(canSubmitOwnLeave(amr), true);
 });
 
 test('co-founders are monitoring-only and never enter approval chains', () => {
@@ -35,11 +36,11 @@ test('co-founders are monitoring-only and never enter approval chains', () => {
   }
 });
 
-test('GIS leave requires the three company approvers plus the GIS head', () => {
+test('GIS leave follows the approved Badr and Amr route', () => {
   const requester = INITIAL_USERS.find((user) => user.departmentId === 'gis' && user.roleId === 'gis_specialist');
   assert.ok(requester);
   const approvers = getLeaveApprovers(requester, INITIAL_USERS);
-  assert.deepEqual(new Set(approvers.map((user) => user.roleId)), new Set(['ceo', 'admin_manager', 'tech_manager', 'gis_manager']));
+  assert.deepEqual(new Set(approvers.map((user) => user.roleId)), new Set(['admin_manager', 'tech_manager']));
   assert.equal(approvers.some((user) => user.roleId === 'co_founder'), false);
 });
 

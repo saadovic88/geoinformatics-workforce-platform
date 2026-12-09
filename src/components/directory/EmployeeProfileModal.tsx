@@ -39,7 +39,7 @@ interface EmployeeProfileModalProps {
 
 export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({ user, onClose }) => {
   const { attendanceRecords, leaveBalances, leaveRequests, tasks, kpiRecords, auditLogs } = useData();
-  const { currentUser, updateUser, isFullAccessUser } = useAuth();
+  const { currentUser, updateUser, uploadAvatar, isFullAccessUser } = useAuth();
   const { t, isRtl } = useLanguage();
 
   const [activeTab, setActiveTab] = useState<
@@ -93,19 +93,15 @@ export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({ user
     }
   };
 
-  const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const dataUrl = event.target?.result as string;
-        if (dataUrl) {
-          updateUser({ ...user, avatarUrl: dataUrl });
-          setSavedSuccess(true);
-          setTimeout(() => setSavedSuccess(false), 2500);
-        }
-      };
-      reader.readAsDataURL(file);
+      const result = await uploadAvatar(file, user);
+      if (result.ok) {
+        setSavedSuccess(true);
+        setTimeout(() => setSavedSuccess(false), 2500);
+      }
     }
   };
 
@@ -171,7 +167,7 @@ export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({ user
                 type="file"
                 accept="image/*"
                 className="hidden"
-                onChange={handleAvatarUpload}
+                onChange={(event) => { void handleAvatarUpload(event); }}
               />
             </div>
             <div>

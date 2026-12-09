@@ -20,6 +20,8 @@ import {
   VolumeX,
   BellRing,
   RefreshCw,
+  Camera,
+  LoaderCircle,
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { CompanyLogo } from '../common/CompanyLogo';
@@ -34,7 +36,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutModal, onNotificationAction }) => {
-  const { currentUser, users, logout, isPasswordRecovery, finishPasswordRecovery } = useAuth();
+  const { currentUser, users, logout, uploadAvatar, isPasswordRecovery, finishPasswordRecovery } = useAuth();
   const { todayAttendance, checkIn, notifications, markNotificationRead, markAllNotificationsRead, refreshCompanyData, isSyncing, lastSyncedAt } = useData();
   const { language, setLanguage, t, isRtl } = useLanguage();
   const { isDark, toggleTheme } = useTheme();
@@ -47,9 +49,26 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
   const [pushPermission, setPushPermission] = useState(getPushPermission);
   const [pushStatus, setPushStatus] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
+  const [avatarNotice, setAvatarNotice] = useState<string | null>(null);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
   const knownUnreadIds = useRef<Set<string> | null>(null);
   const notificationAudioContext = useRef<AudioContext | null>(null);
   const notificationAudioUnlocked = useRef(false);
+
+  const handleAvatarSelection = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || isUploadingAvatar) return;
+    setIsUploadingAvatar(true);
+    setAvatarNotice(null);
+    const result = await uploadAvatar(file);
+    setIsUploadingAvatar(false);
+    setAvatarNotice(result.ok
+      ? (isRtl ? 'تم تحديث الصورة الشخصية.' : 'Profile photo updated.')
+      : (result.message || (isRtl ? 'تعذر تحديث الصورة.' : 'Could not update photo.')));
+    window.setTimeout(() => setAvatarNotice(null), 3500);
+  };
 
   useEffect(() => {
     if (isPasswordRecovery) setShowPasswordModal(true);
@@ -469,16 +488,26 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
                 } mt-2 w-64 bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200 dark:border-slate-800 py-2 z-50 animate-in fade-in`}
               >
                 <div className="px-4 py-2 border-b border-slate-100 dark:border-slate-800">
-                  <p className="font-bold text-slate-900 dark:text-slate-100 text-xs truncate">
-                    {isRtl ? currentUser.nameAr : currentUser.nameEn}
-                  </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{currentUser.email}</p>
-                  <span className="inline-block mt-1.5 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-semibold">
-                    {isRtl ? currentUser.jobTitleAr : currentUser.jobTitleEn}
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <div className="relative shrink-0">
+                      <UserAvatar src={currentUser.avatarUrl} name={isRtl ? currentUser.nameAr : currentUser.nameEn} size="md" rounded="full" />
+                      <button type="button" onClick={() => avatarInputRef.current?.click()} disabled={isUploadingAvatar} className="absolute -bottom-1 -right-1 grid h-5 w-5 place-items-center rounded-full border-2 border-white bg-blue-600 text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-60 dark:border-slate-900" title={isRtl ? 'تغيير الصورة الشخصية' : 'Change profile photo'}>
+                        {isUploadingAvatar ? <LoaderCircle className="h-3 w-3 animate-spin" /> : <Camera className="h-3 w-3" />}
+                      </button>
+                      <input ref={avatarInputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(event) => { void handleAvatarSelection(event); }} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-900 dark:text-slate-100 text-xs truncate">{isRtl ? currentUser.nameAr : currentUser.nameEn}</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{currentUser.email}</p>
+                      <span className="inline-block mt-1.5 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-semibold">{isRtl ? currentUser.jobTitleAr : currentUser.jobTitleEn}</span>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="p-1">
+                  <button type="button" onClick={() => avatarInputRef.current?.click()} disabled={isUploadingAvatar} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60 dark:text-slate-200 dark:hover:bg-slate-800">
+                    {isUploadingAvatar ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5" />} {isRtl ? 'تغيير صورتي الشخصية' : 'Change my profile photo'}
+                  </button>
                   <button type="button" onClick={() => { setShowUserMenu(false); setShowPasswordModal(true); }} className="w-full rounded-lg px-3 py-2 text-start text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
                     {isRtl ? 'تغيير كلمة المرور' : 'Change password'}
                   </button>
@@ -493,6 +522,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
                     <span>{t('signOut')}</span>
                   </button>
                 </div>
+                {avatarNotice && <p role="status" className="mx-3 mb-2 rounded-lg bg-slate-50 px-2.5 py-2 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{avatarNotice}</p>}
               </div>
             )}
           </div>

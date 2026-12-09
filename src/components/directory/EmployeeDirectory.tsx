@@ -21,7 +21,7 @@ import { exportToCSV, exportIndividualEmployeeDossierCSV } from '../../utils/exp
 import { UserAvatar } from '../common/UserAvatar';
 
 export const EmployeeDirectory: React.FC = () => {
-  const { users, updateUser, isFullAccessUser } = useAuth();
+  const { users, uploadAvatar, isFullAccessUser } = useAuth();
   const { attendanceRecords, kpiRecords, leaveBalances, leaveRequests, tasks } = useData();
   const { t, isRtl } = useLanguage();
 
@@ -47,18 +47,13 @@ export const EmployeeDirectory: React.FC = () => {
     );
   }
 
-  const handleCardPhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCardPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (file && uploadingEmpId) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const dataUrl = event.target?.result as string;
-        const targetUser = users.find((u) => u.id === uploadingEmpId);
-        if (dataUrl && targetUser) {
-          updateUser({ ...targetUser, avatarUrl: dataUrl });
-        }
-      };
-      reader.readAsDataURL(file);
+      const targetUser = users.find((u) => u.id === uploadingEmpId);
+      if (targetUser) await uploadAvatar(file, targetUser);
+      setUploadingEmpId(null);
     }
   };
 
@@ -287,7 +282,7 @@ export const EmployeeDirectory: React.FC = () => {
         type="file"
         accept="image/*"
         className="hidden"
-        onChange={handleCardPhotoUpload}
+                onChange={(event) => { void handleCardPhotoUpload(event); }}
       />
     </div>
   );

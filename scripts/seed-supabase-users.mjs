@@ -26,7 +26,7 @@ const employees = [
   ['GEO-004','amr.soghayar','Mr. Amr Elsagher','Administrative Manager','admin_manager','administrative','amr.soghayar@geoinformatics.com',null],
   ['GEO-005','badr.salama','Eng. Badr El Din Salama','Technical Manager','tech_manager','technical','badr.salama@geoinformatics.com',null],
   ['GEO-006','saad.barghouth','Eng. Saad Barghouth','GIS Manager','gis_manager','gis','saad.barghouth@geoinformatics.com',null],
-  ['GEO-007','kyrillos.talaat','Eng. Kyrillos Talaat','Training Manager','training_manager','training','kyrillos.talaat@geoinformatics.com',null],
+  ['GEO-007','kyrillos.talaat','Eng. Kyrillos Talaat','Training Manager','gis_specialist','gis','kyrillos.talaat@geoinformatics.com','badr.salama@geoinformatics.com'],
   ['GEO-008','sherif.younes','Eng. Sherif Younes','Remote Sensing Manager','rs_manager','remote_sensing','sherif.younes@geoinformatics.com',null],
   ['GEO-009','ahmed.salah','Eng. Ahmed Salah','Senior Remote Sensing Specialist','senior_specialist','remote_sensing','ahmed.salah@geoinformatics.com','sherif.younes@geoinformatics.com'],
   ['GEO-010','abdelrahman.nassar','Eng. Abdelrahman Nassar','Senior Remote Sensing Specialist','senior_specialist','remote_sensing','abdelrahman.nassar@geoinformatics.com','sherif.younes@geoinformatics.com'],

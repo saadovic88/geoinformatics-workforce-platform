@@ -16,16 +16,9 @@ import {
 } from '../types';
 import { dispatchPushNotification } from '../lib/pushNotifications';
 import {
-  INITIAL_ATTENDANCE,
   INITIAL_GEOFENCE_ZONES,
   INITIAL_HOLIDAYS,
-  INITIAL_LEAVE_BALANCES,
-  INITIAL_LEAVE_REQUESTS,
-  INITIAL_MONTHLY_KPIS,
-  INITIAL_NOTIFICATIONS,
-  INITIAL_TASKS,
   INITIAL_WORK_SCHEDULES,
-  INITIAL_AUDIT_LOGS,
   INITIAL_USERS,
 } from '../data/seedData';
 import { evaluateGeofence, calculateHaversineDistanceMeters, getCurrentCoordinates } from '../utils/geoUtils';
@@ -113,22 +106,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return seedUser ? users.find((user) => user.employeeCode === seedUser.employeeCode)?.id || normalizedId : normalizedId;
   };
 
-  const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>(() => {
-    const saved = localStorage.getItem('geo_attendance_data');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return parsed
-            .filter((r: AttendanceRecord) => r.employeeId !== 'emp_adel')
-            .map((r: AttendanceRecord) => ({ ...r, employeeId: mapLegacyId(r.employeeId) }));
-        }
-      } catch (e) {
-        console.error(e);
-      }
-    }
-    return INITIAL_ATTENDANCE;
-  });
+  // Operational records always start empty until the live Supabase source is
+  // loaded. This prevents pre-go-live demo data from briefly appearing.
+  const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
 
   const [geofenceZones, setGeofenceZones] = useState<GeofenceZone[]>(() => {
     const saved = localStorage.getItem('geo_zones_data');
@@ -145,97 +125,17 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return saved ? JSON.parse(saved) : INITIAL_HOLIDAYS;
   });
 
-  const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>(() => {
-    const saved = localStorage.getItem('geo_leave_requests_data');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return parsed
-            .filter((r: LeaveRequest) => r.employeeId !== 'emp_adel')
-            .map((r: LeaveRequest) => ({
-              ...r,
-              employeeId: mapLegacyId(r.employeeId),
-              approvalSteps: r.approvalSteps,
-            }));
-        }
-      } catch (e) {
-        console.error(e);
-      }
-    }
-    return INITIAL_LEAVE_REQUESTS;
-  });
+  const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
 
-  const [leaveBalances, setLeaveBalances] = useState<LeaveBalance[]>(() => {
-    const saved = localStorage.getItem('geo_leave_balances_data');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return parsed
-            .filter((b: LeaveBalance) => b.employeeId !== 'emp_adel')
-            .map((b: LeaveBalance) => ({ ...b, employeeId: mapLegacyId(b.employeeId) }));
-        }
-      } catch (e) {
-        console.error(e);
-      }
-    }
-    return INITIAL_LEAVE_BALANCES;
-  });
+  const [leaveBalances, setLeaveBalances] = useState<LeaveBalance[]>([]);
 
-  const [tasks, setTasks] = useState<Task[]>(() => {
-    const saved = localStorage.getItem('geo_tasks_data');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return parsed.map((t: Task) => ({
-            ...t,
-            creatorId: mapLegacyId(t.creatorId),
-            assigneeIds: t.assigneeIds
-              .filter((id) => id !== 'emp_adel')
-              .map(mapLegacyId),
-          }));
-        }
-      } catch (e) {
-        console.error(e);
-      }
-    }
-    return INITIAL_TASKS;
-  });
+  const [tasks, setTasks] = useState<Task[]>([]);
 
-  const [kpiRecords, setKpiRecords] = useState<MonthlyKPIRecord[]>(() => {
-    const saved = localStorage.getItem('geo_kpi_data');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return parsed
-            .filter((k: MonthlyKPIRecord) => k.employeeId !== 'emp_adel')
-            .map((k: MonthlyKPIRecord) => ({
-              ...k,
-              employeeId: mapLegacyId(k.employeeId),
-              // Historical single-review records are retained as the CEO's
-              // initial review. New records are scoped to their evaluator.
-              evaluatorId: k.evaluatorId || (k.reviewedBy?.startsWith('emp_') ? k.reviewedBy : 'emp_badawy'),
-            }));
-        }
-      } catch (e) {
-        console.error(e);
-      }
-    }
-    return INITIAL_MONTHLY_KPIS;
-  });
+  const [kpiRecords, setKpiRecords] = useState<MonthlyKPIRecord[]>([]);
 
-  const [notifications, setNotifications] = useState<NotificationItem[]>(() => {
-    const saved = localStorage.getItem('geo_notifs_data');
-    return saved ? JSON.parse(saved) : INITIAL_NOTIFICATIONS;
-  });
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
 
-  const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>(() => {
-    const saved = localStorage.getItem('geo_audit_logs');
-    return saved ? JSON.parse(saved) : INITIAL_AUDIT_LOGS;
-  });
+  const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
 
   type CloudKind = 'attendance' | 'zone' | 'schedule' | 'holiday' | 'leave_request' | 'leave_balance' | 'task' | 'kpi' | 'notification' | 'audit';
   type CloudDocument = { kind: CloudKind; document_id: string; owner_id: string | null; payload: unknown };
@@ -314,7 +214,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsSyncing(true);
     const { data, error } = await supabase
       .from('company_data_documents')
-      .select('kind, document_id, owner_id, payload');
+      .select('kind, document_id, owner_id, payload')
+      .eq('is_archived', false);
     setIsSyncing(false);
     if (error) {
       console.error('Could not refresh central company data from Supabase', error.message);
@@ -364,6 +265,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const { data, error } = await client
         .from('company_data_documents')
         .select('kind, document_id, owner_id, payload')
+        .eq('is_archived', false)
         ;
       if (cancelled || error || !data) return;
       const documents = data as CloudDocument[];
@@ -1136,13 +1038,29 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (taskData.assigneeIds.some((id) => users.find((user) => user.id === id)?.roleId === 'co_founder')) {
       return { ok: false, message: 'Monitoring-only co-founders cannot be assigned operational tasks.' };
     }
-    const directReportIds = new Set(users
-      .filter((user) => user.managerId === currentUser?.id && user.status === 'active')
-      .map((user) => user.id));
-    const isTeamLead = directReportIds.size > 0;
-    const canCreateForAssignees = isFullAccessUser || (isTeamLead && taskData.assigneeIds.every((id) => directReportIds.has(id)));
+    const actorEmail = currentUser?.email?.toLowerCase();
+    const activeAssignees = taskData.assigneeIds
+      .map((id) => users.find((user) => user.id === id))
+      .filter((user): user is User => !!user && user.status === 'active');
+    const isGisOrRsMember = (user: User) =>
+      user.departmentId === 'gis' || user.departmentId === 'remote_sensing';
+    const businessMemberEmails = new Set([
+      'sherif.younes@geoinformatics.com',
+      'abdelrahman.nassar@geoinformatics.com',
+      'ahmed.salah@geoinformatics.com',
+    ]);
+    const hasOnlyApprovedAssignees = activeAssignees.length === taskData.assigneeIds.length;
+    const canCreateForAssignees = hasOnlyApprovedAssignees && (
+      currentUser?.roleId === 'sys_admin' ||
+      (actorEmail === 'm.badawy@geoinformatics.com' && activeAssignees.every((user) =>
+        ['badr.salama@geoinformatics.com', 'amr.soghayar@geoinformatics.com'].includes(user.email.toLowerCase())
+      )) ||
+      (actorEmail === 'badr.salama@geoinformatics.com' && activeAssignees.every(isGisOrRsMember)) ||
+      (actorEmail === 'amr.soghayar@geoinformatics.com' && activeAssignees.every((user) =>
+        user.email.toLowerCase() === 'adel.ahmed@geoinformatics.com' || businessMemberEmails.has(user.email.toLowerCase())
+      )));
     if (!canCreateForAssignees) {
-      return { ok: false, message: 'You can assign tasks only to your direct team members.' };
+      return { ok: false, message: 'Your approved task route does not include one or more selected employees.' };
     }
     const newTask: Task = {
       ...taskData,
@@ -1472,7 +1390,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // KPI Management
   const updateKPIRecord = (record: MonthlyKPIRecord) => {
-    if (!isFullAccessUser) return;
+    const target = users.find((user) => user.id === record.employeeId);
+    const actorEmail = currentUser?.email?.toLowerCase();
+    const ceoMayReviewTarget = actorEmail === 'm.badawy@geoinformatics.com' &&
+      ['badr.salama@geoinformatics.com', 'amr.soghayar@geoinformatics.com'].includes(target?.email.toLowerCase() || '');
+    const canReview = currentUser?.roleId === 'sys_admin' ||
+      actorEmail === 'badr.salama@geoinformatics.com' || actorEmail === 'amr.soghayar@geoinformatics.com' || ceoMayReviewTarget;
+    if (!canReview || record.evaluatorId !== currentUser?.id) return;
     setKpiRecords((prev) => {
       const existingIndex = prev.findIndex((k) => k.id === record.id);
       if (existingIndex === -1) return [...prev, record];

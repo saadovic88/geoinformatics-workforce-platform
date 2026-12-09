@@ -12,6 +12,7 @@ interface AuthContextType {
   logout: () => void;
   hasPermission: (module: string, action: 'view' | 'create' | 'edit' | 'delete' | 'approve' | 'export' | 'manage') => boolean;
   updateUser: (updatedUser: User) => void;
+  uploadAvatar: (file: File, targetUser?: User) => Promise<{ ok: boolean; message?: string }>;
   isAuthenticated: boolean;
   pendingLogoutSummary: boolean;
   setPendingLogoutSummary: (val: boolean) => void;
@@ -86,6 +87,17 @@ const fromProfile = (profile: ProfileRow): User => ({
   lastLogin: profile.last_login_at || undefined, firstLoginPasswordChanged: profile.first_login_password_changed || false,
 });
 
+const AVATAR_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_AVATAR_SIZE_BYTES = 2 * 1024 * 1024;
+const isStoredAvatarPath = (value: string) => !!value && !value.startsWith('/') && !value.startsWith('http') && !value.startsWith('data:');
+
+const hydrateAvatar = async (profile: ProfileRow): Promise<User> => {
+  const user = fromProfile(profile);
+  if (!supabase || !isStoredAvatarPath(user.avatarUrl)) return user;
+  const { data } = await supabase.storage.from('avatars').createSignedUrl(user.avatarUrl, 60 * 60 * 24 * 7);
+  return { ...user, avatarUrl: data?.signedUrl || '' };
+};
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [users, setUsers] = useState<User[]>(() => {
     if (supabase) return [];
@@ -143,8 +155,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         client.from('profiles').select('*').order('name_en'),
       ]);
       if (!alive || !profile) return;
-      setCurrentUserState(fromProfile(profile as ProfileRow));
-      setUsers((directory || []).map((row) => fromProfile(row as ProfileRow)));
+      const [hydratedProfile, hydratedDirectory] = await Promise.all([
+        hydrateAvatar(profile as ProfileRow),
+        Promise.all((directory || []).map((row) => hydrateAvatar(row as ProfileRow))),
+      ]);
+      if (!alive) return;
+      setCurrentUserState(hydratedProfile);
+      setUsers(hydratedDirectory);
       setIsAuthenticated(true);
     };
     loadSession();
@@ -192,9 +209,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         supabase.from('profiles').select('*').order('name_en'),
       ]);
       if (!profile) return false;
-      const mapped = fromProfile(profile as ProfileRow);
+      const [mapped, hydratedDirectory] = await Promise.all([
+        hydrateAvatar(profile as ProfileRow),
+        Promise.all((directory || []).map((row) => hydrateAvatar(row as ProfileRow))),
+      ]);
       setCurrentUser(mapped);
-      setUsers((directory || []).map((row) => fromProfile(row as ProfileRow)));
+      setUsers(hydratedDirectory);
       await supabase.from('profiles').update({ last_login_at: new Date().toISOString() }).eq('id', data.user.id);
       return true;
     }
@@ -271,6 +291,41 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const uploadAvatar = async (file: File, targetUser: User = currentUser) => {
+    if (!AVATAR_MIME_TYPES.has(file.type)) return { ok: false, message: 'Use a JPG, PNG, or WebP image.' };
+    if (file.size > MAX_AVATAR_SIZE_BYTES) return { ok: false, message: 'The image must be 2 MB or smaller.' };
+    const canManageTarget = targetUser.id === currentUser.id || isFullAccessUser;
+    if (!canManageTarget) return { ok: false, message: 'You can change only your own photo.' };
+
+    const extension = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+    const storagePath = `${targetUser.id}/profile.${extension}`;
+    if (!supabase) {
+      const localUrl = URL.createObjectURL(file);
+      const nextUser = { ...targetUser, avatarUrl: localUrl };
+      setUsers((previous) => previous.map((user) => user.id === targetUser.id ? nextUser : user));
+      if (targetUser.id === currentUser.id) setCurrentUserState(nextUser);
+      return { ok: true };
+    }
+
+    const { error: uploadError } = await supabase.storage.from('avatars').upload(storagePath, file, {
+      upsert: true,
+      cacheControl: '604800',
+      contentType: file.type,
+    });
+    if (uploadError) return { ok: false, message: uploadError.message };
+
+    const persist = targetUser.id === currentUser.id
+      ? await supabase.rpc('update_my_avatar_path', { avatar_path: storagePath })
+      : await supabase.from('profiles').update({ avatar_url: storagePath }).eq('id', targetUser.id);
+    if (persist.error) return { ok: false, message: persist.error.message };
+
+    const { data: signed } = await supabase.storage.from('avatars').createSignedUrl(storagePath, 60 * 60 * 24 * 7);
+    const nextUser = { ...targetUser, avatarUrl: signed?.signedUrl || '' };
+    setUsers((previous) => previous.map((user) => user.id === targetUser.id ? nextUser : user));
+    if (targetUser.id === currentUser.id) setCurrentUserState(nextUser);
+    return { ok: true };
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -281,6 +336,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         logout,
         hasPermission,
         updateUser,
+        uploadAvatar,
         isAuthenticated,
         pendingLogoutSummary,
         setPendingLogoutSummary,
