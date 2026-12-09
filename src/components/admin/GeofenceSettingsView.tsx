@@ -17,8 +17,8 @@ export const GeofenceSettingsView: React.FC = () => {
 
   // Active zone editing state
   const activeZone = activeZones.find((z) => z.id === activeZoneId) || activeZones[0];
-  const [lat, setLat] = useState<number>(activeZone?.latitude || 30.0444);
-  const [lon, setLon] = useState<number>(activeZone?.longitude || 31.2357);
+  const [lat, setLat] = useState<number>(activeZone?.latitude || 30.0351022);
+  const [lon, setLon] = useState<number>(activeZone?.longitude || 31.2175823);
   const [radius, setRadius] = useState<number>(activeZone?.radiusMeters || 500);
   const [nameEn, setNameEn] = useState<string>(activeZone?.nameEn || '');
   const [nameAr, setNameAr] = useState<string>(activeZone?.nameAr || '');

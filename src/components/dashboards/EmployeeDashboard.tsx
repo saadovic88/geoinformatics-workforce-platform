@@ -54,8 +54,8 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
   };
 
   const handleSimulateInsideZone = () => {
-    // Exact Cairo HQ
-    checkIn({ latitude: 30.0444, longitude: 31.2357 });
+    // Exact company HQ from the approved office location.
+    checkIn({ latitude: 30.0351022, longitude: 31.2175823 });
   };
 
   const isCheckedIn = !!todayAttendance;
@@ -65,6 +65,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
   // Exact location telemetry is an operational control for the three named
   // company leaders only; validation continues silently for every employee.
   const canViewGeofenceTelemetry = isFullAccessUser;
+  const canViewAttendanceReviewStatus = canViewGeofenceTelemetry || todayAttendance?.status !== 'outside_review';
 
   return (
     <div className="space-y-6">
@@ -138,7 +139,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
               <Clock className="w-4 h-4 text-blue-600" />
               <h2 className="font-bold text-slate-800 text-sm">{t('navMyAttendance')}</h2>
             </div>
-            <span
+            {canViewAttendanceReviewStatus && <span
               className={`text-xs px-2 py-0.5 rounded-full font-bold ${
                 isCheckedIn && !isCheckedOut
                   ? 'bg-emerald-100 text-emerald-800'
@@ -148,7 +149,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
               }`}
             >
               {todayAttendance?.status ? t(todayAttendance.status as any) : isRtl ? 'لم يتم الحضور بعد' : 'Not Checked In'}
-            </span>
+            </span>}
           </div>
 
           {/* Time & Hours Stats */}

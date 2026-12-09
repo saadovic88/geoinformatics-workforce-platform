@@ -43,8 +43,8 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
 
     // Primary center: primary zone or first zone or Cairo
     const primaryZone = zones.find((z) => z.isPrimary) || zones[0];
-    const initialLat = userLat ?? (primaryZone ? primaryZone.latitude : 30.0444);
-    const initialLon = userLon ?? (primaryZone ? primaryZone.longitude : 31.2357);
+    const initialLat = userLat ?? (primaryZone ? primaryZone.latitude : 30.0351022);
+    const initialLon = userLon ?? (primaryZone ? primaryZone.longitude : 31.2175823);
 
     if (!mapInstanceRef.current) {
       const map = L.map(mapContainerRef.current, {

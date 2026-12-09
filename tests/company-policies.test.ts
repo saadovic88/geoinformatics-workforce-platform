@@ -11,9 +11,9 @@ const userByEmail = (email: string) => {
 };
 
 test('geofence distance and boundary decisions are deterministic', () => {
-  assert.equal(calculateHaversineDistanceMeters(30.0444, 31.2357, 30.0444, 31.2357), 0);
-  const zone = { id: 'hq', nameEn: 'HQ', nameAr: 'المقر', latitude: 30.0444, longitude: 31.2357, radiusMeters: 500, isActive: true, isPrimary: true };
-  assert.equal(evaluateGeofence(30.0444, 31.2357, [zone]).isInside, true);
+  assert.equal(calculateHaversineDistanceMeters(30.0351022, 31.2175823, 30.0351022, 31.2175823), 0);
+  const zone = { id: 'hq', nameEn: 'HQ', nameAr: 'المقر', latitude: 30.0351022, longitude: 31.2175823, radiusMeters: 500, isActive: true, isPrimary: true };
+  assert.equal(evaluateGeofence(30.0351022, 31.2175823, [zone]).isInside, true);
   assert.equal(evaluateGeofence(30.1444, 31.3357, [zone]).isInside, false);
   assert.equal(evaluateGeofence(30.0444, 31.2357, [{ ...zone, isActive: false }]).isInside, false);
 });

@@ -16,10 +16,10 @@ import {
 export const INITIAL_GEOFENCE_ZONES: GeofenceZone[] = [
   {
     id: 'zone_cairo_hq',
-    nameEn: 'Geoinformatics HQ - Cairo Technology Campus',
-    nameAr: 'المقر الرئيسي لشركة جيوانفورماتكس - واحة المعادي للتكنولوجيا',
-    latitude: 30.0444,
-    longitude: 31.2357,
+    nameEn: 'Geoinformatics for Information Systems - Headquarters',
+    nameAr: 'المقر الرئيسي لجيوانفورماتكس لنظم المعلومات',
+    latitude: 30.0351022,
+    longitude: 31.2175823,
     radiusMeters: 500,
     isActive: true,
     isPrimary: true,

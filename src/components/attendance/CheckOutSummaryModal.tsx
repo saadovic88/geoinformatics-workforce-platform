@@ -15,7 +15,7 @@ export const CheckOutSummaryModal: React.FC<CheckOutSummaryModalProps> = ({
   onClose,
   isLogoutFlow = false,
 }) => {
-  const { currentUser, completeLogout } = useAuth();
+  const { currentUser, completeLogout, isFullAccessUser } = useAuth();
   const { todayAttendance, checkOut } = useData();
   const { t, isRtl } = useLanguage();
   const [isProcessing, setIsProcessing] = useState(false);
@@ -152,13 +152,13 @@ export const CheckOutSummaryModal: React.FC<CheckOutSummaryModalProps> = ({
                     {record?.earlyLeaveMinutes ?? 0} mins
                   </span>
                 </div>
-                <div className="flex justify-between items-center pt-1 border-t border-slate-200">
+                {(isFullAccessUser || record?.status !== 'outside_review') && <div className="flex justify-between items-center pt-1 border-t border-slate-200">
                   <span>{t('geofenceStatus')}:</span>
                   <span className="font-medium text-emerald-700 flex items-center gap-1">
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
                     {record?.status ? t(record.status as any) : t('withinZone')}
                   </span>
-                </div>
+                </div>}
               </div>
             </div>
           )}
