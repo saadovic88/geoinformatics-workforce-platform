@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../i18n/LanguageContext';
-import { Clock, CheckCircle, AlertTriangle, LogOut, ArrowRight, ShieldCheck } from 'lucide-react';
+import { Clock, CheckCircle, AlertTriangle, LogOut, ShieldCheck, X } from 'lucide-react';
 
 interface CheckOutSummaryModalProps {
   isOpen: boolean;
@@ -49,51 +49,47 @@ export const CheckOutSummaryModal: React.FC<CheckOutSummaryModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4 animate-in fade-in duration-200">
-      <div role="dialog" aria-modal="true" className="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[calc(100dvh-1.5rem)] border border-slate-100 overflow-y-auto text-slate-800">
+      <div role="dialog" aria-modal="true" aria-labelledby="checkout-dialog-title" className="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[calc(100dvh-1.5rem)] overflow-y-auto text-slate-800">
         {/* Header */}
-        <div className="bg-gradient-to-r from-slate-900 to-blue-950 text-white p-4 sm:p-6">
+        <div className="bg-slate-950 text-white px-5 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-blue-500/20 border border-blue-400/30 flex items-center justify-center text-blue-300">
                 <Clock className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-lg font-bold">{t('dailySummary')}</h3>
+                <h3 id="checkout-dialog-title" className="text-base font-bold">{t('dailySummary')}</h3>
                 <p className="text-xs text-blue-200/80">
                   {isRtl ? currentUser.nameAr : currentUser.nameEn} ({currentUser.employeeCode})
                 </p>
               </div>
             </div>
-            <span className="text-xs px-2.5 py-1 rounded-full bg-blue-800/80 text-blue-200 border border-blue-700">
-              {new Date().toLocaleDateString(isRtl ? 'ar-EG' : 'en-US', {
-                weekday: 'short',
-                month: 'short',
-                day: 'numeric',
-              })}
-            </span>
+            <button type="button" onClick={onClose} aria-label={isRtl ? 'إغلاق' : 'Close'} className="grid h-9 w-9 place-items-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white focus:outline-none focus:ring-2 focus:ring-white/70">
+              <X className="h-5 w-5" />
+            </button>
           </div>
         </div>
 
         {/* Content */}
-        <div className="p-4 sm:p-6 space-y-5">
+        <div className="p-5 sm:p-6 space-y-5">
           {!isAlreadyCheckedOut ? (
-            <div className="text-center py-4 space-y-3">
-              <div className="w-12 h-12 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto border border-amber-200">
+            <div className="text-center py-2 space-y-3">
+              <div className="w-11 h-11 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto">
                 <AlertTriangle className="w-6 h-6" />
               </div>
               <h4 className="font-semibold text-slate-900">
                 {isRtl ? 'هل تريد تسجيل الانصراف وحساب ساعات العمل الآن؟' : 'Ready to Check Out & Calculate Daily Hours?'}
               </h4>
-              <p className="text-sm text-slate-500 max-w-sm mx-auto">
+              <p className="text-sm leading-6 text-slate-500 max-w-sm mx-auto">
                 {isRtl
                   ? 'سيتم حساب صافي ساعات العمل، الساعات الأساسية، الإضافي (Overtime)، وفترة الاستراحة وفقاً لسياسة الشركة.'
                   : 'Total hours, break duration, regular working time and overtime will be computed automatically.'}
               </p>
               <div className="pt-2">
-                <button
+                <button type="button"
                   onClick={handlePerformCheckOut}
                   disabled={isProcessing}
-                  className="px-6 py-2.5 rounded-xl bg-blue-600 text-white font-medium hover:bg-blue-700 transition shadow-sm hover:shadow"
+                  className="px-6 py-2.5 rounded-xl bg-blue-600 text-white font-bold hover:bg-blue-700 transition shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
                 >
                   {isProcessing ? t('loading') : t('checkOut')}
                 </button>
@@ -165,7 +161,10 @@ export const CheckOutSummaryModal: React.FC<CheckOutSummaryModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-3">
+        <div className="px-5 py-4 bg-slate-50/80 flex items-center justify-between gap-3">
+          <button type="button" onClick={onClose} className="px-2 py-2 text-sm font-medium text-slate-500 transition hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded-lg">
+            {isRtl ? 'رجوع' : 'Back'}
+          </button>
           {isAlreadyCheckedOut && (
             <button
               onClick={handleFinish}
@@ -182,15 +181,14 @@ export const CheckOutSummaryModal: React.FC<CheckOutSummaryModalProps> = ({
             </button>
           )}
 
-          {!isAlreadyCheckedOut && (
+          {!isAlreadyCheckedOut && isLogoutFlow && (
             <button
               onClick={() => {
-                if (isLogoutFlow) completeLogout();
-                else onClose();
+                completeLogout();
               }}
               className="px-4 py-2 text-sm text-slate-500 hover:text-slate-800 transition"
             >
-              {isLogoutFlow ? (isRtl ? 'تسجيل خروج دون انصراف' : 'Sign Out Without Checkout') : t('cancel')}
+              {isRtl ? 'تسجيل خروج دون انصراف' : 'Sign Out Without Checkout'}
             </button>
           )}
         </div>

@@ -28,7 +28,7 @@ import {
   KeyRound,
   RotateCcw,
 } from 'lucide-react';
-import { exportIndividualEmployeeDossierCSV, triggerPrintReport } from '../../utils/exportUtils';
+import { exportIndividualEmployeeDossierWord, triggerPrintReport } from '../../utils/exportUtils';
 import { UserAvatar } from '../common/UserAvatar';
 import { supabase } from '../../lib/supabase';
 
@@ -195,7 +195,7 @@ export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({ user
           <div className="flex items-center gap-2">
             <button
               onClick={() =>
-                exportIndividualEmployeeDossierCSV(
+                void exportIndividualEmployeeDossierWord(
                   user,
                   userAttendance,
                   userLeaves,
@@ -205,10 +205,10 @@ export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({ user
                 )
               }
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold border border-white/20 transition"
-              title={isRtl ? 'تنزيل ملف الموظف الشامل (CSV)' : 'Download Employee Dossier (CSV)'}
+              title={isRtl ? 'تنزيل ملف الموظف Word' : 'Download employee Word file'}
             >
               <Download className="w-3.5 h-3.5" />
-              <span>{isRtl ? 'تنزيل الملف (CSV)' : 'Export Dossier'}</span>
+              <span>{isRtl ? 'تنزيل ملف Word' : 'Download Word'}</span>
             </button>
             <button
               onClick={triggerPrintReport}

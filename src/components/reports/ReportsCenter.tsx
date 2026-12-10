@@ -24,9 +24,9 @@ import {
 } from 'lucide-react';
 import { UserAvatar } from '../common/UserAvatar';
 import {
-  exportToCSV,
+  exportToExcel,
   exportToJSON,
-  exportIndividualEmployeeDossierCSV,
+  exportIndividualEmployeeDossierWord,
   triggerPrintReport,
 } from '../../utils/exportUtils';
 
@@ -98,7 +98,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
       u.joiningDate,
       u.status,
     ]);
-    exportToCSV(`Geoinformatics_All_Employees_Master_${todayStr}`, headers, rows);
+    exportToExcel(`Geoinformatics_All_Employees_Master_${todayStr}`, headers, rows, 'Employees');
   };
 
   const handleExportAllAttendanceCSV = () => {
@@ -119,11 +119,11 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
         r.status,
       ];
     });
-    exportToCSV(`Geoinformatics_All_Attendance_Records_${todayStr}`, headers, rows);
+    exportToExcel(`Geoinformatics_All_Attendance_Records_${todayStr}`, headers, rows, 'Attendance');
   };
 
   const handleExportAllLeavesCSV = () => {
-    const headers = ['Request ID', 'Employee Code', 'Employee Name', 'Leave Type', 'Start Date', 'End Date', 'Duration', 'Omar Sign-off', 'Ghada Sign-off', 'Final Status'];
+    const headers = ['Request ID', 'Employee Code', 'Employee Name', 'Leave Type', 'Start Date', 'End Date', 'Duration', 'Approval route', 'Final Status'];
     const rows = leaveRequests.map((l) => {
       const u = users.find((emp) => emp.id === l.employeeId);
       return [
@@ -134,12 +134,11 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
         l.startDate,
         l.endDate,
         `${l.durationUnits} ${l.unit}`,
-        l.approvalSteps[0]?.status || 'pending',
-        l.approvalSteps[1]?.status || 'pending',
+        l.approvalSteps.map((step) => `${step.approverName || step.approverId}: ${step.status}`).join(' | ') || '—',
         l.status,
       ];
     });
-    exportToCSV(`Geoinformatics_All_Leaves_DualApproval_${todayStr}`, headers, rows);
+    exportToExcel(`Geoinformatics_All_Leaves_${todayStr}`, headers, rows, 'Leave requests');
   };
 
   const handleExportAllTasksCSV = () => {
@@ -156,7 +155,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
       t.estimatedHours,
       t.actualHours,
     ]);
-    exportToCSV(`Geoinformatics_All_Spatial_Tasks_${todayStr}`, headers, rows);
+    exportToExcel(`Geoinformatics_All_Tasks_${todayStr}`, headers, rows, 'Tasks');
   };
 
   const handleExportAllKPICSV = () => {
@@ -185,19 +184,19 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
         'September 2026',
       ];
     });
-    exportToCSV(`Geoinformatics_All_KPI_Evaluations_${todayStr}`, headers, rows);
+    exportToExcel(`Geoinformatics_All_KPI_Evaluations_${todayStr}`, headers, rows, 'KPI');
   };
 
   const handleExportAllAuditLogsCSV = () => {
     const headers = ['Timestamp', 'User', 'Action', 'Module', 'Details'];
     const rows = auditLogs.map((a) => [a.timestamp, a.userName, a.action, a.module, a.details]);
-    exportToCSV(`Geoinformatics_All_Security_Audit_Logs_${todayStr}`, headers, rows);
+    exportToExcel(`Geoinformatics_All_Security_Audit_Logs_${todayStr}`, headers, rows, 'Audit log');
   };
 
   // Export Individual Person Complete Dossier
   const handleExportSelectedEmployeeDossier = () => {
     if (!selectedUser) return;
-    exportIndividualEmployeeDossierCSV(
+    void exportIndividualEmployeeDossierWord(
       selectedUser,
       selectedUserAttendance,
       selectedUserLeaves,
@@ -248,7 +247,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
           <div className="flex items-center gap-2 mb-1">
             <FileSpreadsheet className="w-5 h-5 text-blue-600" />
             <h1 className="text-xl font-bold text-slate-900">
-              {isRtl ? 'مركز التقارير وتنزيل البيانات الشاملة' : 'Reports & Comprehensive Data Export Center'}
+              {isRtl ? 'مركز التقارير وتنزيل البيانات' : 'Reports & Data Export Center'}
             </h1>
           </div>
           <p className="text-xs text-slate-500">
@@ -271,7 +270,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
             className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition flex items-center gap-1.5"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>{isRtl ? 'تصدير الجدول المعروض (CSV)' : 'Export Displayed Table'}</span>
+            <span>{isRtl ? 'تنزيل الجدول Excel' : 'Download Excel'}</span>
           </button>
         </div>
       </div>
@@ -347,7 +346,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
                   className="w-full py-2 rounded-lg bg-white border border-slate-200 hover:border-blue-400 text-blue-700 hover:bg-blue-50 font-semibold text-xs transition flex items-center justify-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>{isRtl ? 'تنزيل سجل الموظفين (CSV)' : 'Export Employees (CSV)'}</span>
+                  <span>{isRtl ? 'تنزيل سجل الموظفين Excel' : 'Download Employees Excel'}</span>
                 </button>
               </div>
 
@@ -374,7 +373,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
                   className="w-full py-2 rounded-lg bg-white border border-slate-200 hover:border-emerald-400 text-emerald-700 hover:bg-emerald-50 font-semibold text-xs transition flex items-center justify-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>{isRtl ? 'تنزيل سجلات الحضور (CSV)' : 'Export Attendance (CSV)'}</span>
+                  <span>{isRtl ? 'تنزيل سجلات الحضور Excel' : 'Download Attendance Excel'}</span>
                 </button>
               </div>
 
@@ -401,7 +400,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
                   className="w-full py-2 rounded-lg bg-white border border-slate-200 hover:border-purple-400 text-purple-700 hover:bg-purple-50 font-semibold text-xs transition flex items-center justify-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>{isRtl ? 'تنزيل سجل الإجازات (CSV)' : 'Export Leaves (CSV)'}</span>
+                  <span>{isRtl ? 'تنزيل سجل الإجازات Excel' : 'Download Leaves Excel'}</span>
                 </button>
               </div>
 
@@ -428,7 +427,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
                   className="w-full py-2 rounded-lg bg-white border border-slate-200 hover:border-blue-400 text-blue-700 hover:bg-blue-50 font-semibold text-xs transition flex items-center justify-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>{isRtl ? 'تنزيل سجل المهام (CSV)' : 'Export Tasks (CSV)'}</span>
+                  <span>{isRtl ? 'تنزيل سجل المهام Excel' : 'Download Tasks Excel'}</span>
                 </button>
               </div>
 
@@ -455,7 +454,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
                   className="w-full py-2 rounded-lg bg-white border border-slate-200 hover:border-amber-400 text-amber-700 hover:bg-amber-50 font-semibold text-xs transition flex items-center justify-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>{isRtl ? 'تنزيل تقييمات KPI (CSV)' : 'Export KPI Scores (CSV)'}</span>
+                  <span>{isRtl ? 'تنزيل تقييمات KPI Excel' : 'Download KPI Excel'}</span>
                 </button>
               </div>
 
@@ -482,7 +481,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
                   className="w-full py-2 rounded-lg bg-white border border-slate-200 hover:border-rose-400 text-rose-700 hover:bg-rose-50 font-semibold text-xs transition flex items-center justify-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>{isRtl ? 'تنزيل سجل الرقابة (CSV)' : 'Export Audit Logs (CSV)'}</span>
+                  <span>{isRtl ? 'تنزيل سجل الرقابة Excel' : 'Download Audit Excel'}</span>
                 </button>
               </div>
             </div>
@@ -573,7 +572,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
                       className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition flex items-center justify-center gap-2"
                     >
                       <Download className="w-4 h-4" />
-                      <span>{isRtl ? 'تنزيل الملف الوظيفي الشامل (CSV)' : 'Download Employee Dossier (CSV)'}</span>
+                      <span>{isRtl ? 'تنزيل ملف الموظف Word' : 'Download Employee Word File'}</span>
                     </button>
                     <button
                       onClick={triggerPrintReport}
@@ -733,12 +732,12 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
                             const empBalances = leaveBalances.filter((b) => b.employeeId === u.id);
                             const empTasks = tasks.filter((t) => t.assigneeIds.includes(u.id));
                             const empKpi = kpiRecords.find((k) => k.employeeId === u.id && k.month === 9);
-                            exportIndividualEmployeeDossierCSV(u, empAtt, empLeaves, empBalances, empTasks, empKpi);
+                            void exportIndividualEmployeeDossierWord(u, empAtt, empLeaves, empBalances, empTasks, empKpi);
                           }}
                           className="text-blue-600 font-semibold hover:underline flex items-center gap-1"
                         >
                           <Download className="w-3.5 h-3.5" />
-                          <span>{isRtl ? 'تنزيل ملفه' : 'Export Dossier'}</span>
+                          <span>{isRtl ? 'تنزيل ملف Word' : 'Download Word'}</span>
                         </button>
                       </td>
                     </tr>

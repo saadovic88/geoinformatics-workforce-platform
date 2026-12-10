@@ -1,4 +1,77 @@
 import { User, AttendanceRecord, LeaveRequest, LeaveBalance, Task, MonthlyKPIRecord } from '../types';
+import * as XLSX from 'xlsx';
+import { Document, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from 'docx';
+
+type ExportCell = string | number | boolean | null | undefined;
+
+const downloadBlob = (blob: Blob, filename: string) => {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+};
+
+/** A real .xlsx export with readable headings, widths, filters and Arabic-safe text. */
+export function exportToExcel(filename: string, headers: string[], rows: ExportCell[][], sheetName = 'Report') {
+  const workbook = XLSX.utils.book_new();
+  const sheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  sheet['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { c: 0, r: 0 }, e: { c: Math.max(0, headers.length - 1), r: rows.length } }) };
+  sheet['!cols'] = headers.map((header, index) => ({
+    wch: Math.min(42, Math.max(13, header.length + 3, ...rows.slice(0, 250).map((row) => String(row[index] ?? '').length + 2))),
+  }));
+  sheet['!views'] = [{ rightToLeft: true, state: 'frozen', ySplit: 1 }];
+  XLSX.utils.book_append_sheet(workbook, sheet, sheetName.slice(0, 31));
+  const bytes = XLSX.write(workbook, { type: 'array', bookType: 'xlsx', compression: true });
+  downloadBlob(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${filename}.xlsx`);
+}
+
+const cleanFilePart = (value: string) => value.replace(/[^a-z0-9_-]+/gi, '_').replace(/^_+|_+$/g, '') || 'employee';
+const detailCell = (value: ExportCell) => new TableCell({ children: [new Paragraph({ children: [new TextRun(String(value ?? '—'))] })] });
+const detailTable = (headers: string[], rows: ExportCell[][]) => new Table({
+  width: { size: 100, type: WidthType.PERCENTAGE },
+  rows: [
+    new TableRow({ children: headers.map((header) => new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: header, bold: true })] })] })) }),
+    ...(rows.length ? rows : [['لا توجد بيانات', '—']]).map((row) => new TableRow({ children: row.map(detailCell) })),
+  ],
+});
+
+/** Downloads a complete employee file as an editable Word document. */
+export async function exportIndividualEmployeeDossierWord(
+  user: User,
+  attendance: AttendanceRecord[],
+  leaves: LeaveRequest[],
+  balances: LeaveBalance[],
+  tasks: Task[],
+  kpi?: MonthlyKPIRecord,
+) {
+  const section = (title: string, content: Table) => [
+    new Paragraph({ spacing: { before: 260, after: 120 }, children: [new TextRun({ text: title, bold: true, size: 26, color: '163A70' })] }),
+    content,
+  ];
+  const document = new Document({
+    sections: [{
+      properties: { page: { margin: { top: 720, bottom: 720, left: 720, right: 720 } } },
+      children: [
+        new Paragraph({ alignment: 'center', spacing: { after: 120 }, children: [new TextRun({ text: 'GEOINFORMATICS | Employee Detail Report', bold: true, size: 30, color: '163A70' })] }),
+        new Paragraph({ alignment: 'center', spacing: { after: 280 }, children: [new TextRun({ text: `${user.nameEn} — ${user.employeeCode}`, bold: true, size: 24 })] }),
+        ...section('Employee profile | بيانات الموظف', detailTable(['Field', 'Details'], [
+          ['الاسم', `${user.nameAr} / ${user.nameEn}`], ['الكود الوظيفي', user.employeeCode], ['المسمى الوظيفي', `${user.jobTitleAr} / ${user.jobTitleEn}`],
+          ['القسم', user.departmentId], ['البريد الإلكتروني', user.email], ['الهاتف', user.phone], ['تاريخ الالتحاق', user.joiningDate], ['الحالة', user.status],
+        ])),
+        ...section('Leave balances | أرصدة الإجازات', detailTable(['Type', 'Entitled', 'Used', 'Pending', 'Remaining'], balances.map((balance) => [balance.leaveType, balance.entitlement, balance.used, balance.pending, balance.remaining]))),
+        ...section('Leave requests | طلبات الإجازات', detailTable(['Type', 'From', 'To', 'Duration', 'Status'], leaves.map((leave) => [leave.leaveType, leave.startDate, leave.endDate, `${leave.durationUnits} ${leave.unit}`, leave.status]))),
+        ...section('Tasks | المهام', detailTable(['Project', 'Task', 'Status', 'Due date', 'Progress', 'Hours'], tasks.map((task) => [task.projectName, task.title, task.status, task.dueDate, `${task.progressPercent}%`, `${task.actualHours} / ${task.estimatedHours}`]))),
+        ...section('Attendance | الحضور والانصراف', detailTable(['Date', 'In', 'Out', 'Net hours', 'Overtime', 'Status'], attendance.map((record) => [record.date, record.checkInTime, record.checkOutTime || '—', record.netWorkedHours, record.overtimeHours, record.status]))),
+        ...section('Latest KPI | أحدث تقييم أداء', detailTable(['Attendance', 'Work', 'Behavior', 'Development', 'Total'], [[kpi?.attendanceScore.scoreOutOfWeight ?? '—', kpi?.workScore.scoreOutOfWeight ?? '—', kpi?.behaviorScore.scoreOutOfWeight ?? '—', kpi?.selfDevScore.scoreOutOfWeight ?? '—', kpi ? `${kpi.totalScore}%` : '—']])),
+      ],
+    }],
+  });
+  downloadBlob(await Packer.toBlob(document), `Employee_Detail_${user.employeeCode}_${cleanFilePart(user.nameEn)}.docx`);
+}
 
 /**
  * Exports tabular data to CSV with UTF-8 BOM to properly display Arabic characters in Excel

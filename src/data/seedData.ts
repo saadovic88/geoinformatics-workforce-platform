@@ -69,6 +69,23 @@ export const INITIAL_HOLIDAYS: Holiday[] = [
   { id: 'hol_5', nameEn: 'Labor Day', nameAr: 'عيد العمال', date: '2026-05-01', isRecurring: true },
   { id: 'hol_6', nameEn: 'Eid Al-Adha Holiday', nameAr: 'إجازة عيد الأضحى المبارك', date: '2026-05-27', isRecurring: false },
   { id: 'hol_7', nameEn: 'Armed Forces Day', nameAr: 'عيد القوات المسلحة (6 أكتوبر)', date: '2026-10-06', isRecurring: true },
+  { id: 'hol_2027_01_07', nameEn: 'Coptic Christmas Day', nameAr: 'عيد الميلاد المجيد', date: '2027-01-07', isRecurring: false },
+  { id: 'hol_2027_01_25', nameEn: 'January 25 Revolution Day', nameAr: 'ثورة 25 يناير وعيد الشرطة', date: '2027-01-25', isRecurring: false },
+  { id: 'hol_2027_03_10', nameEn: 'Eid al-Fitr — provisional', nameAr: 'عيد الفطر المبارك — تاريخ مبدئي', date: '2027-03-10', isRecurring: false },
+  { id: 'hol_2027_03_11', nameEn: 'Eid al-Fitr Holiday — provisional', nameAr: 'إجازة عيد الفطر — تاريخ مبدئي', date: '2027-03-11', isRecurring: false },
+  { id: 'hol_2027_03_12', nameEn: 'Eid al-Fitr Holiday — provisional', nameAr: 'إجازة عيد الفطر — تاريخ مبدئي', date: '2027-03-12', isRecurring: false },
+  { id: 'hol_2027_04_25', nameEn: 'Sinai Liberation Day', nameAr: 'عيد تحرير سيناء', date: '2027-04-25', isRecurring: false },
+  { id: 'hol_2027_05_01', nameEn: 'Labor Day', nameAr: 'عيد العمال', date: '2027-05-01', isRecurring: false },
+  { id: 'hol_2027_05_03', nameEn: 'Sham El Nessim', nameAr: 'شم النسيم', date: '2027-05-03', isRecurring: false },
+  { id: 'hol_2027_05_16', nameEn: 'Arafat Day — provisional', nameAr: 'وقفة عرفات — تاريخ مبدئي', date: '2027-05-16', isRecurring: false },
+  { id: 'hol_2027_05_17', nameEn: 'Eid al-Adha — provisional', nameAr: 'عيد الأضحى المبارك — تاريخ مبدئي', date: '2027-05-17', isRecurring: false },
+  { id: 'hol_2027_05_18', nameEn: 'Eid al-Adha Holiday — provisional', nameAr: 'إجازة عيد الأضحى — تاريخ مبدئي', date: '2027-05-18', isRecurring: false },
+  { id: 'hol_2027_05_19', nameEn: 'Eid al-Adha Holiday — provisional', nameAr: 'إجازة عيد الأضحى — تاريخ مبدئي', date: '2027-05-19', isRecurring: false },
+  { id: 'hol_2027_06_07', nameEn: 'Islamic New Year — provisional', nameAr: 'رأس السنة الهجرية — تاريخ مبدئي', date: '2027-06-07', isRecurring: false },
+  { id: 'hol_2027_06_30', nameEn: 'June 30 Revolution Day', nameAr: 'ذكرى ثورة 30 يونيو', date: '2027-06-30', isRecurring: false },
+  { id: 'hol_2027_07_23', nameEn: 'July 23 Revolution Day', nameAr: 'ذكرى ثورة 23 يوليو', date: '2027-07-23', isRecurring: false },
+  { id: 'hol_2027_08_15', nameEn: 'Prophet Muhammad’s Birthday — provisional', nameAr: 'المولد النبوي الشريف — تاريخ مبدئي', date: '2027-08-15', isRecurring: false },
+  { id: 'hol_2027_10_06', nameEn: 'Armed Forces Day', nameAr: 'عيد القوات المسلحة (6 أكتوبر)', date: '2027-10-06', isRecurring: false },
 ];
 
 export const INITIAL_USERS: User[] = [

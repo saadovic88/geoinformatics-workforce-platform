@@ -17,7 +17,7 @@ import {
   ScanSearch,
 } from 'lucide-react';
 import { EmployeeProfileModal } from './EmployeeProfileModal';
-import { exportToCSV, exportIndividualEmployeeDossierCSV } from '../../utils/exportUtils';
+import { exportToExcel, exportIndividualEmployeeDossierWord } from '../../utils/exportUtils';
 import { UserAvatar } from '../common/UserAvatar';
 
 export const EmployeeDirectory: React.FC = () => {
@@ -79,7 +79,7 @@ export const EmployeeDirectory: React.FC = () => {
       u.phone,
       u.joiningDate,
     ]);
-    exportToCSV('Geoinformatics_Employee_Directory', headers, rows);
+    exportToExcel('Geoinformatics_Employee_Directory', headers, rows, 'Employees');
   };
 
   const departments = [
@@ -250,9 +250,9 @@ export const EmployeeDirectory: React.FC = () => {
                     const empKpi = kpiRecords
                       .filter((k) => k.employeeId === employee.id)
                       .sort((a, b) => (b.year - a.year) || (b.month - a.month))[0];
-                    exportIndividualEmployeeDossierCSV(employee, empAtt, empLeaves, empBalances, empTasks, empKpi);
+                    void exportIndividualEmployeeDossierWord(employee, empAtt, empLeaves, empBalances, empTasks, empKpi);
                   }}
-                  title={isRtl ? 'تنزيل الملف الوظيفي الشامل (CSV)' : 'Download Employee Dossier (CSV)'}
+                  title={isRtl ? 'تنزيل ملف الموظف Word' : 'Download employee Word file'}
                   className="p-2 rounded-xl bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-700 transition"
                 >
                   <Download className="w-3.5 h-3.5" />
