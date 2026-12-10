@@ -97,7 +97,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   filterScope = "my",
   initialTaskId,
 }) => {
-  const { currentUser, users, isFullAccessUser } = useAuth();
+  const { currentUser, users } = useAuth();
   const {
     tasks,
     createTask,
@@ -159,38 +159,29 @@ export const TasksView: React.FC<TasksViewProps> = ({
     priority: "medium" as TaskPriority,
   });
 
-  const directReports = useMemo(
-    () =>
-      users.filter(
-        (user) =>
-          user.managerId === currentUser.id &&
-          user.status === "active" &&
-          user.roleId !== "co_founder",
-      ),
-    [users, currentUser.id],
-  );
-  const assignableUsers = useMemo(
-    () =>
-      (isFullAccessUser
-        ? users.filter((user) => user.status === "active")
-        : directReports
-      ).filter((user) => user.roleId !== "co_founder"),
-    [isFullAccessUser, users, directReports],
-  );
-  const canAssign =
-    currentUser.roleId !== "co_founder" &&
-    (isFullAccessUser || directReports.length > 0);
+  const assignableUsers = useMemo(() => {
+    const email = currentUser.email.toLowerCase();
+    const active = users.filter((user) => user.status === "active" && user.roleId !== "co_founder");
+    if (email === "m.badawy@geoinformatics.com") {
+      return active.filter((user) => ["badr.ibrahim@geoinformatics.com", "amr.soghayar@geoinformatics.com"].includes(user.email.toLowerCase()));
+    }
+    if (email === "badr.ibrahim@geoinformatics.com") {
+      return active.filter((user) => ["gis", "remote_sensing"].includes(user.departmentId));
+    }
+    if (email === "amr.soghayar@geoinformatics.com") {
+      const businessMembers = new Set(["sherif.younes@geoinformatics.com", "abdelrahman.nassar@geoinformatics.com", "ahmed.salah@geoinformatics.com"]);
+      return active.filter((user) => user.departmentId === "administrative" || businessMembers.has(user.email.toLowerCase()));
+    }
+    return [];
+  }, [currentUser.email, users]);
+  const canAssign = assignableUsers.length > 0;
   const employeeName = (id: string) => {
     const user = users.find((item) => item.id === id);
     return user ? c(user.nameAr, user.nameEn) : c("عضو فريق", "Team member");
   };
   const canSeeTask = (task: Task) =>
-    isFullAccessUser ||
-    task.creatorId === currentUser.id ||
-    task.assigneeIds.includes(currentUser.id) ||
-    task.assigneeIds.some((id) => directReports.some((user) => user.id === id));
-  const canEditTask = (task: Task) =>
-    isFullAccessUser || task.creatorId === currentUser.id;
+    task.creatorId === currentUser.id || task.assigneeIds.includes(currentUser.id);
+  const canEditTask = (task: Task) => task.creatorId === currentUser.id;
   const selectedTask = selectedTaskId
     ? (tasks.find((task) => task.id === selectedTaskId) ?? null)
     : null;
@@ -209,13 +200,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
         if (!canSeeTask(task)) return false;
         if (scope === "my" && !task.assigneeIds.includes(currentUser.id))
           return false;
-        if (
-          scope === "team" &&
-          !isFullAccessUser &&
-          !task.assigneeIds.some((id) =>
-            directReports.some((user) => user.id === id),
-          )
-        )
+        if (scope === "team" && task.creatorId !== currentUser.id)
           return false;
         if (!taskMatchesPeriod(task, period)) return false;
         if (priority !== "all" && task.priority !== priority) return false;
@@ -235,8 +220,6 @@ export const TasksView: React.FC<TasksViewProps> = ({
       status,
       query,
       currentUser.id,
-      directReports,
-      isFullAccessUser,
     ],
   );
   const summary = useMemo(
@@ -1398,9 +1381,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                     <p className="mt-1 text-xl font-black">
                       {selectedTask.actualHours} {c("ساعة", "hours")}
                     </p>
-                    {!isClosed &&
-                      (isFullAccessUser ||
-                        selectedTask.assigneeIds.includes(currentUser.id)) && (
+                    {!isClosed && selectedTask.assigneeIds.includes(currentUser.id) && (
                         <div className="mt-3 flex gap-2">
                           <input
                             type="number"

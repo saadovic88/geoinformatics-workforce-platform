@@ -1138,15 +1138,14 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updateTask = (updatedTask: Task) => {
-    if (!isFullAccessUser) return;
+    if (updatedTask.creatorId !== currentUser.id) return;
     setTasks((prev) => prev.map((t) => (t.id === updatedTask.id ? updatedTask : t)));
     logAction('TASK_UPDATED', 'Tasks', `Updated task "${updatedTask.title}"`);
   };
 
   const deleteTask = (taskId: string) => {
-    if (!isFullAccessUser) return;
     const task = tasks.find((item) => item.id === taskId);
-    if (!task) return;
+    if (!task || task.creatorId !== currentUser.id) return;
     void updateTaskStatus(taskId, 'cancelled', 'Archived by an authorised manager; record retained.');
   };
 
@@ -1154,7 +1153,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const target = taskSnapshot || tasks.find((task) => task.id === taskId);
     if (!target) return { ok: false, message: 'Task not found.' };
     const isParticipant = target.assigneeIds.includes(currentUser.id) || target.creatorId === currentUser.id;
-    if (!isFullAccessUser && !isParticipant) return { ok: false, message: 'You are not authorised to update this task.' };
+    if (!isParticipant) return { ok: false, message: 'You are not authorised to update this task.' };
     if (!canTransitionTask(target.status, newStatus)) return { ok: false, message: `Invalid workflow transition: ${target.status} → ${newStatus}.` };
     if (['blocked', 'needs_revision', 'cancelled'].includes(newStatus) && !note?.trim()) return { ok: false, message: 'A reason is required for this stage.' };
 
@@ -1173,7 +1172,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // manager decision travels back to every assignee. The database RPC
     // repeats this recipient validation before anything is saved.
     const recipientIds = new Set<string>();
-    const actorIsManager = isFullAccessUser || target.creatorId === currentUser.id;
+    const actorIsManager = target.creatorId === currentUser.id;
     if (actorIsManager) target.assigneeIds.forEach((id) => recipientIds.add(id));
     else recipientIds.add(target.creatorId);
     recipientIds.delete(currentUser.id);
@@ -1252,7 +1251,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const addTaskSubtask = (taskId: string, title: string) => {
     const target = tasks.find((task) => task.id === taskId);
-    if (!target || !title.trim() || (!isFullAccessUser && target.creatorId !== currentUser.id && !target.assigneeIds.includes(currentUser.id))) return;
+    if (!target || !title.trim() || (target.creatorId !== currentUser.id && !target.assigneeIds.includes(currentUser.id))) return;
     setTasks((previous) => previous.map((task) => task.id === taskId ? {
       ...task,
       subtasks: [...task.subtasks, { id: `sub_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, title: title.trim(), isCompleted: false }],
@@ -1261,7 +1260,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const addTaskAttachment = async (taskId: string, name: string, url: string) => {
     const target = tasks.find((task) => task.id === taskId);
-    if (!target || !name.trim() || !/^https:\/\//i.test(url.trim()) || (!isFullAccessUser && target.creatorId !== currentUser.id && !target.assigneeIds.includes(currentUser.id))) return { ok: false, message: 'A valid HTTPS link and task access are required.' };
+    if (!target || !name.trim() || !/^https:\/\//i.test(url.trim()) || (target.creatorId !== currentUser.id && !target.assigneeIds.includes(currentUser.id))) return { ok: false, message: 'A valid HTTPS link and task access are required.' };
     const attachment = { id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, name: name.trim(), fileType: 'link' as const, url: url.trim(), uploadedAt: new Date().toISOString() };
     if (!supabase) {
       setTasks((previous) => previous.map((task) => task.id === taskId ? { ...task, attachments: [...task.attachments, attachment] } : task));
@@ -1281,7 +1280,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
    * atomic database function so an old browser tab cannot overwrite the task. */
   const uploadTaskAttachment = async (taskId: string, file: File) => {
     const target = tasks.find((task) => task.id === taskId);
-    if (!target || (!isFullAccessUser && target.creatorId !== currentUser.id && !target.assigneeIds.includes(currentUser.id))) {
+    if (!target || (target.creatorId !== currentUser.id && !target.assigneeIds.includes(currentUser.id))) {
       return { ok: false, message: 'You are not authorised to attach a file to this task.' };
     }
     const validationMessage = validateTaskAttachment(file);
@@ -1333,7 +1332,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logTaskTime = (taskId: string, hours: number) => {
     const target = tasks.find((task) => task.id === taskId);
-    if (!target || !Number.isFinite(hours) || hours <= 0 || hours > 24 || (!isFullAccessUser && !target.assigneeIds.includes(currentUser.id))) return;
+    if (!target || !Number.isFinite(hours) || hours <= 0 || hours > 24 || !target.assigneeIds.includes(currentUser.id)) return;
     const timestamp = new Date().toISOString();
     setTasks((previous) => previous.map((task) => task.id === taskId ? {
       ...task,
@@ -1345,7 +1344,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const addTaskComment = async (taskId: string, content: string) => {
     const target = tasks.find((task) => task.id === taskId);
     const text = content.trim();
-    if (!target || (!isFullAccessUser && target.creatorId !== currentUser.id && !target.assigneeIds.includes(currentUser.id))) return { ok: false, message: 'Not authorised.' };
+    if (!target || (target.creatorId !== currentUser.id && !target.assigneeIds.includes(currentUser.id))) return { ok: false, message: 'Not authorised.' };
     if (!text || text.length > 4000) return { ok: false, message: 'Comment must be between 1 and 4000 characters.' };
     const commentId = `comm_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
     if (supabase) {
@@ -1367,7 +1366,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const reviewTask = async (taskId: string, decision: 'approve' | 'revise', score?: number, notes?: string) => {
     const taskToReview = tasks.find((task) => task.id === taskId);
     if (!taskToReview) return { ok: false, message: 'Task not found.' };
-    if (!isFullAccessUser && taskToReview.creatorId !== currentUser.id) return { ok: false, message: 'Only the assigned manager can review this task.' };
+    if (taskToReview.creatorId !== currentUser.id) return { ok: false, message: 'Only the assigned manager can review this task.' };
     const normalizedScore = Math.max(0, Math.min(100, score ?? 100));
     const result = await transitionTask(
       taskId,
@@ -1394,8 +1393,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const actorEmail = currentUser?.email?.toLowerCase();
     const ceoMayReviewTarget = actorEmail === 'm.badawy@geoinformatics.com' &&
       ['badr.ibrahim@geoinformatics.com', 'amr.soghayar@geoinformatics.com'].includes(target?.email.toLowerCase() || '');
+    const targetEmail = target?.email.toLowerCase() || '';
+    const targetIsGisOrRs = target?.departmentId === 'gis' || target?.departmentId === 'remote_sensing';
+    const targetIsBusiness = ['sherif.younes@geoinformatics.com', 'abdelrahman.nassar@geoinformatics.com', 'ahmed.salah@geoinformatics.com'].includes(targetEmail);
     const canReview = currentUser?.roleId === 'sys_admin' ||
-      actorEmail === 'badr.ibrahim@geoinformatics.com' || actorEmail === 'amr.soghayar@geoinformatics.com' || ceoMayReviewTarget;
+      (actorEmail === 'badr.ibrahim@geoinformatics.com' && targetIsGisOrRs) ||
+      (actorEmail === 'amr.soghayar@geoinformatics.com' && (targetIsBusiness || target?.departmentId === 'administrative')) || ceoMayReviewTarget;
     if (!canReview || record.evaluatorId !== currentUser?.id) return;
     setKpiRecords((prev) => {
       const existingIndex = prev.findIndex((k) => k.id === record.id);

@@ -32,18 +32,29 @@ interface KPIDashboardProps {
 }
 
 export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }) => {
-  const { currentUser, users, isFullAccessUser } = useAuth();
+  const { currentUser, users } = useAuth();
   const { kpiRecords, updateKPIRecord, attendanceRecords, tasks } = useData();
   const { t, isRtl } = useLanguage();
 
-  const [mode, setMode] = useState<'my' | 'team' | 'reports'>(isFullAccessUser ? initialMode : 'my');
+  const actorEmail = currentUser.email.toLowerCase();
+  const canEvaluate = (user: typeof currentUser) => {
+    const email = user.email.toLowerCase();
+    if (currentUser.roleId === 'sys_admin') return true;
+    if (actorEmail === 'm.badawy@geoinformatics.com') return ['badr.ibrahim@geoinformatics.com', 'amr.soghayar@geoinformatics.com'].includes(email);
+    if (actorEmail === 'badr.ibrahim@geoinformatics.com') return ['gis', 'remote_sensing'].includes(user.departmentId);
+    if (actorEmail === 'amr.soghayar@geoinformatics.com') return user.departmentId === 'administrative' || ['sherif.younes@geoinformatics.com', 'abdelrahman.nassar@geoinformatics.com', 'ahmed.salah@geoinformatics.com'].includes(email);
+    return false;
+  };
+  const managedUsers = users.filter(canEvaluate);
+  const hasKpiAuthority = managedUsers.length > 0;
+  const [mode, setMode] = useState<'my' | 'team' | 'reports'>(hasKpiAuthority ? initialMode : 'my');
   const [selectedMonth, setSelectedMonth] = useState<number>(9);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>(currentUser.id);
   const [isQuarterlyModalOpen, setIsQuarterlyModalOpen] = useState(false);
   const [isRawDataModalOpen, setIsRawDataModalOpen] = useState(false);
 
   // Scoring form state for managers
-  const [scoringUser, setScoringUser] = useState<string>(users[8]?.id || 'emp_ahmed_salah');
+  const [scoringUser, setScoringUser] = useState<string>(managedUsers[0]?.id || currentUser.id);
   const [attScore, setAttScore] = useState<number>(18.5);
   const [workScore, setWorkScore] = useState<number>(37.0);
   const [behScore, setBehScore] = useState<number>(19.0);
@@ -92,7 +103,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
   );
 
   useEffect(() => {
-    if (!isFullAccessUser) return;
+    if (!hasKpiAuthority || !managedUsers.some((user) => user.id === scoringUser)) return;
     const existingReview = kpiRecords.find(
       (record) => record.employeeId === scoringUser && record.year === 2026 && record.month === selectedMonth && record.evaluatorId === currentUser.id
     );
@@ -109,7 +120,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
     setBehScore(18);
     setDevScore(18);
     setManagerNotes('');
-  }, [currentUser.id, isFullAccessUser, kpiRecords, scoringUser, selectedMonth]);
+  }, [currentUser.id, hasKpiAuthority, kpiRecords, managedUsers, scoringUser, selectedMonth]);
 
   // Annual calculation: average of 12 months
   // For demo, generate a realistic 12-month curve
@@ -133,7 +144,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
   );
 
   const handleSaveEvaluation = () => {
-    if (!isFullAccessUser) return;
+    if (!hasKpiAuthority || !managedUsers.some((user) => user.id === scoringUser)) return;
     const total = parseFloat((attScore + workScore + behScore + devScore).toFixed(1));
     const newRecord: MonthlyKPIRecord = {
       id: `kpi_${scoringUser}_2026_${selectedMonth}_${currentUser.id}`,
@@ -186,7 +197,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
 
   const handleExportKPIReport = () => {
     const headers = ['Code', 'Employee', 'Attendance (20%)', 'Work (40%)', 'Behavior (20%)', 'Self-Dev (20%)', 'Total (100%)'];
-    const rows = users.map((u) => {
+    const rows = managedUsers.map((u) => {
       const k = kpiRecords.find((rec) => rec.employeeId === u.id);
       return [
         u.employeeCode,
@@ -201,8 +212,8 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
     exportToCSV(`Geoinformatics_KPI_Summary_Month_${selectedMonth}_2026`, headers, rows);
   };
 
-  const isManager = isFullAccessUser;
-  const canViewCompanyReporting = isFullAccessUser;
+  const isManager = hasKpiAuthority;
+  const canViewCompanyReporting = hasKpiAuthority;
 
   return (
     <div className="space-y-6">
@@ -254,7 +265,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
             </button>}
           </div>
 
-          {isFullAccessUser && <button
+          {hasKpiAuthority && <button
             onClick={() => setIsRawDataModalOpen(true)}
             className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs hover:shadow-md transition flex items-center gap-1.5"
             title={isRtl ? 'تصدير بيانات الأداء الخام للتحليل الربع سنوي' : 'Export Raw Performance Data for Quarterly Review Analysis'}
@@ -263,7 +274,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
             <span>{isRtl ? 'بيانات الأداء الخام (CSV)' : 'Raw Quarterly Data (CSV)'}</span>
           </button>}
 
-          {isFullAccessUser && <button
+          {hasKpiAuthority && <button
             onClick={() => setIsQuarterlyModalOpen(true)}
             className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs hover:shadow-md transition flex items-center gap-1.5"
           >
@@ -271,7 +282,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
             <span>{isRtl ? 'تقرير الربع (PDF / CSV)' : 'Quarterly Report (PDF / CSV)'}</span>
           </button>}
 
-          {isFullAccessUser && <button
+          {hasKpiAuthority && <button
             onClick={handleExportKPIReport}
             className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-300 transition flex items-center gap-1.5"
             title={t('exportCsv')}
@@ -594,7 +605,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
                   onChange={(e) => setScoringUser(e.target.value)}
                   className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold"
                 >
-                  {users.map((u) => (
+                  {managedUsers.map((u) => (
                     <option key={u.id} value={u.id}>
                       {u.nameEn} ({u.jobTitleEn}) - {u.employeeCode}
                     </option>
@@ -753,7 +764,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
       )}
 
       {/* MODE 3: REPORTS VIEW */}
-      {mode === 'reports' && isFullAccessUser && (
+      {mode === 'reports' && hasKpiAuthority && (
         <div className="space-y-6">
           {/* Quarterly Team Performance Trend Line Chart */}
           <QuarterlyTeamTrendChart
@@ -809,7 +820,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {users.map((u) => {
+              {managedUsers.map((u) => {
                 const kpi = kpiRecords.find((r) => r.employeeId === u.id);
                 return (
                   <tr key={u.id} className="hover:bg-slate-50/70 transition">

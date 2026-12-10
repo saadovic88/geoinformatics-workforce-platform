@@ -27,13 +27,17 @@ test('only the CEO is leave-exempt under the approved authority plan', () => {
   assert.equal(canSubmitOwnLeave(amr), true);
 });
 
-test('co-founders are monitoring-only and never enter approval chains', () => {
-  for (const email of ['m.omar@geoinformatics.com', 'dr.ghada@geoinformatics.com']) {
-    const user = userByEmail(email);
-    assert.equal(isLeaveObserver(user), true);
-    assert.equal(canSubmitOwnLeave(user), false);
-    assert.deepEqual(getLeaveApprovers(user, INITIAL_USERS), []);
-  }
+test('Mohamed Omar is monitoring-only and never enters approval chains', () => {
+  const user = userByEmail('m.omar@geoinformatics.com');
+  assert.equal(isLeaveObserver(user), true);
+  assert.equal(canSubmitOwnLeave(user), false);
+  assert.deepEqual(getLeaveApprovers(user, INITIAL_USERS), []);
+});
+
+test('Business and Administration leave remains unavailable until a route is approved', () => {
+  const adel = userByEmail('adel.ahmed@geoinformatics.com');
+  assert.equal(canSubmitOwnLeave(adel), false);
+  assert.deepEqual(getLeaveApprovers(adel, INITIAL_USERS), []);
 });
 
 test('GIS leave follows the approved Badr and Amr route', () => {

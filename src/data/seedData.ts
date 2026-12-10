@@ -1096,9 +1096,9 @@ export const DEFAULT_PERMISSION_MATRIX: PermissionMatrix = {
   gis_manager: {
     dashboard: { view: true, create: false, edit: false, delete: false, approve: false, export: true, manage: false },
     attendance: { view: true, create: true, edit: false, delete: false, approve: true, export: true, manage: false },
-    tasks: { view: true, create: true, edit: true, delete: true, approve: true, export: true, manage: true },
+    tasks: { view: true, create: false, edit: false, delete: false, approve: false, export: true, manage: false },
     leaves: { view: true, create: true, edit: false, delete: false, approve: false, export: true, manage: false },
-    kpi: { view: true, create: true, edit: true, delete: false, approve: true, export: true, manage: false },
+    kpi: { view: true, create: false, edit: false, delete: false, approve: false, export: true, manage: false },
     directory: { view: true, create: false, edit: false, delete: false, approve: false, export: true, manage: false },
     settings: { view: false, create: false, edit: false, delete: false, approve: false, export: false, manage: false },
     reports: { view: true, create: false, edit: false, delete: false, approve: false, export: true, manage: false },
@@ -1106,9 +1106,9 @@ export const DEFAULT_PERMISSION_MATRIX: PermissionMatrix = {
   rs_manager: {
     dashboard: { view: true, create: false, edit: false, delete: false, approve: false, export: true, manage: false },
     attendance: { view: true, create: true, edit: false, delete: false, approve: true, export: true, manage: false },
-    tasks: { view: true, create: true, edit: true, delete: true, approve: true, export: true, manage: true },
+    tasks: { view: true, create: false, edit: false, delete: false, approve: false, export: true, manage: false },
     leaves: { view: true, create: true, edit: false, delete: false, approve: false, export: true, manage: false },
-    kpi: { view: true, create: true, edit: true, delete: false, approve: true, export: true, manage: false },
+    kpi: { view: true, create: false, edit: false, delete: false, approve: false, export: true, manage: false },
     directory: { view: true, create: false, edit: false, delete: false, approve: false, export: true, manage: false },
     settings: { view: false, create: false, edit: false, delete: false, approve: false, export: false, manage: false },
     reports: { view: true, create: false, edit: false, delete: false, approve: false, export: true, manage: false },
