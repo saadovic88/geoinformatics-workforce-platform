@@ -106,7 +106,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       titleEn: 'Attendance & GIS Zones',
       titleAr: 'الحضور والنطاقات الجغرافية',
       items: [
-        { id: 'attendance_my' as ActivePage, label: t('navMyAttendance'), icon: Clock, show: !isReadOnlyObserver },
+        { id: 'attendance_my' as ActivePage, label: t('navMyAttendance'), icon: Clock, show: !isReadOnlyObserver && currentUser.email.toLowerCase() !== 'm.badawy@geoinformatics.com' },
         { id: 'attendance_team' as ActivePage, label: t('navTeamAttendance'), icon: CalendarCheck, show: canViewTeamOperations },
         { id: 'geofence_settings' as ActivePage, label: t('navGeofenceSettings'), icon: MapPin, show: canManageSettings },
         { id: 'schedules' as ActivePage, label: t('navSchedules'), icon: Calendar, show: canManageSettings },
@@ -136,7 +136,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       titleEn: 'KPI & Performance',
       titleAr: 'تقييم الأداء KPI',
       items: [
-        { id: 'kpi_my' as ActivePage, label: t('navMyKPI'), icon: Award, show: !isReadOnlyObserver },
+        { id: 'kpi_my' as ActivePage, label: t('navMyKPI'), icon: Award, show: !isReadOnlyObserver && currentUser.email.toLowerCase() !== 'm.badawy@geoinformatics.com' },
         { id: 'kpi_team' as ActivePage, label: t('navTeamKPI'), icon: Sliders, show: canViewTeamOperations },
         { id: 'kpi_reports' as ActivePage, label: t('navKPIReports'), icon: TrendingUp, show: canViewTeamOperations },
       ],

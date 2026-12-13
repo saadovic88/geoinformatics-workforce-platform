@@ -496,7 +496,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
-    if (!currentUser || !cloudReady || currentUser.roleId === 'co_founder') return;
+    if (!currentUser || !cloudReady || currentUser.roleId === 'co_founder' || currentUser.email.toLowerCase() === 'm.badawy@geoinformatics.com') return;
     if (!attendanceRecords.some((r) => r.employeeId === currentUser.id && r.date === todayStr)) void checkIn(undefined, undefined, undefined, true);
   }, [currentUser?.id, todayStr, cloudReady]);
 
