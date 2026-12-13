@@ -273,7 +273,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
           <div className="flex items-center gap-2 mb-1">
             <FileSpreadsheet className="w-5 h-5 text-blue-600" />
             <h1 className="text-xl font-bold text-slate-900">
-              {isRtl ? 'مركز التقارير وتنزيل البيانات' : 'Reports & Data Export Center'}
+              {isRtl ? 'التقارير وملفات الموظفين' : 'Reports and employee records'}
             </h1>
           </div>
           <p className="text-xs text-slate-500">

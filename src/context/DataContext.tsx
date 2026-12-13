@@ -733,7 +733,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { ok: false, message: error?.message || 'Could not load the approval route.' };
       }
     }
-    if (!approvers.length || !req.proxyEmployeeId || req.proxyEmployeeId === requester.id) {
+    if (!approvers.length || (req.leaveType !== 'wfh' && (!req.proxyEmployeeId || req.proxyEmployeeId === requester.id))) {
       return { ok: false, message: 'Select a valid colleague and wait for the approval route to load.' };
     }
 
@@ -762,7 +762,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       messageAr: `تم تقديم طلب ${req.leaveType} لمدة ${req.durationUnits} ${req.unit} وبانتظار اعتمادكم.`,
       type: 'leave', priority: 'high', actionUrl: `leave:${newRequest.id}`,
     }));
-    addNotification({
+    if (req.leaveType !== 'wfh' && req.proxyEmployeeId) addNotification({
       userId: req.proxyEmployeeId,
       titleEn: 'Leave Cover Assignment',
       titleAr: 'تكليف بتغطية مهام زميل',

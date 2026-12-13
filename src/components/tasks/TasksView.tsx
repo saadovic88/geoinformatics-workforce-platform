@@ -517,7 +517,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
               <div className="flex items-center gap-2">
                 <CheckSquare2 className="h-5 w-5 text-blue-400" />
                 <h1 className="text-lg font-bold">
-                  {c("إدارة المهام وسير العمل", "Task workflow management")}
+                  {initialViewMode === 'kanban' ? c('لوحة متابعة المهام', 'Task board') : filterScope === 'team' ? c('مهام الفريق', 'Team tasks') : c('مهامي المكلف بها', 'My assigned tasks')}
                 </h1>
               </div>
               <p className="mt-1 text-xs text-slate-300">
