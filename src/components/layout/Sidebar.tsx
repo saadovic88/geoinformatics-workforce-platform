@@ -148,6 +148,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       titleAr: 'التقارير والإدارة النظامية',
       items: [
         { id: 'reports_center' as ActivePage, label: t('navReports'), icon: FileSpreadsheet, show: canViewTeamOperations },
+        { id: 'roles_matrix' as ActivePage, label: t('navRolesPerms'), icon: Lock, show: isPlatformAdmin },
         { id: 'audit_logs' as ActivePage, label: t('navAuditLogs'), icon: History, show: isPlatformAdmin },
       ],
     },

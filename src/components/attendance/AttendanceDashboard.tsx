@@ -20,7 +20,7 @@ import {
 import { LeafletMap } from '../common/LeafletMap';
 import { exportToCSV } from '../../utils/exportUtils';
 import { UserAvatar } from '../common/UserAvatar';
-import { calculateHaversineDistanceMeters, displayedAttendanceStatus } from '../../utils/geoUtils';
+import { calculateHaversineDistanceMeters, displayedAttendanceStatus, isAttendanceLocationUnknown } from '../../utils/geoUtils';
 import { companyDate } from '../../utils/companyDate';
 
 interface AttendanceDashboardProps {
@@ -77,7 +77,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
       emp?.nameEn.toLowerCase().includes(searchEmployee.toLowerCase()) ||
       emp?.nameAr.includes(searchEmployee) ||
       emp?.employeeCode.toLowerCase().includes(searchEmployee.toLowerCase());
-    const matchesStatus = statusFilter === 'all' || displayedAttendanceStatus(rec, geofenceZones) === statusFilter;
+    const matchesStatus = statusFilter === 'all' || (statusFilter === 'location_unknown' ? isAttendanceLocationUnknown(rec) : !isAttendanceLocationUnknown(rec) && displayedAttendanceStatus(rec, geofenceZones) === statusFilter);
     return matchesSearch && matchesStatus;
   });
 
@@ -105,7 +105,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
         r.netWorkedHours,
         r.overtimeHours,
         r.lateMinutes,
-        canViewLocationTelemetry ? t(displayedAttendanceStatus(r, geofenceZones) as any) : 'Recorded',
+        canViewLocationTelemetry ? (isAttendanceLocationUnknown(r) ? (isRtl ? 'الموقع غير متاح - يتطلب مراجعة' : 'Location unavailable - review required') : t(displayedAttendanceStatus(r, geofenceZones) as any)) : 'Recorded',
         ...(canViewLocationTelemetry ? [recordDistance(r) ?? ''] : []),
       ];
     });
@@ -202,7 +202,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
         </div>
 
         <div className="flex items-center gap-2 overflow-x-auto">
-          {(canViewLocationTelemetry ? ['all', 'present_inside', 'remote_approved', 'external_approved', 'outside_review', 'late'] : ['all', 'present_inside', 'remote_approved', 'external_approved', 'late']).map((st) => (
+          {(canViewLocationTelemetry ? ['all', 'present_inside', 'remote_approved', 'external_approved', 'outside_review', 'location_unknown', 'late'] : ['all', 'present_inside', 'remote_approved', 'external_approved', 'late']).map((st) => (
             <button
               key={st}
               onClick={() => setStatusFilter(st)}
@@ -212,7 +212,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              {st === 'all' ? t('all') : t(st as any)}
+              {st === 'all' ? t('all') : st === 'location_unknown' ? (isRtl ? 'الموقع غير متاح' : 'Location unavailable') : t(st as any)}
             </button>
           ))}
         </div>
@@ -315,7 +315,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
                               : 'bg-slate-100 text-slate-700'
                           }`}
                         >
-                          {canViewLocationTelemetry ? t(displayStatus as any) : (isRtl ? 'مسجل' : 'Recorded')}
+                          {canViewLocationTelemetry ? (isAttendanceLocationUnknown(rec) ? (isRtl ? 'الموقع غير متاح - يتطلب مراجعة' : 'Location unavailable - review required') : t(displayStatus as any)) : (isRtl ? 'مسجل' : 'Recorded')}
                         </span>
                       </td>
                       <td className="p-3 whitespace-nowrap">
@@ -345,7 +345,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
               <div className="flex items-center gap-2">
                 <AlertTriangle className="w-5 h-5 text-amber-600" />
                 <h3 className="font-bold text-slate-900 text-sm">
-                  {isRtl ? 'مراجعة استثناء حضور خارج النطاق' : 'Review Outside-Zone Exception'}
+                  {isAttendanceLocationUnknown(selectedException) ? (isRtl ? 'مراجعة تسجيل بدون موقع' : 'Review attendance without location') : (isRtl ? 'مراجعة استثناء حضور خارج النطاق' : 'Review Outside-Zone Exception')}
                 </h3>
               </div>
               <button onClick={() => setSelectedException(null)} className="text-slate-400 hover:text-slate-700">

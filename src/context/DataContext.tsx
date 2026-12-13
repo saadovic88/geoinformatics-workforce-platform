@@ -531,12 +531,21 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         locationError = error instanceof Error ? error.message : 'Location could not be verified.';
       }
     }
-    const geofenceResult = verifiedCoordinates
-      ? evaluateGeofence(verifiedCoordinates.latitude, verifiedCoordinates.longitude, geofenceZones)
+    // The initial company-data load can race an automatic check-in. Re-read
+    // the shared zones before evaluating instead of using an empty snapshot.
+    let checkInZones = geofenceZones;
+    if (!checkInZones.some((zone) => zone.isActive) && supabase && cloudReady) {
+      const { data } = await supabase.from('company_data_documents')
+        .select('payload').eq('kind', 'zone').eq('is_archived', false);
+      if (data?.length) checkInZones = data.map((item) => item.payload as GeofenceZone);
+    }
+    const hasActiveZone = checkInZones.some((zone) => zone.isActive);
+    const geofenceResult = verifiedCoordinates && hasActiveZone
+      ? evaluateGeofence(verifiedCoordinates.latitude, verifiedCoordinates.longitude, checkInZones)
       : {
           isInside: false,
           distanceMeters: undefined,
-          nearestZone: geofenceZones.find((zone) => zone.isPrimary) || geofenceZones[0],
+          nearestZone: checkInZones.find((zone) => zone.isPrimary) || checkInZones[0],
         };
 
     // Check if there is an approved WFH or external site leave for current user today
@@ -568,6 +577,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } else if (!verifiedCoordinates) {
       status = 'outside_review';
       statusNotes = `Location unavailable. Attendance requires manager review. ${locationError}`.trim();
+    } else if (!hasActiveZone) {
+      status = 'outside_review';
+      statusNotes = 'Office geofence unavailable. Attendance requires manager review.';
     } else if (!geofenceResult.isInside) {
       status = 'outside_review';
       statusNotes = `Outside company geofence zone (${geofenceResult.distanceMeters}m from ${geofenceResult.nearestZone.nameEn}). Requires review.`;

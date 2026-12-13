@@ -11,7 +11,7 @@ export const RolesPermissionsView: React.FC = () => {
   const [matrix, setMatrix] = useState(DEFAULT_PERMISSION_MATRIX);
   const [selectedRole, setSelectedRole] = useState<RoleId>('gis_manager');
   const [savedSuccess, setSavedSuccess] = useState(false);
-  const canManage = isFullAccessUser;
+  const canManage = false;
 
   const roles: { id: RoleId; nameEn: string; nameAr: string }[] = [
     { id: 'ceo', nameEn: '1. CEO (Dr. Mohamed Badawy)', nameAr: '1. الرئيس التنفيذي (د. محمد بدوي)' },
@@ -77,7 +77,7 @@ export const RolesPermissionsView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {!canManage && <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">Read-only access. Only the CEO and System Administrator can change role permissions.</div>}
+      {isFullAccessUser && <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">{isRtl ? 'عرض الصلاحيات الافتراضية فقط. تعديل الصلاحيات الفعلي غير متاح من هذه الشاشة حاليًا.' : 'Default permissions are shown for reference. Editing effective permissions from this screen is not currently available.'}</div>}
       {/* Header */}
       <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
         <div>
@@ -87,19 +87,19 @@ export const RolesPermissionsView: React.FC = () => {
           </div>
           <p className="text-xs text-slate-500">
             {isRtl
-              ? 'تكوين مصفوفة الصلاحيات لجميع الأدوار الـ 13: العرض، الإضافة، التعديل، الحذف، الاعتماد، والتصدير.'
-              : 'Configurable Role-Based Access Control matrix for all 13 organizational roles.'}
+              ? 'مصفوفة الصلاحيات الافتراضية للأدوار.'
+              : 'Default role permissions matrix.'}
           </p>
         </div>
 
-        <button
+        {canManage && <button
           onClick={handleSave}
           disabled={!canManage}
           className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition flex items-center gap-1.5 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Save className="w-3.5 h-3.5" />
           <span>{t('save')}</span>
-        </button>
+        </button>}
       </div>
 
       {savedSuccess && (
@@ -134,7 +134,7 @@ export const RolesPermissionsView: React.FC = () => {
             <b className="text-blue-700 uppercase font-mono">{selectedRole.replace('_', ' ')}</b>
           </span>
           <span className="text-[11px] text-slate-400">
-            {isRtl ? 'انقر على المربعات لتفعيل أو إلغاء الصلاحية' : 'Click checkboxes to toggle'}
+            {isRtl ? 'للعرض فقط' : 'Read only'}
           </span>
         </div>
 

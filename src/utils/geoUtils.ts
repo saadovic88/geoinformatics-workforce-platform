@@ -1,5 +1,12 @@
 import { AttendanceRecord, AttendanceStatus, GeofenceZone } from '../types';
 
+/** An unverified location must never be presented as a confirmed outside location. */
+export function isAttendanceLocationUnknown(record: AttendanceRecord): boolean {
+  return record.status === 'outside_review' && (!record.reviewStatus || record.reviewStatus === 'pending') &&
+    (!Number.isFinite(record.checkInLatitude) || !Number.isFinite(record.checkInLongitude)) &&
+    !Number.isFinite(record.distanceMeters);
+}
+
 /** Re-evaluate pending records against the current office location without changing recorded decisions. */
 export function displayedAttendanceStatus(record: AttendanceRecord, zones: GeofenceZone[]): AttendanceStatus {
   if (!['outside_review', 'present_inside', 'late'].includes(record.status) || (record.reviewStatus && record.reviewStatus !== 'pending')) return record.status;
@@ -92,7 +99,7 @@ export function evaluateGeofence(
  * Retrieves user geolocation safely with support for simulated positions in dev/iframe
  */
 export async function getCurrentCoordinates(): Promise<{ latitude: number; longitude: number }> {
-  return new Promise((resolve, reject) => {
+  const locate = (highAccuracy: boolean): Promise<{ latitude: number; longitude: number }> => new Promise((resolve, reject) => {
     if (!navigator.geolocation) {
       reject(new Error('Geolocation is not supported by this device.'));
       return;
@@ -108,7 +115,15 @@ export async function getCurrentCoordinates(): Promise<{ latitude: number; longi
       (err) => {
         reject(new Error(`Geolocation unavailable (${err.code}).`));
       },
-      { timeout: 8000, enableHighAccuracy: true }
+      { timeout: highAccuracy ? 12000 : 10000, enableHighAccuracy: highAccuracy, maximumAge: highAccuracy ? 0 : 30000 }
     );
   });
+  try {
+    return await locate(true);
+  } catch (error) {
+    // Devices without a GPS fix may still supply a network location. Do not
+    // bypass a denied permission or invent a position.
+    if (error instanceof Error && error.message.includes('(1)')) throw error;
+    return locate(false);
+  }
 }

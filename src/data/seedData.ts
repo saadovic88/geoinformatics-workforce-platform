@@ -154,7 +154,7 @@ export const INITIAL_USERS: User[] = [
     employeeCode: 'GEO-004',
     username: 'amr.soghayar',
     nameEn: 'Mr. Amr Elsagher',
-    nameAr: 'أ. عمرو الصغير',
+    nameAr: 'Mr. Amr Elsagher',
     email: 'amr.soghayar@geoinformatics.com',
     phone: '+20 103 456 7890',
     jobTitleEn: 'Business Development Manager',

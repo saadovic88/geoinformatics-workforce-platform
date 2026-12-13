@@ -18,7 +18,7 @@ import {
 import { exportToCSV } from '../../utils/exportUtils';
 import { TaskPerformanceInsights } from '../tasks/TaskPerformanceInsights';
 import { DepartmentKPITrendsVisualizer } from '../kpi/DepartmentKPITrendsVisualizer';
-import { displayedAttendanceStatus } from '../../utils/geoUtils';
+import { displayedAttendanceStatus, isAttendanceLocationUnknown } from '../../utils/geoUtils';
 import { companyDate } from '../../utils/companyDate';
 
 interface ExecutiveDashboardProps {
@@ -37,10 +37,11 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNaviga
 
   const presentInsideCount = todayAttendance.filter((r) => ['present_inside', 'late'].includes(displayedAttendanceStatus(r, geofenceZones))).length;
   const remoteFieldCount = todayAttendance.filter((r) => r.status === 'remote_approved' || r.status === 'external_approved').length;
-  const outsideReviewCount = todayAttendance.filter((r) => ['outside_review', 'outside_exception'].includes(displayedAttendanceStatus(r, geofenceZones))).length;
+  const outsideReviewCount = todayAttendance.filter((r) => !isAttendanceLocationUnknown(r) && ['outside_review', 'outside_exception'].includes(displayedAttendanceStatus(r, geofenceZones))).length;
+  const unknownLocationCount = todayAttendance.filter(isAttendanceLocationUnknown).length;
   const onLeaveCount = leaveRequests.filter((r) => r.status === 'approved' && r.startDate <= todayStr && r.endDate >= todayStr).length;
   const totalEmployees = users.length;
-  const absentCount = Math.max(0, totalEmployees - (presentInsideCount + remoteFieldCount + outsideReviewCount + onLeaveCount));
+  const absentCount = Math.max(0, totalEmployees - (presentInsideCount + remoteFieldCount + outsideReviewCount + unknownLocationCount + onLeaveCount));
 
   // Overtime accumulated
   const totalOvertime = attendanceRecords.reduce((acc, r) => acc + (r.overtimeHours || 0), 0);
@@ -71,7 +72,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNaviga
         isRtl ? u.nameAr : u.nameEn,
         u.departmentId,
         isRtl ? u.jobTitleAr : u.jobTitleEn,
-        att?.status ? t(att.status as any) : 'Absent',
+        att ? (isAttendanceLocationUnknown(att) ? (isRtl ? 'الموقع غير متاح - يتطلب مراجعة' : 'Location unavailable - review required') : t(displayedAttendanceStatus(att, geofenceZones) as any)) : 'Absent',
         `${kpi?.totalScore ?? 92}%`,
       ];
     });
@@ -155,6 +156,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNaviga
             <span className="text-2xl sm:text-3xl font-black text-amber-700 tracking-tight">{outsideReviewCount}</span>
             <span className="text-xs text-amber-600 font-medium">{isRtl ? 'مراجعة' : 'review'}</span>
           </div>
+          {unknownLocationCount > 0 && <div className="mt-2 text-xs text-slate-600">{isRtl ? `الموقع غير متاح: ${unknownLocationCount}` : `Location unavailable: ${unknownLocationCount}`}</div>}
         </div>
 
         {/* On Leave */}
