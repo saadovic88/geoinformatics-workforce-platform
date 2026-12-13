@@ -52,7 +52,8 @@ Deno.serve(async (request) => {
   subscriptionsQuery = notification.userId === 'all'
     ? subscriptionsQuery
     : subscriptionsQuery.eq('user_id', notification.userId as string);
-  const { data: subscriptions } = await subscriptionsQuery;
+  const { data: subscriptions, error: subscriptionsError } = await subscriptionsQuery;
+  if (subscriptionsError) return Response.json({ delivered: false, reason: 'Could not load device subscriptions.' }, { status: 500, headers: corsHeaders });
   if (!subscriptions?.length) return Response.json({ delivered: true, sent: 0 }, { headers: corsHeaders });
 
   webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
@@ -75,5 +76,6 @@ Deno.serve(async (request) => {
   });
   if (staleIds.length) await admin.from('push_subscriptions').delete().in('id', staleIds);
 
-  return Response.json({ delivered: true, sent: settled.filter((result) => result.status === 'fulfilled').length }, { headers: corsHeaders });
+  const sent = settled.filter((result) => result.status === 'fulfilled').length;
+  return Response.json({ delivered: sent > 0, sent, failed: settled.length - sent }, { status: sent > 0 ? 200 : 502, headers: corsHeaders });
 });

@@ -27,8 +27,9 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('push', (event) => {
   const payload = event.data ? event.data.json() : {};
-  const title = payload.title || 'Geoinformatics';
-  const body = payload.body || '';
+  const useArabic = (self.navigator.language || '').toLowerCase().startsWith('ar');
+  const title = (useArabic && payload.titleAr) || payload.title || 'Geoinformatics';
+  const body = (useArabic && payload.bodyAr) || payload.body || '';
   const actionUrl = payload.actionUrl || '/';
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });

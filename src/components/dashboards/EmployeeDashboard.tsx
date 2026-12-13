@@ -370,46 +370,6 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
           </div>
         </div>
 
-        {/* Department-owned leave policy */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-4">
-          <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <h2 className="font-bold text-slate-800 text-sm">{t('leaveApprovalWorkflow')}</h2>
-          </div>
-
-          <div className="p-3.5 bg-blue-50/60 rounded-xl border border-blue-100 text-xs text-blue-900 space-y-2">
-            <p className="font-bold">
-              {isRtl ? 'سياسة الاعتماد حسب القسم:' : 'Department-owned approval:'}
-            </p>
-            <p className="text-[11px] leading-relaxed text-blue-800">
-              {isRtl
-                ? 'كل طلب يُرسل لمسؤول القسم فقط. محمد عمر ود. غادة حسابات مراقبة ولا يملكان أي صلاحية اعتماد.'
-                : 'Each request goes to one accountable department owner only. Mohamed Omar and Dr. Ghada are monitoring-only and cannot approve requests.'}
-            </p>
-          </div>
-
-          <div className="space-y-2.5 text-xs">
-            <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
-              <span className="font-medium text-slate-700">{isRtl ? 'الإدارة: أ. عمرو الصغير' : 'Administration: Mr. Amr Elsagher'}</span>
-              <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                {isRtl ? 'مسؤول القسم' : 'Department owner'}
-              </span>
-            </div>
-            <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
-              <span className="font-medium text-slate-700">{isRtl ? 'التقنية/التدريب: بدر • GIS: سعد • الاستشعار: شريف' : 'Technical/training: Badr • GIS: Saad • Remote sensing: Sherif'}</span>
-              <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                {isRtl ? 'توجيه تلقائي' : 'Automatic routing'}
-              </span>
-            </div>
-          </div>
-
-          <button
-            onClick={() => onNavigate('leaves_requests')}
-            className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition"
-          >
-            {isRtl ? 'فتح الإجازات والأذونات' : 'Open Leaves & Permissions'}
-          </button>
-        </div>
       </div>
     </div>
   );
