@@ -10,6 +10,7 @@ interface LeafletMapProps {
   interactive?: boolean;
   onLocationSelect?: (lat: number, lon: number) => void;
   height?: string;
+  attendancePoints?: { id: string; latitude: number; longitude: number; label: string; detail: string }[];
 }
 
 export const LeafletMap: React.FC<LeafletMapProps> = ({
@@ -19,6 +20,7 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
   interactive = false,
   onLocationSelect,
   height = '360px',
+  attendancePoints = [],
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -108,6 +110,16 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
         .addTo(group);
     });
 
+    attendancePoints.forEach((point) => {
+      const popup = document.createElement('div');
+      const name = document.createElement('strong');
+      name.textContent = point.label;
+      const detail = document.createElement('div');
+      detail.textContent = point.detail;
+      popup.append(name, detail);
+      L.circleMarker([point.latitude, point.longitude], { radius: 7, color: '#fff', weight: 2, fillColor: '#2563eb', fillOpacity: 0.95 }).bindPopup(popup).addTo(group);
+    });
+
     // Render user location if provided
     if (userLat !== undefined && userLon !== undefined) {
       L.marker([userLat, userLon], { icon: userIcon })
@@ -134,7 +146,7 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
     const delayedInvalidate = window.setTimeout(() => map.invalidateSize({ animate: false }), 180);
 
     return () => window.clearTimeout(delayedInvalidate);
-  }, [zones, userLat, userLon, interactive, onLocationSelect]);
+  }, [zones, userLat, userLon, interactive, onLocationSelect, attendancePoints]);
 
   return (
     <div className="relative rounded-xl overflow-hidden border border-slate-200 shadow-inner" style={{ height, width: '100%' }}>

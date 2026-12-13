@@ -23,7 +23,7 @@ import { supabase } from '../../lib/supabase';
 import { companyDate, isCompanyDateRange } from '../../utils/companyDate';
 
 interface LeaveManagementProps {
-  initialTab?: 'requests' | 'balances' | 'dual_approval' | 'wfh_field';
+  initialTab?: 'requests' | 'permissions' | 'balances' | 'dual_approval' | 'wfh_field';
 }
 
 type ProxyCandidate = {
@@ -45,11 +45,11 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
   } = useData();
   const { t, isRtl } = useLanguage();
 
-  const [activeTab, setActiveTab] = useState<'requests' | 'balances' | 'dual_approval' | 'wfh_field'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'requests' | 'permissions' | 'balances' | 'dual_approval' | 'wfh_field'>(initialTab);
   const [showNewModal, setShowNewModal] = useState(false);
 
   // Form states
-  const [leaveType, setLeaveType] = useState<LeaveType>('annual');
+  const [leaveType, setLeaveType] = useState<LeaveType>(initialTab === 'permissions' ? 'late_arrival' : 'annual');
   const [startDate, setStartDate] = useState(companyDate);
   const [endDate, setEndDate] = useState(companyDate);
   const [durationUnits, setDurationUnits] = useState(1);
@@ -203,7 +203,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
         <div>
           <div className="flex items-center gap-2 mb-1">
             <ShieldCheck className="w-5 h-5 text-emerald-600" />
-            <h1 className="text-xl font-bold text-slate-900">{activeTab === 'balances' ? t('navLeaveBalances') : activeTab === 'dual_approval' ? t('navDualApproval') : activeTab === 'wfh_field' ? t('navWfhField') : t('navLeaveRequests')}</h1>
+            <h1 className="text-xl font-bold text-slate-900">{activeTab === 'permissions' ? (isRtl ? 'الأذونات' : 'Permissions') : activeTab === 'balances' ? t('navLeaveBalances') : activeTab === 'dual_approval' ? t('navDualApproval') : activeTab === 'wfh_field' ? (isRtl ? 'العمل عن بُعد' : 'Remote work') : t('navLeaveRequests')}</h1>
           </div>
           <p className="text-xs text-slate-500">
             {isRtl
@@ -284,7 +284,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
       {approvalError && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800">{approvalError}</div>}
 
       {/* TAB 1: ALL LEAVE REQUESTS */}
-      {activeTab === 'requests' && (
+      {(activeTab === 'requests' || activeTab === 'permissions') && (
         <div className="space-y-4">
           <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
             <div className="overflow-x-auto">
@@ -302,7 +302,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {visibleLeaveRequests.filter((req) => req.leaveType !== 'wfh' && req.leaveType !== 'external_site').map((req) => {
+                  {visibleLeaveRequests.filter((req) => activeTab === 'permissions' ? ['late_arrival', 'early_leave', 'short_hourly'].includes(req.leaveType) : !['wfh', 'external_site', 'late_arrival', 'early_leave', 'short_hourly'].includes(req.leaveType)).map((req) => {
                     const requester = users.find((u) => u.id === req.employeeId);
                     const isMyRequest = req.employeeId === currentUser.id;
                     const approvedCount = req.approvalSteps.filter((step) => step.status === 'approved').length;
@@ -578,7 +578,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>
               <h3 className="font-bold text-slate-900 text-sm">
-                {isRtl ? 'تصاريح العمل عن بُعد والمهام الميدانية' : 'Remote Work & External Field Site Permissions'}
+                {isRtl ? 'طلبات العمل عن بُعد' : 'Remote work requests'}
               </h3>
               <p className="text-slate-500 text-xs">
                 {isRtl
@@ -599,7 +599,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {visibleLeaveRequests
-              .filter((r) => r.leaveType === 'wfh' || r.leaveType === 'external_site')
+              .filter((r) => r.leaveType === 'wfh')
               .map((permit) => {
                 const requester = users.find((u) => u.id === permit.employeeId);
                 return (
@@ -642,10 +642,8 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
             <div className="flex items-start justify-between bg-slate-900 p-5 text-white"><div><p className="text-xs font-semibold text-emerald-300">{isRtl ? 'تصريح عمل' : 'Work permit'}</p><h3 id="remote-work-title" className="mt-1 text-lg font-bold">{isRtl ? 'العمل عن بُعد' : 'Remote work'}</h3><p className="mt-1 text-xs text-slate-300">{isRtl ? 'يوم عمل عادي من خارج المقر.' : 'A regular working day outside the office.'}</p></div><button type="button" onClick={() => setShowNewModal(false)} aria-label={isRtl ? 'إغلاق' : 'Close'} className="rounded-lg p-2 text-slate-300 hover:bg-white/10">✕</button></div>
             <form onSubmit={handleSubmitLeave} className="space-y-4 p-5">
               {submissionError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{submissionError}</p>}
-              <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{isRtl ? 'لا يُخصم هذا الطلب من رصيد إجازاتك.' : 'This request does not reduce your leave balance.'}</p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><label className="text-sm font-semibold">{isRtl ? 'من يوم' : 'From'}<input type="date" required value={startDate} onChange={(e) => { setStartDate(e.target.value); if (endDate < e.target.value) setEndDate(e.target.value); }} className="mt-1 w-full rounded-lg border border-slate-200 bg-transparent p-2" /></label><label className="text-sm font-semibold">{isRtl ? 'إلى يوم' : 'To'}<input type="date" required min={startDate} value={endDate} onChange={(e) => setEndDate(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-transparent p-2" /></label></div>
               <label className="block text-sm font-semibold">{isRtl ? 'تفاصيل العمل وسبب الطلب' : 'Work details and reason'}<textarea required rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={isRtl ? 'اكتب تفاصيل العمل أو مكانه...' : 'Describe the work or location...'} className="mt-1 w-full rounded-lg border border-slate-200 bg-transparent p-3 text-sm" /></label>
-              <p className="text-xs text-slate-500">{isRtl ? 'يُرسل الطلب للمسؤولين عن الاعتماد حسب قسمك.' : 'Your request goes to your department approvers.'}</p>
               <div className="flex flex-wrap gap-2"><button type="submit" className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700">{isRtl ? 'إرسال الطلب' : 'Send request'}</button><button type="button" onClick={() => setShowNewModal(false)} className="rounded-lg px-4 py-2.5 text-sm text-slate-600 hover:bg-slate-100">{isRtl ? 'إلغاء' : 'Cancel'}</button></div>
             </form>
           </div>
@@ -671,15 +669,15 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                   onChange={(e) => setLeaveType(e.target.value as LeaveType)}
                   className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium"
                 >
-                  <option value="annual">Annual Leave (إجازة اعتيادية)</option>
+                  {activeTab !== 'permissions' && <><option value="annual">Annual Leave (إجازة اعتيادية)</option>
                   <option value="casual">Casual / Daily Leave (إجازة عارضة)</option>
                   <option value="sick">Sick Leave (إجازة مرضية)</option>
                   <option value="emergency">Emergency Leave (إجازة طارئة)</option>
-                  <option value="wfh">Work From Home (عمل عن بُعد - يمنع مخالفة السياج)</option>
-                  <option value="external_site">External Site / Field Work (مهمة موقع ميداني)</option>
-                  <option value="late_arrival">Late Arrival Permission (إذن تأخير رسمي)</option>
+                  </>}
+                  {activeTab === 'permissions' && <><option value="late_arrival">Late Arrival Permission (إذن تأخير رسمي)</option>
                   <option value="early_leave">Early Leave Permission (إذن انصراف مبكر)</option>
                   <option value="short_hourly">Short Hourly Permission (إذن ساعي)</option>
+                  </>}
                 </select>
               </div>
 
@@ -818,9 +816,6 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                     {isRtl ? 'لا توجد قائمة زملاء متاحة حالياً. تواصل مع الإدارة.' : 'No colleagues are available right now. Please contact your administrator.'}
                   </p>
                 )}
-                <p className="text-[11px] leading-relaxed text-amber-800">
-                  {isRtl ? 'سيصل للزميل إشعار تكليف تلقائي لتغطية مهامك. لا يتطلب هذا التكليف قبولاً أو رفضاً منه.' : 'The selected colleague receives an automatic work-cover notification. This assignment does not require their acceptance or refusal.'}
-                </p>
               </div>}
 
 

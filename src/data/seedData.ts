@@ -419,7 +419,7 @@ export const INITIAL_USERS: User[] = [
   },
   {
     id: 'emp_adel_ahmed', employeeCode: 'GEO-017', username: 'adel.ahmed',
-    nameEn: 'Adel Ahmed', nameAr: 'عادل أحمد', email: 'adel.ahmed@geoinformatics.com', phone: '',
+    nameEn: 'Adel Ahmed', nameAr: 'Adel Ahmed', email: 'adel.ahmed@geoinformatics.com', phone: '',
     jobTitleEn: 'Administration Officer', jobTitleAr: 'مسؤول إداري',
     roleId: 'admin_specialist', departmentId: 'administrative', managerId: 'emp_soghayar',
     status: 'active', avatarUrl: '/assets/employees/9efc801b-06d5-4d39-81f0-742a21bbae1c.jpg',

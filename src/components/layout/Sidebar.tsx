@@ -48,6 +48,7 @@ export type ActivePage =
   | 'tasks_kanban'
   | 'task_insights'
   | 'leaves_requests'
+  | 'permissions_requests'
   | 'leaves_balances'
   | 'leaves_dual_approval'
   | 'leaves_wfh_field'
@@ -127,9 +128,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
       titleAr: 'الإجازات والاعتماد الثنائي',
       items: [
         { id: 'leaves_requests' as ActivePage, label: t('navLeaveRequests'), icon: FileText, show: !isReadOnlyObserver },
+        { id: 'permissions_requests' as ActivePage, label: isRtl ? 'الأذونات' : 'Permissions', icon: Clock, show: !isReadOnlyObserver },
         { id: 'leaves_balances' as ActivePage, label: t('navLeaveBalances'), icon: Wallet, show: !isReadOnlyObserver },
         { id: 'leaves_dual_approval' as ActivePage, label: isRtl ? 'مركز اعتماد القسم' : 'Department Approval Center', icon: ShieldCheck, show: canApproveLeave },
-        { id: 'leaves_wfh_field' as ActivePage, label: t('navWfhField'), icon: Send, show: !isReadOnlyObserver },
+        { id: 'leaves_wfh_field' as ActivePage, label: isRtl ? 'العمل عن بُعد' : 'Remote work', icon: Send, show: !isReadOnlyObserver },
       ],
     },
     {
@@ -146,9 +148,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       titleAr: 'التقارير والإدارة النظامية',
       items: [
         { id: 'reports_center' as ActivePage, label: t('navReports'), icon: FileSpreadsheet, show: canViewTeamOperations },
-        { id: 'roles_matrix' as ActivePage, label: t('navRolesPerms'), icon: Lock, show: isPlatformAdmin },
         { id: 'audit_logs' as ActivePage, label: t('navAuditLogs'), icon: History, show: isPlatformAdmin },
-        { id: 'company_settings' as ActivePage, label: t('navSettings'), icon: Building, show: isPlatformAdmin },
       ],
     },
   ];

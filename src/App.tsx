@@ -153,6 +153,8 @@ const MainAppContent: React.FC = () => {
         return isFullAccessUser ? <TaskPerformanceInsights allowExport /> : adminFallback();
       case 'leaves_requests':
         return <LeaveManagement key={activePage} initialTab="requests" />;
+      case 'permissions_requests':
+        return <LeaveManagement key={activePage} initialTab="permissions" />;
       case 'leaves_balances':
         return <LeaveManagement key={activePage} initialTab="balances" />;
       case 'leaves_dual_approval':

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../i18n/LanguageContext';
@@ -20,6 +20,8 @@ import {
 import { LeafletMap } from '../common/LeafletMap';
 import { exportToCSV } from '../../utils/exportUtils';
 import { UserAvatar } from '../common/UserAvatar';
+import { calculateHaversineDistanceMeters } from '../../utils/geoUtils';
+import { companyDate } from '../../utils/companyDate';
 
 interface AttendanceDashboardProps {
   scope?: 'my' | 'team';
@@ -57,6 +59,16 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
   const visibleRecords = attendanceRecords.filter((record) =>
     scope === 'my' ? record.employeeId === currentUser.id : allowedEmployeeIds.has(record.employeeId)
   );
+  const primaryZone = geofenceZones.find((zone) => zone.isPrimary && zone.isActive) || geofenceZones.find((zone) => zone.isActive);
+  const recordDistance = (record: AttendanceRecord) => {
+    if (record.checkInLatitude != null && record.checkInLongitude != null && primaryZone) return Math.round(calculateHaversineDistanceMeters(record.checkInLatitude, record.checkInLongitude, primaryZone.latitude, primaryZone.longitude));
+    return record.distanceMeters;
+  };
+  const points = useMemo(() => scope !== 'team' || !canViewLocationTelemetry ? [] : attendanceRecords.filter((record) => record.date === companyDate() && record.checkInLatitude != null && record.checkInLongitude != null).map((record) => {
+    const employee = users.find((user) => user.id === record.employeeId);
+    const distance = recordDistance(record);
+    return { id: record.id, latitude: record.checkInLatitude!, longitude: record.checkInLongitude!, label: employee ? (isRtl ? employee.nameAr : employee.nameEn) : record.employeeId, detail: `${record.checkInTime} · ${distance == null ? (isRtl ? 'المسافة غير متاحة' : 'Distance unavailable') : `${distance} m`}` };
+  }), [attendanceRecords, users, geofenceZones, scope, canViewLocationTelemetry, isRtl]);
 
   const filteredRecords = visibleRecords.filter((rec) => {
     const emp = users.find((u) => u.id === rec.employeeId);
@@ -166,10 +178,12 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
 
         <LeafletMap
           zones={geofenceZones}
-          userLat={todayAttendance?.checkInLatitude}
-          userLon={todayAttendance?.checkInLongitude}
+          userLat={scope === 'my' ? todayAttendance?.checkInLatitude : undefined}
+          userLon={scope === 'my' ? todayAttendance?.checkInLongitude : undefined}
+          attendancePoints={points}
           height="280px"
         />
+        {scope === 'team' && <p className="text-xs text-slate-500">{isRtl ? `النقاط تمثل الموقع وقت تسجيل الحضور، وليست تتبعًا مباشرًا. المواقع المتاحة اليوم: ${points.length}.` : `Points show check-in locations, not live tracking. Available today: ${points.length}.`}</p>}
       </div>}
 
       {/* Filter and Search Bar */}
@@ -268,17 +282,17 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
                       </td>
                       {canViewLocationTelemetry && <td className="p-3 whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
-                          {rec.distanceMeters !== undefined && (
+                          {recordDistance(rec) !== undefined && (
                             <span
                               className={`font-semibold ${
-                                rec.distanceMeters <= 500 ? 'text-emerald-700' : 'text-amber-700'
+                                recordDistance(rec)! <= (primaryZone?.radiusMeters ?? 500) ? 'text-emerald-700' : 'text-amber-700'
                               }`}
                             >
-                              {rec.distanceMeters}m
+                              {recordDistance(rec)}m
                             </span>
                           )}
                           <span className="text-[10px] text-slate-400">
-                            {rec.distanceMeters !== undefined && rec.distanceMeters <= 500
+                            {recordDistance(rec) === undefined ? (isRtl ? 'الموقع غير متاح' : 'Location unavailable') : recordDistance(rec)! <= (primaryZone?.radiusMeters ?? 500)
                               ? '(Inside Zone)'
                               : '(Outside)'}
                           </span>
@@ -339,9 +353,9 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
             </div>
 
             <p className="text-slate-600 leading-relaxed">
-              {isRtl
-                ? `سجل الموظف الحضور على مسافة ${selectedException.distanceMeters || '7,400'} متر خارج النطاق. هل ترغب في اعتماد هذا الحضور كاستثناء رسمي (مهمة عمل) أو تحويله إلى غياب؟`
-                : `Employee checked in ${selectedException.distanceMeters}m outside the 500m office zone. You can approve as authorized exception or reject.`}
+              {recordDistance(selectedException) == null
+                ? (isRtl ? 'الموقع أو المسافة غير متاحين لهذا التسجيل. راجع التفاصيل قبل اتخاذ القرار.' : 'The location or distance is unavailable for this record. Review the details before deciding.')
+                : (isRtl ? `المسافة المحسوبة من المقر: ${recordDistance(selectedException)} متر. راجع التسجيل قبل اتخاذ القرار.` : `Calculated distance from the office: ${recordDistance(selectedException)} m. Review the record before deciding.`)}
             </p>
 
             <div>
