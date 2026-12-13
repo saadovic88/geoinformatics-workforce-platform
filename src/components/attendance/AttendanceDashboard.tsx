@@ -41,6 +41,9 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
 
   const [searchEmployee, setSearchEmployee] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [employeeFilter, setEmployeeFilter] = useState('all');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [selectedException, setSelectedException] = useState<AttendanceRecord | null>(null);
   const [exceptionNotes, setExceptionNotes] = useState('');
 
@@ -80,7 +83,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
       emp?.nameAr.includes(searchEmployee) ||
       emp?.employeeCode.toLowerCase().includes(searchEmployee.toLowerCase());
     const matchesStatus = statusFilter === 'all' || (statusFilter === 'location_unknown' ? isAttendanceLocationUnknown(rec) : !isAttendanceLocationUnknown(rec) && displayedAttendanceStatus(rec, geofenceZones) === statusFilter);
-    return matchesSearch && matchesStatus;
+    return matchesSearch && matchesStatus && (employeeFilter === 'all' || rec.employeeId === employeeFilter) && (!fromDate || rec.date >= fromDate) && (!toDate || rec.date <= toDate);
   });
 
   const handleExportAttendance = () => {
@@ -218,6 +221,13 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
             </button>
           ))}
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-4">
+        {scope === 'team' && <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs font-semibold text-slate-700">{isRtl ? 'الموظف' : 'Employee'}<select value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)} className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm"><option value="all">{isRtl ? 'كل الموظفين' : 'All employees'}</option>{users.filter((user) => allowedEmployeeIds.has(user.id)).map((user) => <option key={user.id} value={user.id}>{isRtl ? user.nameAr : user.nameEn} — {user.employeeCode}</option>)}</select></label>}
+        <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">{isRtl ? 'من تاريخ' : 'From'}<input type="date" value={fromDate} max={toDate || undefined} onChange={(e) => setFromDate(e.target.value)} className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm" /></label>
+        <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">{isRtl ? 'إلى تاريخ' : 'To'}<input type="date" value={toDate} min={fromDate || undefined} onChange={(e) => setToDate(e.target.value)} className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm" /></label>
+        <button type="button" onClick={() => { setEmployeeFilter('all'); setFromDate(''); setToDate(''); setSearchEmployee(''); setStatusFilter('all'); }} className="rounded-lg px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50">{isRtl ? 'مسح الفلاتر' : 'Clear filters'}</button>
       </div>
 
       {/* Attendance Records Table */}
