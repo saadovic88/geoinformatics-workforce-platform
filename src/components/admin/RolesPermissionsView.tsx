@@ -77,7 +77,7 @@ export const RolesPermissionsView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {isFullAccessUser && <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">{isRtl ? 'الصلاحيات للعرض فقط؛ الاعتمادات والمهام والتقييمات تخضع لمسار كل موظف، ولا يُسمح بحذف السجلات.' : 'Read-only overview; approvals, tasks and evaluations are subject to employee-specific rules. Records cannot be deleted.'}</div>}
+      {isFullAccessUser && <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">{isRtl ? 'علامات الإدارة تبين صلاحيات واجهة النظام، وليست موافقة على كل إجراء: الاعتمادات والمهام والتقييمات تخضع لمسار كل موظف. حذف السجلات محظور.' : 'Administrator checks show interface access and do not grant every action: approvals, tasks and evaluations follow employee-specific rules. Record deletion is blocked.'}</div>}
       {/* Header */}
       <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
         <div>
@@ -170,7 +170,10 @@ export const RolesPermissionsView: React.FC = () => {
                   <tr key={mod.id} className="hover:bg-slate-50/70">
                     <td className="p-3 font-bold text-slate-900">{isRtl ? mod.nameAr : mod.nameEn}</td>
                     {actions.map((act) => {
-                      const isGranted = isLeaderRole && act === 'view' ? true : !!modPerms[act];
+                      // Leaders have full access to the application interface;
+                      // server workflow rules still govern individual actions.
+                      // Permanent record deletion remains blocked for everyone.
+                      const isGranted = isLeaderRole ? act !== 'delete' : !!modPerms[act];
                       return (
                         <td key={act} className="p-3 text-center">
                           <input
