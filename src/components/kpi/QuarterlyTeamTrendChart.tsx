@@ -125,7 +125,7 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
 
   // Compute monthly scores per user
   const userQuarterlyStats = useMemo(() => {
-    return filteredUsers.map((user) => {
+    return filteredUsers.filter((user) => months.every((month) => kpiRecords.some((record) => record.employeeId === user.id && record.year === 2026 && record.month === month))).map((user) => {
       const monthlyScores = months.map((m) => {
         const found = kpiRecords.find(
           (r) => r.employeeId === user.id && r.year === 2026 && r.month === m
@@ -286,7 +286,7 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
   const toggleMemberVisibility = (userId: string) => {
     setVisibleMembers((prev) => ({
       ...prev,
-      [userId]: prev[userId] === false ? true : false,
+      [userId]: !prev[userId],
     }));
   };
 
@@ -299,7 +299,7 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
   };
 
   const showAllMembers = () => {
-    setVisibleMembers({});
+    setVisibleMembers(Object.fromEntries(sortedStats.map((item) => [item.user.id, true])));
   };
 
   return (
@@ -514,6 +514,7 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
           </div>
         )}
 
+        {sortedStats.length === 0 && <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">{isRtl ? 'لا توجد تقييمات مكتملة لهذا الربع حتى الآن.' : 'No complete evaluations are available for this quarter yet.'}</p>}
         {/* Line Chart */}
         <div className="h-[360px] w-full pt-2">
           <ResponsiveContainer width="100%" height="100%">
@@ -613,7 +614,7 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
 
                   {/* Individual Staff Lines */}
                   {sortedStats.map((item, index) => {
-                    const isVisible = visibleMembers[item.user.id] !== false;
+                    const isVisible = visibleMembers[item.user.id] === true;
                     if (!isVisible) return null;
 
                     const isHighlighted = highlightedEmployeeId === item.user.id;
@@ -741,7 +742,7 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
             <div className="flex flex-wrap gap-2 max-h-28 overflow-y-auto pr-1">
               {sortedStats.map((item, idx) => {
                 const color = EMPLOYEE_COLORS[idx % EMPLOYEE_COLORS.length];
-                const isVisible = visibleMembers[item.user.id] !== false;
+                const isVisible = visibleMembers[item.user.id] === true;
                 const isHighlighted = highlightedEmployeeId === item.user.id;
 
                 return (

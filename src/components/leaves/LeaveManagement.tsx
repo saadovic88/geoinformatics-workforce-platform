@@ -255,7 +255,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
       )}
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-200">
+      <div hidden className="flex items-center gap-2 border-b border-slate-200">
         <button
           onClick={() => setActiveTab('requests')}
           className={`px-4 py-2.5 text-xs font-bold border-b-2 transition ${

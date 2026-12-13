@@ -528,7 +528,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <div className="flex rounded-lg border border-white/15 bg-white/5 p-1">
+              <div hidden className="flex rounded-lg border border-white/15 bg-white/5 p-1">
                 {(["my", "team"] as const).map((item) =>
                   item === "team" && !canAssign ? null : (
                     <button

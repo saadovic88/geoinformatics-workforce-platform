@@ -36,13 +36,14 @@ interface ReportsCenterProps {
 
 export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'daily_attendance' }) => {
   const { users, currentUser, isFullAccessUser } = useAuth();
-  const { attendanceRecords, leaveRequests, leaveBalances, tasks, kpiRecords, auditLogs } = useData();
+  const { attendanceRecords, leaveRequests, leaveBalances, tasks, kpiRecords, auditLogs, workSchedules, holidays } = useData();
   const { t, isRtl } = useLanguage();
   const canAccessCompanyReports = isFullAccessUser;
 
   // Export Mode: 'all_data' (تنزيل المعلومات كلها) vs 'per_person' (تنزيل لكل شخص)
   const [downloadScope, setDownloadScope] = useState<'all_data' | 'per_person'>('all_data');
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>(users[0]?.id || 'emp_badawy');
+  const [payrollMonth, setPayrollMonth] = useState(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7));
 
   const [activeReport, setActiveReport] = useState<
     | 'daily_attendance'
@@ -66,6 +67,25 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
   const selectedUserBalances = leaveBalances.filter((b) => b.employeeId === selectedUser?.id);
   const selectedUserTasks = tasks.filter((t) => t.assigneeIds.includes(selectedUser?.id));
   const selectedUserKpi = kpiRecords.find((k) => k.employeeId === selectedUser?.id && k.month === 9);
+
+  const downloadMonthlyAttendance = () => {
+    if (!selectedUser || !/^\d{4}-\d{2}$/.test(payrollMonth)) return;
+    const [year, month] = payrollMonth.split('-').map(Number);
+    if (month < 1 || month > 12) return;
+    const schedule = workSchedules.find((item) => item.id === selectedUser.workScheduleId && !item.archivedAt);
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const rows = Array.from({ length: new Date(Date.UTC(year, month, 0)).getUTCDate() }, (_, index) => {
+      const date = `${payrollMonth}-${String(index + 1).padStart(2, '0')}`;
+      const records = selectedUserAttendance.filter((record) => record.date === date);
+      const requests = selectedUserLeaves.filter((request) => request.startDate <= date && request.endDate >= date);
+      const holiday = holidays.find((item) => !item.archivedAt && (item.date === date || (item.isRecurring && item.date.slice(5) === date.slice(5))));
+      const workday = schedule?.workingDays.includes(new Date(`${date}T12:00:00Z`).getUTCDay());
+      const approvedLeave = requests.find((request) => request.status === 'approved' && !['wfh', 'external_site', 'late_arrival', 'early_leave', 'short_hourly'].includes(request.leaveType));
+      const category = records.length > 1 ? 'سجلات متعددة — مراجعة' : records.length ? 'حضور مسجل' : date > today ? 'مستقبلي' : date < selectedUser.joiningDate ? 'قبل تاريخ الالتحاق' : approvedLeave ? 'إجازة معتمدة' : holiday ? `عطلة: ${holiday.nameAr}` : !schedule ? 'الدوام غير محدد — مراجعة' : !workday ? 'راحة أسبوعية' : 'لا يوجد سجل — مراجعة الغياب';
+      return (records.length ? records : [undefined]).map((record) => [date, selectedUser.employeeCode, selectedUser.nameAr, category, record?.checkInTime ?? '', record?.checkOutTime ?? '', record?.status ?? '', record?.netWorkedHours ?? '', record?.requiredDailyHours ?? '', record?.overtimeHours ?? '', record?.lateMinutes ?? '', record?.earlyLeaveMinutes ?? '', record?.breakDurationMinutes ?? '', record?.statusNotes ?? '', record?.employeeNote ?? '', requests.map((request) => `${request.leaveType}: ${request.status} (${request.durationUnits} ${request.unit})`).join(' | '), requests.flatMap((request) => request.approvalSteps.map((step) => `${step.approverName}: ${step.status}`)).join(' | '), record?.reviewStatus ?? '']);
+    }).flat();
+    exportToExcel(`Attendance_${selectedUser.employeeCode}_${payrollMonth}`, ['التاريخ', 'الكود', 'الموظف', 'حالة اليوم', 'الحضور', 'الانصراف', 'حالة الحضور', 'صافي الساعات', 'الساعات المطلوبة', 'الإضافي', 'دقائق التأخير', 'دقائق الانصراف المبكر', 'الاستراحة بالدقائق', 'ملاحظات النظام', 'ملاحظة الموظف', 'الطلبات والأذونات', 'الموافقات', 'حالة المراجعة'], rows, 'Monthly attendance');
+  };
 
   // Download All Company Data as single JSON archive
   const handleExportAllCompanyArchiveJSON = () => {
@@ -572,7 +592,9 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
                   </div>
 
                   {/* Individual Download Buttons */}
-                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                    <label className="text-xs font-semibold text-slate-700">{isRtl ? 'شهر التقفيل' : 'Payroll month'} <input type="month" value={payrollMonth} onChange={(event) => setPayrollMonth(event.target.value)} className="rounded-lg border border-slate-300 bg-white p-2 text-slate-900" /></label>
+                    <button type="button" onClick={downloadMonthlyAttendance} disabled={!payrollMonth} className="rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50">{isRtl ? 'تنزيل الحضور الشهري Excel' : 'Download monthly attendance Excel'}</button>
                     <button
                       onClick={handleExportSelectedEmployeeDossier}
                       className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition flex items-center justify-center gap-2"

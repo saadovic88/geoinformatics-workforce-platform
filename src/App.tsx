@@ -20,6 +20,7 @@ const AttendanceDashboard = React.lazy(() => import('./components/attendance/Att
 const GeofenceSettingsView = React.lazy(() => import('./components/admin/GeofenceSettingsView').then((module) => ({ default: module.GeofenceSettingsView })));
 const SchedulesHolidaysView = React.lazy(() => import('./components/admin/SchedulesHolidaysView').then((module) => ({ default: module.SchedulesHolidaysView })));
 const TasksView = React.lazy(() => import('./components/tasks/TasksView').then((module) => ({ default: module.TasksView })));
+const TaskPerformanceInsights = React.lazy(() => import('./components/tasks/TaskPerformanceInsights').then((module) => ({ default: module.TaskPerformanceInsights })));
 const LeaveManagement = React.lazy(() => import('./components/leaves/LeaveManagement').then((module) => ({ default: module.LeaveManagement })));
 const KPIDashboard = React.lazy(() => import('./components/kpi/KPIDashboard').then((module) => ({ default: module.KPIDashboard })));
 const ReportsCenter = React.lazy(() => import('./components/reports/ReportsCenter').then((module) => ({ default: module.ReportsCenter })));
@@ -149,7 +150,7 @@ const MainAppContent: React.FC = () => {
       case 'tasks_kanban':
         return hasPermission('tasks', 'view') ? <TasksView key={activePage} initialViewMode="kanban" /> : adminFallback();
       case 'task_insights':
-        return isFullAccessUser ? <TasksView key={activePage} filterScope="team" initialViewMode="insights" /> : adminFallback();
+        return isFullAccessUser ? <TaskPerformanceInsights allowExport /> : adminFallback();
       case 'leaves_requests':
         return <LeaveManagement key={activePage} initialTab="requests" />;
       case 'leaves_balances':
