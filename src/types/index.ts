@@ -114,6 +114,7 @@ export interface AttendanceRecord {
   distanceMeters?: number;
   status: AttendanceStatus;
   statusNotes?: string;
+  employeeNote?: string;
   totalDurationMinutes: number;
   breakDurationMinutes: number;
   netWorkedHours: number;

@@ -9,6 +9,7 @@ import { Sidebar, ActivePage } from './components/layout/Sidebar';
 import { LoginView } from './components/auth/LoginView';
 import { WelcomeOverlay } from './components/auth/WelcomeOverlay';
 import { PwaInstallPrompt } from './components/common/PwaInstallPrompt';
+import { getCurrentCoordinates } from './utils/geoUtils';
 
 const CheckOutSummaryModal = React.lazy(() => import('./components/attendance/CheckOutSummaryModal').then((module) => ({ default: module.CheckOutSummaryModal })));
 const EmployeeDashboard = React.lazy(() => import('./components/dashboards/EmployeeDashboard').then((module) => ({ default: module.EmployeeDashboard })));
@@ -32,6 +33,26 @@ const MainAppContent: React.FC = () => {
   const [manualCheckoutModal, setManualCheckoutModal] = useState(false);
   const [notificationTarget, setNotificationTarget] = useState<{ page: ActivePage; itemId?: string } | null>(null);
   const mainViewportRef = useRef<HTMLElement>(null);
+  const { isRtl } = useLanguage();
+  const [locationMissing, setLocationMissing] = useState(false);
+  const [checkingLocation, setCheckingLocation] = useState(false);
+
+  const requestLocation = useCallback(async () => {
+    setCheckingLocation(true);
+    try {
+      await getCurrentCoordinates();
+      setLocationMissing(false);
+    } catch {
+      setLocationMissing(true);
+    } finally {
+      setCheckingLocation(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isAuthenticated) void requestLocation();
+    else setLocationMissing(false);
+  }, [isAuthenticated, currentUser?.id, requestLocation]);
 
   const handleNotificationAction = useCallback((actionUrl?: string) => {
     const action = (actionUrl || '').trim();
@@ -165,6 +186,13 @@ const MainAppContent: React.FC = () => {
 
   return (
     <div className="platform-shell flex h-[100dvh] bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden font-sans">
+      {locationMissing && <div role="alertdialog" aria-modal="true" aria-labelledby="location-required-title" className="fixed inset-0 z-[100] grid place-items-center bg-slate-950/70 p-4">
+        <div className="w-full max-w-md rounded-2xl bg-white p-6 text-slate-900 shadow-2xl dark:bg-slate-900 dark:text-white">
+          <h2 id="location-required-title" className="text-lg font-bold">{isRtl ? 'تفعيل الموقع مطلوب' : 'Location access required'}</h2>
+          <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300">{isRtl ? 'فعّل الموقع على جهازك واسمح للبرنامج بالوصول إليه من إعدادات المتصفح، ثم حاول مرة أخرى.' : 'Enable device location and allow this app to access it in your browser settings, then try again.'}</p>
+          <button type="button" onClick={() => void requestLocation()} disabled={checkingLocation} className="mt-5 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">{checkingLocation ? (isRtl ? 'جارٍ التحقق…' : 'Checking…') : (isRtl ? 'إعادة المحاولة' : 'Try again')}</button>
+        </div>
+      </div>}
       {/* Sidebar */}
       <Sidebar
         activePage={activePage}

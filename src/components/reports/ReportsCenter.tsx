@@ -102,9 +102,10 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
   };
 
   const handleExportAllAttendanceCSV = () => {
-    const headers = ['Date', 'Code', 'Employee', 'Department', 'Check In', 'Check Out', 'Geofence Notes', 'Net Hours', 'Required', 'Overtime', 'Status'];
+    const headers = ['Date', 'Code', 'Employee', 'Department', 'Check In', 'Check Out', 'Geofence Notes', 'Net Hours', 'Required', 'Overtime', 'Status', 'Late minutes', 'Late permission status', 'Permission hours', 'Approvals', 'Employee daily note'];
     const rows = attendanceRecords.map((r) => {
       const u = users.find((emp) => emp.id === r.employeeId);
+      const permits = leaveRequests.filter((request) => request.employeeId === r.employeeId && request.leaveType === 'late_arrival' && request.startDate <= r.date && request.endDate >= r.date);
       return [
         r.date,
         u?.employeeCode || '',
@@ -117,6 +118,11 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
         r.requiredDailyHours,
         r.overtimeHours,
         r.status,
+        r.lateMinutes ?? 0,
+        permits.map((request) => request.status).join(' | ') || '—',
+        permits.map((request) => `${request.durationUnits} ${request.unit}`).join(' | ') || '—',
+        permits.flatMap((request) => request.approvalSteps.map((step) => `${step.approverName || step.approverId}: ${step.status}`)).join(' | ') || '—',
+        r.employeeNote || '',
       ];
     });
     exportToExcel(`Geoinformatics_All_Attendance_Records_${todayStr}`, headers, rows, 'Attendance');

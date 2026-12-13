@@ -33,6 +33,7 @@ interface DataContextType {
   // Attendance
   attendanceRecords: AttendanceRecord[];
   todayAttendance: AttendanceRecord | undefined;
+  saveDailyNote: (note: string) => Promise<{ ok: boolean; message?: string }>;
   checkIn: (coords?: { latitude: number; longitude: number }, forceStatus?: AttendanceStatus, notes?: string) => Promise<AttendanceRecord>;
   checkOut: (coords?: { latitude: number; longitude: number }) => Promise<AttendanceRecord | undefined>;
   resolveAttendanceException: (recordId: string, decision: 'approved' | 'rejected', notes?: string) => void;
@@ -484,23 +485,27 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     (r) => r.employeeId === currentUser?.id && r.date === todayStr
   );
 
-  // Auto check-in trigger when user logs in if not checked in today
+  const saveDailyNote = async (note: string) => {
+    if (!todayAttendance || todayAttendance.employeeId !== currentUser?.id) return { ok: false, message: 'Attendance record not found.' };
+    if (note.length > 2000) return { ok: false, message: 'Note is too long.' };
+    const updated = { ...todayAttendance, employeeNote: note.trim() };
+    const result = await persistDocumentNow('attendance', { id: updated.id, ownerId: updated.employeeId, payload: updated });
+    if (!result.ok) return result;
+    setAttendanceRecords((previous) => previous.map((record) => record.id === updated.id ? updated : record));
+    return { ok: true };
+  };
+
   useEffect(() => {
     if (!currentUser || !cloudReady || currentUser.roleId === 'co_founder') return;
-    const existing = attendanceRecords.find(
-      (r) => r.employeeId === currentUser.id && r.date === todayStr
-    );
-    if (!existing) {
-      // Auto check-in
-      checkIn();
-    }
+    if (!attendanceRecords.some((r) => r.employeeId === currentUser.id && r.date === todayStr)) void checkIn(undefined, undefined, undefined, true);
   }, [currentUser?.id, todayStr, cloudReady]);
 
   // Check In Implementation
   const checkIn = async (
     coords?: { latitude: number; longitude: number },
     forceStatus?: AttendanceStatus,
-    notes?: string
+    notes?: string,
+    automatic = false
   ): Promise<AttendanceRecord> => {
     // One attendance clock is allowed per employee per workday. Re-clicking a
     // check-in control must never reset a running clock or reopen a completed
@@ -539,6 +544,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       (lr) =>
         lr.employeeId === currentUser?.id &&
         lr.status === 'approved' &&
+        (lr.leaveType === 'wfh' || lr.leaveType === 'external_site') &&
         lr.startDate <= todayStr &&
         lr.endDate >= todayStr
     );
@@ -609,7 +615,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       overtimeHours: 0,
       lateMinutes,
       earlyLeaveMinutes: 0,
-      source: 'auto_login',
+      source: automatic ? 'auto_login' : 'manual',
       reviewStatus: status === 'outside_review' ? 'pending' : undefined,
     };
 
@@ -742,7 +748,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!persisted.ok) return persisted;
 
     setLeaveRequests((prev) => [newRequest, ...prev]);
-    setLeaveBalances((prev) => prev.map((balance) =>
+    if (!['wfh', 'external_site'].includes(req.leaveType)) setLeaveBalances((prev) => prev.map((balance) =>
       balance.employeeId === req.employeeId && balance.leaveType === req.leaveType
         ? { ...balance, pending: balance.pending + req.durationUnits }
         : balance
@@ -833,7 +839,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       request.id === requestId ? { ...request, status: nextStatus, approvalSteps: updatedSteps } : request
     ));
 
-    if (wasApproved !== isApproved || (target.status !== 'rejected' && nextStatus === 'rejected') || (target.status === 'rejected' && nextStatus !== 'rejected')) {
+    if (!['wfh', 'external_site'].includes(target.leaveType) && (wasApproved !== isApproved || (target.status !== 'rejected' && nextStatus === 'rejected') || (target.status === 'rejected' && nextStatus !== 'rejected'))) {
       setLeaveBalances((prev) => prev.map((balance) => {
         if (balance.employeeId !== target.employeeId || balance.leaveType !== target.leaveType) return balance;
         if (!wasApproved && isApproved) return { ...balance, pending: Math.max(0, balance.pending - target.durationUnits), used: balance.used + target.durationUnits, remaining: Math.max(0, balance.remaining - target.durationUnits) };
@@ -1503,6 +1509,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         attendanceRecords,
         todayAttendance,
+        saveDailyNote,
         checkIn,
         checkOut,
         resolveAttendanceException,

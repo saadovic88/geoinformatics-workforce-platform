@@ -33,10 +33,12 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
   onCreateTask,
 }) => {
   const { currentUser, hasPermission, isFullAccessUser } = useAuth();
-  const { todayAttendance, checkIn, geofenceZones, tasks, kpiRecords } = useData();
+  const { todayAttendance, checkIn, geofenceZones, tasks, kpiRecords, saveDailyNote } = useData();
   const { t, isRtl } = useLanguage();
 
   const [isSimulatingLocation, setIsSimulatingLocation] = useState(false);
+  const [dailyNote, setDailyNote] = useState<string | null>(null);
+  const [noteMessage, setNoteMessage] = useState('');
 
   // My tasks
   // This is a personal workspace, regardless of rank. Executive work is shown
@@ -69,6 +71,12 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
 
   return (
     <div className="space-y-6">
+      {todayAttendance && <section className="rounded-2xl bg-white p-4 shadow-sm dark:bg-slate-900">
+        <label htmlFor="daily-note" className="block text-sm font-bold">{isRtl ? 'ملاحظتي لليوم' : 'My daily note'}</label>
+        <textarea id="daily-note" maxLength={2000} value={dailyNote ?? todayAttendance.employeeNote ?? ''} onChange={(event) => setDailyNote(event.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-transparent p-3 text-sm" rows={2} placeholder={isRtl ? 'أضف ملاحظة للموارد البشرية (اختياري)' : 'Optional note for HR'} />
+        <button type="button" onClick={async () => { const result = await saveDailyNote(dailyNote ?? todayAttendance.employeeNote ?? ''); setNoteMessage(result.ok ? (isRtl ? 'تم حفظ الملاحظة' : 'Note saved') : (result.message || 'Error')); }} className="mt-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white">{isRtl ? 'حفظ الملاحظة' : 'Save note'}</button>
+        {noteMessage && <span role="status" className="mx-3 text-sm">{noteMessage}</span>}
+      </section>}
       {/* Top Banner & Welcome */}
       <div className="bg-slate-900 rounded-2xl p-5 sm:p-6 text-white shadow-sm border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div className="space-y-1">
