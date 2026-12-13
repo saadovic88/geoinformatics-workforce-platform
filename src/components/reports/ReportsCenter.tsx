@@ -84,7 +84,18 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
       const category = records.length > 1 ? 'سجلات متعددة — مراجعة' : records.length ? 'حضور مسجل' : date > today ? 'مستقبلي' : date < selectedUser.joiningDate ? 'قبل تاريخ الالتحاق' : approvedLeave ? 'إجازة معتمدة' : holiday ? `عطلة: ${holiday.nameAr}` : !schedule ? 'الدوام غير محدد — مراجعة' : !workday ? 'راحة أسبوعية' : 'لا يوجد سجل — مراجعة الغياب';
       return (records.length ? records : [undefined]).map((record) => [date, selectedUser.employeeCode, selectedUser.nameAr, category, record?.checkInTime ?? '', record?.checkOutTime ?? '', record?.status ?? '', record?.netWorkedHours ?? '', record?.requiredDailyHours ?? '', record?.overtimeHours ?? '', record?.lateMinutes ?? '', record?.earlyLeaveMinutes ?? '', record?.breakDurationMinutes ?? '', record?.statusNotes ?? '', record?.employeeNote ?? '', requests.map((request) => `${request.leaveType}: ${request.status} (${request.durationUnits} ${request.unit})`).join(' | '), requests.flatMap((request) => request.approvalSteps.map((step) => `${step.approverName}: ${step.status}`)).join(' | '), record?.reviewStatus ?? '']);
     }).flat();
-    exportToExcel(`Attendance_${selectedUser.employeeCode}_${payrollMonth}`, ['التاريخ', 'الكود', 'الموظف', 'حالة اليوم', 'الحضور', 'الانصراف', 'حالة الحضور', 'صافي الساعات', 'الساعات المطلوبة', 'الإضافي', 'دقائق التأخير', 'دقائق الانصراف المبكر', 'الاستراحة بالدقائق', 'ملاحظات النظام', 'ملاحظة الموظف', 'الطلبات والأذونات', 'الموافقات', 'حالة المراجعة'], rows, 'Monthly attendance');
+    const monthlyRecords = selectedUserAttendance.filter((record) => record.date.startsWith(`${payrollMonth}-`));
+    const summary = [
+      ['تقرير الحضور الشهري', payrollMonth],
+      ['الموظف', selectedUser.nameAr], ['الكود', selectedUser.employeeCode], ['المسمى الوظيفي', selectedUser.jobTitleAr],
+      ['أيام لها سجل حضور', new Set(monthlyRecords.map((record) => record.date)).size],
+      ['صافي ساعات العمل', Number(monthlyRecords.reduce((sum, record) => sum + (record.netWorkedHours || 0), 0).toFixed(2))],
+      ['ساعات إضافية', Number(monthlyRecords.reduce((sum, record) => sum + (record.overtimeHours || 0), 0).toFixed(2))],
+      ['دقائق التأخير', monthlyRecords.reduce((sum, record) => sum + (record.lateMinutes || 0), 0)],
+      ['أيام بلا سجل تحتاج مراجعة', rows.filter((row) => row[3] === 'لا يوجد سجل — مراجعة الغياب').length],
+      ['تنبيه', 'راجع السجلات الناقصة والأذونات قبل اعتماد تقفيل الرواتب.'],
+    ];
+    exportToExcel(`Attendance_${selectedUser.employeeCode}_${payrollMonth}`, ['التاريخ', 'الكود', 'الموظف', 'حالة اليوم', 'الحضور', 'الانصراف', 'حالة الحضور', 'صافي الساعات', 'الساعات المطلوبة', 'الإضافي', 'دقائق التأخير', 'دقائق الانصراف المبكر', 'الاستراحة بالدقائق', 'ملاحظات النظام', 'ملاحظة الموظف', 'الطلبات والأذونات', 'الموافقات', 'حالة المراجعة'], rows, 'تفاصيل الأيام', summary);
   };
 
   // Download All Company Data as single JSON archive

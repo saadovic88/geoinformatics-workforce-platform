@@ -16,8 +16,14 @@ const downloadBlob = (blob: Blob, filename: string) => {
 };
 
 /** A real .xlsx export with readable headings, widths, filters and Arabic-safe text. */
-export function exportToExcel(filename: string, headers: string[], rows: ExportCell[][], sheetName = 'Report') {
+export function exportToExcel(filename: string, headers: string[], rows: ExportCell[][], sheetName = 'Report', summary?: ExportCell[][]) {
   const workbook = XLSX.utils.book_new();
+  if (summary) {
+    const overview = XLSX.utils.aoa_to_sheet(summary);
+    overview['!cols'] = [{ wch: 28 }, { wch: 45 }];
+    overview['!views'] = [{ rightToLeft: true }];
+    XLSX.utils.book_append_sheet(workbook, overview, 'ملخص الشهر');
+  }
   const sheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
   sheet['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { c: 0, r: 0 }, e: { c: Math.max(0, headers.length - 1), r: rows.length } }) };
   sheet['!cols'] = headers.map((header, index) => ({

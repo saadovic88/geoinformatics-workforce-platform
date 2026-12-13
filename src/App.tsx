@@ -146,7 +146,7 @@ const MainAppContent: React.FC = () => {
       case 'tasks_my':
         return hasPermission('tasks', 'view') ? <TasksView key={`${activePage}-${notificationTarget?.itemId || ''}`} filterScope="my" initialViewMode="list" initialTaskId={notificationTarget?.itemId} /> : adminFallback();
       case 'tasks_team':
-        return isFullAccessUser ? <TasksView key={activePage} filterScope="team" initialViewMode="kanban" /> : adminFallback();
+        return isFullAccessUser ? <TasksView key={activePage} filterScope="team" initialViewMode="list" /> : adminFallback();
       case 'tasks_kanban':
         return hasPermission('tasks', 'view') ? <TasksView key={activePage} initialViewMode="kanban" /> : adminFallback();
       case 'task_insights':

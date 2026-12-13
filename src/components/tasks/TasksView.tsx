@@ -366,7 +366,6 @@ export const TasksView: React.FC<TasksViewProps> = ({
     });
     setCreateFiles([]);
     setShowCreate(false);
-    setScope("team");
     if (failed.length)
       setFeedback(
         c(
@@ -528,22 +527,6 @@ export const TasksView: React.FC<TasksViewProps> = ({
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <div hidden className="flex rounded-lg border border-white/15 bg-white/5 p-1">
-                {(["my", "team"] as const).map((item) =>
-                  item === "team" && !canAssign ? null : (
-                    <button
-                      type="button"
-                      key={item}
-                      onClick={() => setScope(item)}
-                      className={`rounded-md px-3 py-1.5 text-xs font-bold ${scope === item ? "bg-white text-slate-900" : "text-slate-300 hover:text-white"}`}
-                    >
-                      {item === "my"
-                        ? c("مهامي", "My tasks")
-                        : c("مهام الفريق", "Team tasks")}
-                    </button>
-                  ),
-                )}
-              </div>
               {canAssign && (
                 <button
                   type="button"
@@ -603,34 +586,6 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 </button>
               ),
             )}
-          </div>
-          <div className="flex justify-end rounded-lg bg-slate-100 p-1">
-            {(["kanban", "list", "insights"] as ViewMode[]).map((value) => {
-              const Icon =
-                value === "kanban"
-                  ? Kanban
-                  : value === "list"
-                    ? List
-                    : BarChart2;
-              const label =
-                value === "kanban"
-                  ? c("لوحة المراحل", "Stage board")
-                  : value === "list"
-                    ? c("القائمة", "List")
-                    : c("التحليلات", "Insights");
-              return (
-                <button
-                  type="button"
-                  key={value}
-                  onClick={() => setViewMode(value)}
-                  title={label}
-                  aria-label={label}
-                  className={`rounded-md p-2 ${viewMode === value ? "bg-white text-blue-700 shadow-sm" : "text-slate-500 hover:text-slate-900"}`}
-                >
-                  <Icon className="h-4 w-4" />
-                </button>
-              );
-            })}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 p-3">

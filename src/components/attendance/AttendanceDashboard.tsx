@@ -116,7 +116,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
         <div>
           <div className="flex items-center gap-2 mb-1">
             <Clock className="w-5 h-5 text-blue-600" />
-            <h1 className="text-xl font-bold text-slate-900">{t('navAttendance')}</h1>
+            <h1 className="text-xl font-bold text-slate-900">{scope === 'team' ? (isRtl ? 'حضور الفريق' : 'Team attendance') : (isRtl ? 'حضوري وانصرافي' : 'My attendance')}</h1>
             <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-bold">
               {filteredRecords.length} {isRtl ? 'سجلاً' : 'Records'}
             </span>

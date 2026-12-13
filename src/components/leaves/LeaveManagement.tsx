@@ -119,9 +119,6 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
     request.approvalSteps.some((step) => step.approverId === currentUser.id)
   );
 
-  useEffect(() => {
-    if (!canReviewLeave && activeTab === 'dual_approval') setActiveTab('requests');
-  }, [activeTab, canReviewLeave]);
 
   // Balances for current user
   const myBalances = leaveBalances.filter((b) => b.employeeId === currentUser.id);
@@ -151,7 +148,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
       leaveType,
       startDate,
       endDate,
-      durationUnits: Number(durationUnits),
+      durationUnits: isRemoteWork ? Math.round((Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86400000) + 1 : Number(durationUnits),
       unit: ['late_arrival', 'early_leave', 'short_hourly'].includes(leaveType) ? 'hours' : 'days',
       reason,
       handoverNotes,
@@ -658,7 +655,22 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
       )}
 
       {/* REQUEST LEAVE MODAL */}
-      {showNewModal && (
+      {showNewModal && isRemoteWork && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="remote-work-title" className="w-full max-w-lg overflow-hidden rounded-2xl bg-white text-slate-900 shadow-2xl dark:bg-slate-900 dark:text-white">
+            <div className="flex items-start justify-between bg-slate-900 p-5 text-white"><div><p className="text-xs font-semibold text-emerald-300">{isRtl ? 'تصريح عمل' : 'Work permit'}</p><h3 id="remote-work-title" className="mt-1 text-lg font-bold">{isRtl ? 'العمل عن بُعد' : 'Remote work'}</h3><p className="mt-1 text-xs text-slate-300">{isRtl ? 'يوم عمل عادي من خارج المقر.' : 'A regular working day outside the office.'}</p></div><button type="button" onClick={() => setShowNewModal(false)} aria-label={isRtl ? 'إغلاق' : 'Close'} className="rounded-lg p-2 text-slate-300 hover:bg-white/10">✕</button></div>
+            <form onSubmit={handleSubmitLeave} className="space-y-4 p-5">
+              {submissionError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{submissionError}</p>}
+              <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{isRtl ? 'لا يُخصم هذا الطلب من رصيد إجازاتك.' : 'This request does not reduce your leave balance.'}</p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><label className="text-sm font-semibold">{isRtl ? 'من يوم' : 'From'}<input type="date" required value={startDate} onChange={(e) => { setStartDate(e.target.value); if (endDate < e.target.value) setEndDate(e.target.value); }} className="mt-1 w-full rounded-lg border border-slate-200 bg-transparent p-2" /></label><label className="text-sm font-semibold">{isRtl ? 'إلى يوم' : 'To'}<input type="date" required min={startDate} value={endDate} onChange={(e) => setEndDate(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-transparent p-2" /></label></div>
+              <label className="block text-sm font-semibold">{isRtl ? 'تفاصيل العمل وسبب الطلب' : 'Work details and reason'}<textarea required rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={isRtl ? 'اكتب تفاصيل العمل أو مكانه...' : 'Describe the work or location...'} className="mt-1 w-full rounded-lg border border-slate-200 bg-transparent p-3 text-sm" /></label>
+              <p className="text-xs text-slate-500">{isRtl ? 'يُرسل الطلب للمسؤولين عن الاعتماد حسب قسمك.' : 'Your request goes to your department approvers.'}</p>
+              <div className="flex flex-wrap gap-2"><button type="submit" className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700">{isRtl ? 'إرسال الطلب' : 'Send request'}</button><button type="button" onClick={() => setShowNewModal(false)} className="rounded-lg px-4 py-2.5 text-sm text-slate-600 hover:bg-slate-100">{isRtl ? 'إلغاء' : 'Cancel'}</button></div>
+            </form>
+          </div>
+        </div>
+      )}
+      {showNewModal && !isRemoteWork && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4 animate-in fade-in">
           <div role="dialog" aria-modal="true" className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-4 sm:p-6 border border-slate-200 space-y-4 text-xs text-slate-800 max-h-[calc(100dvh-1.5rem)] sm:max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
