@@ -52,7 +52,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
   const [leaveType, setLeaveType] = useState<LeaveType>(initialTab === 'permissions' ? 'late_arrival' : 'annual');
   const [startDate, setStartDate] = useState(companyDate);
   const [endDate, setEndDate] = useState(companyDate);
-  const [durationUnits, setDurationUnits] = useState(1);
+  const [durationUnits, setDurationUnits] = useState(0);
   const [reason, setReason] = useState('');
   const [handoverNotes, setHandoverNotes] = useState('');
   const [contactWhileAway, setContactWhileAway] = useState('');
@@ -133,6 +133,10 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
       setSubmissionError(isRtl ? 'أكمل سبب الطلب واختر زميل تغطية المهام.' : 'Add a reason and select a work-cover colleague.');
       return;
     }
+    if (!isRemoteWork && (!Number.isFinite(durationUnits) || durationUnits <= 0)) {
+      setSubmissionError(isRtl ? 'أدخل مدة أكبر من صفر.' : 'Enter a duration greater than zero.');
+      return;
+    }
     if (!isCompanyDateRange(startDate, endDate)) {
       setSubmissionError(isRtl ? 'تحقق من تاريخ البداية والنهاية؛ لا يمكن أن يسبق تاريخ النهاية تاريخ البداية.' : 'Check the requested dates: the end date cannot be before the start date.');
       return;
@@ -170,6 +174,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
     }
 
     setShowNewModal(false);
+    setDurationUnits(0);
     setReason('');
     setHandoverNotes('');
     setContactWhileAway('');
@@ -207,18 +212,18 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
           </div>
           <p className="text-xs text-slate-500">
             {isRtl
-              ? 'تابع طلباتك وأرصدة إجازاتك.'
-              : 'View your requests and leave balances.'}
+              ? (activeTab === 'permissions' ? 'تابع أذونات العمل.' : activeTab === 'balances' ? 'تابع رصيد إجازاتك.' : activeTab === 'dual_approval' ? 'راجع الطلبات المرسلة لاعتمادك.' : activeTab === 'wfh_field' ? 'تابع طلبات العمل عن بُعد.' : 'تابع طلبات إجازاتك.')
+              : (activeTab === 'permissions' ? 'View your work permissions.' : activeTab === 'balances' ? 'View your vacation balances.' : activeTab === 'dual_approval' ? 'Review requests assigned to you.' : activeTab === 'wfh_field' ? 'View your remote work requests.' : 'View your vacation requests.')}
           </p>
         </div>
 
         <div className="flex items-center gap-2.5">
-          {canRequestLeave && <button
-              onClick={() => setShowNewModal(true)}
+          {canRequestLeave && (activeTab === 'requests' || activeTab === 'permissions') && <button
+              onClick={() => { setDurationUnits(0); setLeaveType(activeTab === 'permissions' ? 'late_arrival' : 'annual'); setShowNewModal(true); }}
               className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition flex items-center gap-2"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>{t('requestLeaveBtn')}</span>
+              <span>{activeTab === 'permissions' ? (isRtl ? 'طلب إذن' : 'Request permission') : (isRtl ? 'طلب إجازة' : 'Request vacation')}</span>
             </button>}
         </div>
       </div>
@@ -735,7 +740,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                   step="0.5"
                   required
                   value={durationUnits}
-                  onChange={(e) => setDurationUnits(parseFloat(e.target.value) || 1)}
+                  onChange={(e) => setDurationUnits(Number(e.target.value) || 0)}
                   className="w-full p-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
                 />
               </div>
