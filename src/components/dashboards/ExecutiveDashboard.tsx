@@ -18,6 +18,8 @@ import {
 import { exportToCSV } from '../../utils/exportUtils';
 import { TaskPerformanceInsights } from '../tasks/TaskPerformanceInsights';
 import { DepartmentKPITrendsVisualizer } from '../kpi/DepartmentKPITrendsVisualizer';
+import { displayedAttendanceStatus } from '../../utils/geoUtils';
+import { companyDate } from '../../utils/companyDate';
 
 interface ExecutiveDashboardProps {
   onNavigate: (page: any) => void;
@@ -25,17 +27,17 @@ interface ExecutiveDashboardProps {
 
 export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNavigate }) => {
   const { users, currentUser, isFullAccessUser } = useAuth();
-  const { attendanceRecords, leaveRequests, tasks, kpiRecords } = useData();
+  const { attendanceRecords, leaveRequests, tasks, kpiRecords, geofenceZones } = useData();
   const { t, isRtl } = useLanguage();
 
   const [selectedDept, setSelectedDept] = useState<string>('all');
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = companyDate();
   const todayAttendance = attendanceRecords.filter((r) => r.date === todayStr);
 
-  const presentInsideCount = todayAttendance.filter((r) => r.status === 'present_inside' || r.status === 'late').length;
+  const presentInsideCount = todayAttendance.filter((r) => ['present_inside', 'late'].includes(displayedAttendanceStatus(r, geofenceZones))).length;
   const remoteFieldCount = todayAttendance.filter((r) => r.status === 'remote_approved' || r.status === 'external_approved').length;
-  const outsideReviewCount = todayAttendance.filter((r) => r.status === 'outside_review' || r.status === 'outside_exception').length;
+  const outsideReviewCount = todayAttendance.filter((r) => ['outside_review', 'outside_exception'].includes(displayedAttendanceStatus(r, geofenceZones))).length;
   const onLeaveCount = leaveRequests.filter((r) => r.status === 'approved' && r.startDate <= todayStr && r.endDate >= todayStr).length;
   const totalEmployees = users.length;
   const absentCount = Math.max(0, totalEmployees - (presentInsideCount + remoteFieldCount + outsideReviewCount + onLeaveCount));

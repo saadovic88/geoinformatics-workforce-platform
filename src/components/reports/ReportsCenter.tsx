@@ -259,7 +259,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
     { id: 'timesheet', label: isRtl ? 'سجل الساعات الشهري (Timesheet)' : 'Monthly Timesheets' },
     { id: 'overtime', label: isRtl ? 'تقرير العمل الإضافي (Overtime)' : 'Overtime Report' },
     { id: 'late_early', label: isRtl ? 'التأخير والانصراف المبكر' : 'Late & Early Leave' },
-    { id: 'geofence_exceptions', label: isRtl ? 'استثناءات النطاق الجغرافي (500م)' : 'Geofence Exceptions' },
+    { id: 'geofence_exceptions', label: isRtl ? 'استثناءات النطاق الجغرافي' : 'Geofence Exceptions' },
     { id: 'leaves', label: isRtl ? 'تقرير أرصدة الإجازات' : 'Leave Balances & Usage' },
     { id: 'tasks', label: isRtl ? 'تقرير إنجاز المهام والمشاريع' : 'Tasks & Deliverables' },
     { id: 'kpi', label: isRtl ? 'تقرير تقييم الأداء الشامل KPI' : 'Master KPI Performance' },
@@ -403,7 +403,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
                   </div>
                   <p className="text-[11px] text-slate-500">
                     {isRtl
-                      ? 'ساعات الحضور والانصراف، الساعات الصافية، والإضافي، والسياج الجغرافي 500م.'
+                      ? 'ساعات الحضور والانصراف، الساعات الصافية، والإضافي، والسياج الجغرافي.'
                       : 'Punch logs, required vs worked hours, overtime, and geofence locations.'}
                   </p>
                 </div>

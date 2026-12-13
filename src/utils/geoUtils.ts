@@ -1,4 +1,12 @@
-import { GeofenceZone } from '../types';
+import { AttendanceRecord, AttendanceStatus, GeofenceZone } from '../types';
+
+/** Re-evaluate pending records against the current office location without changing recorded decisions. */
+export function displayedAttendanceStatus(record: AttendanceRecord, zones: GeofenceZone[]): AttendanceStatus {
+  if (!['outside_review', 'present_inside', 'late'].includes(record.status) || (record.reviewStatus && record.reviewStatus !== 'pending')) return record.status;
+  if (!Number.isFinite(record.checkInLatitude) || !Number.isFinite(record.checkInLongitude) || !zones.some((zone) => zone.isActive)) return record.status;
+  const inside = evaluateGeofence(record.checkInLatitude!, record.checkInLongitude!, zones).isInside;
+  return inside ? (record.status === 'late' ? 'late' : 'present_inside') : 'outside_review';
+}
 
 /**
  * Calculates great-circle distance between two coordinates in meters using the Haversine formula

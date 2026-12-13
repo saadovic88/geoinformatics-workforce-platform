@@ -20,7 +20,7 @@ export const INITIAL_GEOFENCE_ZONES: GeofenceZone[] = [
     nameAr: 'المقر الرئيسي لجيوانفورماتكس لنظم المعلومات',
     latitude: 30.0351022,
     longitude: 31.2175823,
-    radiusMeters: 500,
+    radiusMeters: 300,
     isActive: true,
     isPrimary: true,
   },

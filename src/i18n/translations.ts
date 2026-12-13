@@ -103,7 +103,7 @@ export const translations = {
     autoCheckOutMsg: 'Automated check-out initiated upon sign out.',
     dailySummary: 'Daily Attendance Summary',
     attendanceHistory: 'Attendance History',
-    geofenceAlert: 'Alert: You are currently outside the approved company zone (500m radius).',
+    geofenceAlert: 'Alert: You are currently outside the approved company zone.',
     outsideExceptionNote: 'Requires HR / Manager Review or active Field/WFH permission.',
 
     // Attendance Statuses
@@ -346,7 +346,7 @@ export const translations = {
     autoCheckOutMsg: 'تم تسجيل الانصراف التلقائي وحساب الساعات فور الخروج.',
     dailySummary: 'ملخص الحضور اليومي وساعات العمل',
     attendanceHistory: 'سجل الحضور والانصراف',
-    geofenceAlert: 'تنبيه: أنت حالياً خارج النطاق الجغرافي المعتمد للشركة (نصف قطر 500 متر).',
+    geofenceAlert: 'تنبيه: أنت حالياً خارج النطاق الجغرافي المعتمد للشركة.',
     outsideExceptionNote: 'يتطلب مراجعة إدارة الموارد البشرية أو وجود إذن مسبق للعمل الميداني/عن بُعد.',
 
     // Attendance Statuses

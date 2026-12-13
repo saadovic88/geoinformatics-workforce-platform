@@ -236,14 +236,14 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
             <div className="flex items-center gap-2">
               <MapPin className="w-4 h-4 text-emerald-600" />
               <h2 className="font-bold text-slate-800 text-sm">
-                {isRtl ? 'نطاق السياج الجغرافي المعتمد (500 متر)' : 'Office Geofence Zone (500m Radius)'}
+                {isRtl ? 'نطاق السياج الجغرافي المعتمد' : 'Office geofence zone'}
               </h2>
             </div>
             <div className="flex items-center gap-2">
               <span className="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">
                 {todayAttendance?.distanceMeters !== undefined
                   ? `${todayAttendance.distanceMeters}m ${isRtl ? 'عن المقر' : 'from HQ'}`
-                  : (isRtl ? 'ضمن نطاق 500م' : 'Within 500m')}
+                  : (isRtl ? 'المسافة غير متاحة' : 'Distance unavailable')}
               </span>
               <button
                 onClick={() => onNavigate('geofence_settings')}

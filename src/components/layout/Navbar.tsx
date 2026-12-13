@@ -37,7 +37,7 @@ interface NavbarProps {
 
 export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutModal, onNotificationAction }) => {
   const { currentUser, users, logout, uploadAvatar, isPasswordRecovery, finishPasswordRecovery } = useAuth();
-  const { todayAttendance, checkIn, notifications, markNotificationRead, markAllNotificationsRead, refreshCompanyData, isSyncing, lastSyncedAt } = useData();
+  const { todayAttendance, checkIn, notifications, markNotificationRead, markAllNotificationsRead, refreshCompanyData, isSyncing, lastSyncedAt, geofenceZones } = useData();
   const { language, setLanguage, t, isRtl } = useLanguage();
   const { isDark, toggleTheme } = useTheme();
 
@@ -254,7 +254,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
           {/* Office Geofence Status Pill */}
           {canViewGeofenceTelemetry && <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium border border-slate-200">
             <MapPin className="w-3 h-3 text-blue-600" />
-            <span>{isRtl ? 'نطاق 500م نشط' : '500m Geofence Active'}</span>
+            <span>{isRtl ? `نطاق ${geofenceZones.find(zone => zone.isPrimary && zone.isActive)?.radiusMeters ?? 300}م نشط` : `${geofenceZones.find(zone => zone.isPrimary && zone.isActive)?.radiusMeters ?? 300}m Geofence Active`}</span>
           </div>}
         </div>
 

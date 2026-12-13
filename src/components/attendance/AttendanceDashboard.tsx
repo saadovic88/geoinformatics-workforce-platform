@@ -20,7 +20,7 @@ import {
 import { LeafletMap } from '../common/LeafletMap';
 import { exportToCSV } from '../../utils/exportUtils';
 import { UserAvatar } from '../common/UserAvatar';
-import { calculateHaversineDistanceMeters } from '../../utils/geoUtils';
+import { calculateHaversineDistanceMeters, displayedAttendanceStatus } from '../../utils/geoUtils';
 import { companyDate } from '../../utils/companyDate';
 
 interface AttendanceDashboardProps {
@@ -77,7 +77,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
       emp?.nameEn.toLowerCase().includes(searchEmployee.toLowerCase()) ||
       emp?.nameAr.includes(searchEmployee) ||
       emp?.employeeCode.toLowerCase().includes(searchEmployee.toLowerCase());
-    const matchesStatus = statusFilter === 'all' || rec.status === statusFilter;
+    const matchesStatus = statusFilter === 'all' || displayedAttendanceStatus(rec, geofenceZones) === statusFilter;
     return matchesSearch && matchesStatus;
   });
 
@@ -105,8 +105,8 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
         r.netWorkedHours,
         r.overtimeHours,
         r.lateMinutes,
-        canViewLocationTelemetry ? t(r.status as any) : 'Recorded',
-        ...(canViewLocationTelemetry ? [r.distanceMeters ?? 0] : []),
+        canViewLocationTelemetry ? t(displayedAttendanceStatus(r, geofenceZones) as any) : 'Recorded',
+        ...(canViewLocationTelemetry ? [recordDistance(r) ?? ''] : []),
       ];
     });
     exportToCSV(`Geoinformatics_Attendance_${new Date().toISOString().split('T')[0]}`, headers, rows);
@@ -136,8 +136,8 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
           <p className="text-xs text-slate-500">
             {canViewLocationTelemetry
               ? (isRtl
-                ? 'متابعة الحضور والانصراف، التحقق من نطاق الـ 500 متر الجغرافي، واحتساب ساعات العمل الإضافي.'
-                : 'Real-time attendance tracking, 500m geofence validation, and overtime engine.')
+                ? 'متابعة الحضور والانصراف والنطاق الجغرافي وساعات العمل الإضافي.'
+                : 'Attendance, geofence verification, and overtime tracking.')
               : (isRtl
                 ? 'سجل الحضور والانصراف وساعات العمل الخاصة بك.'
                 : 'Your attendance, clock-in/out, and working-hours record.')}
@@ -167,11 +167,11 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
           <div className="flex items-center gap-3 text-xs">
             <span className="flex items-center gap-1.5 text-emerald-700 font-semibold">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-              {isRtl ? geofenceZones[0]?.nameAr : geofenceZones[0]?.nameEn} (500m)
+              {isRtl ? geofenceZones[0]?.nameAr : geofenceZones[0]?.nameEn} ({geofenceZones[0]?.radiusMeters}m)
             </span>
             <span className="flex items-center gap-1.5 text-blue-700 font-semibold">
               <span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
-              {isRtl ? geofenceZones[1]?.nameAr : geofenceZones[1]?.nameEn} (500m)
+              {isRtl ? geofenceZones[1]?.nameAr : geofenceZones[1]?.nameEn} ({geofenceZones[1]?.radiusMeters}m)
             </span>
           </div>
         </div>
@@ -246,6 +246,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
               ) : (
                 filteredRecords.map((rec) => {
                   const emp = users.find((u) => u.id === rec.employeeId);
+                  const displayStatus = displayedAttendanceStatus(rec, geofenceZones);
                   return (
                     <tr key={rec.id} className="hover:bg-slate-50/80 transition">
                       <td className="p-3 font-semibold text-slate-900 whitespace-nowrap">{rec.date}</td>
@@ -285,14 +286,14 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
                           {recordDistance(rec) !== undefined && (
                             <span
                               className={`font-semibold ${
-                                recordDistance(rec)! <= (primaryZone?.radiusMeters ?? 500) ? 'text-emerald-700' : 'text-amber-700'
+                                recordDistance(rec)! <= (primaryZone?.radiusMeters ?? 300) ? 'text-emerald-700' : 'text-amber-700'
                               }`}
                             >
                               {recordDistance(rec)}m
                             </span>
                           )}
                           <span className="text-[10px] text-slate-400">
-                            {recordDistance(rec) === undefined ? (isRtl ? 'الموقع غير متاح' : 'Location unavailable') : recordDistance(rec)! <= (primaryZone?.radiusMeters ?? 500)
+                            {recordDistance(rec) === undefined ? (isRtl ? 'الموقع غير متاح' : 'Location unavailable') : recordDistance(rec)! <= (primaryZone?.radiusMeters ?? 300)
                               ? '(Inside Zone)'
                               : '(Outside)'}
                           </span>
@@ -301,24 +302,24 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
                       <td className="p-3 whitespace-nowrap">
                         <span
                           className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                            rec.status === 'present_inside'
+                            displayStatus === 'present_inside'
                               ? 'bg-emerald-100 text-emerald-800'
-                              : rec.status === 'remote_approved'
+                              : displayStatus === 'remote_approved'
                               ? 'bg-blue-100 text-blue-800'
-                              : rec.status === 'external_approved'
+                              : displayStatus === 'external_approved'
                               ? 'bg-indigo-100 text-indigo-800'
-                              : rec.status === 'outside_review'
+                              : displayStatus === 'outside_review'
                               ? 'bg-amber-100 text-amber-800'
-                              : rec.status === 'late'
+                              : displayStatus === 'late'
                               ? 'bg-amber-50 text-amber-700 border border-amber-200'
                               : 'bg-slate-100 text-slate-700'
                           }`}
                         >
-                          {canViewLocationTelemetry ? t(rec.status as any) : (isRtl ? 'مسجل' : 'Recorded')}
+                          {canViewLocationTelemetry ? t(displayStatus as any) : (isRtl ? 'مسجل' : 'Recorded')}
                         </span>
                       </td>
                       <td className="p-3 whitespace-nowrap">
-                        {rec.status === 'outside_review' && canReview && (
+                        {displayStatus === 'outside_review' && canReview && (
                           <button
                             onClick={() => setSelectedException(rec)}
                             className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-[11px] shadow-xs"
