@@ -124,8 +124,13 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
   const myBalances = leaveBalances.filter((b) => b.employeeId === currentUser.id);
   const selectedBalance = myBalances.find((b) => b.leaveType === leaveType);
   const availableBal = selectedBalance ? selectedBalance.remaining : 21;
-  const balanceAfter = Math.max(0, availableBal - durationUnits);
   const isRemoteWork = leaveType === 'wfh';
+  const isHourlyPermission = ['late_arrival', 'early_leave', 'short_hourly'].includes(leaveType);
+  const calendarDays = isCompanyDateRange(startDate, endDate)
+    ? Math.round((Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86400000) + 1
+    : 0;
+  const requestedDuration = isHourlyPermission ? durationUnits : calendarDays;
+  const balanceAfter = Math.max(0, availableBal - requestedDuration);
 
   const handleSubmitLeave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -133,7 +138,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
       setSubmissionError(isRtl ? 'أكمل سبب الطلب واختر زميل تغطية المهام.' : 'Add a reason and select a work-cover colleague.');
       return;
     }
-    if (!isRemoteWork && (!Number.isFinite(durationUnits) || durationUnits <= 0)) {
+    if (!isRemoteWork && (!Number.isFinite(requestedDuration) || requestedDuration <= 0)) {
       setSubmissionError(isRtl ? 'أدخل مدة أكبر من صفر.' : 'Enter a duration greater than zero.');
       return;
     }
@@ -152,7 +157,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
       leaveType,
       startDate,
       endDate,
-      durationUnits: isRemoteWork ? Math.round((Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86400000) + 1 : Number(durationUnits),
+      durationUnits: requestedDuration,
       unit: ['late_arrival', 'early_leave', 'short_hourly'].includes(leaveType) ? 'hours' : 'days',
       reason,
       handoverNotes,
@@ -694,7 +699,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                 </div>
                 <div>
                   <span className="text-slate-500 block">{isRtl ? 'المدة المطلوبة:' : 'Requested:'}</span>
-                  <span className="font-bold text-slate-900">{durationUnits} {isRtl ? (['late_arrival', 'early_leave', 'short_hourly'].includes(leaveType) ? 'ساعة' : 'يوم') : (['late_arrival', 'early_leave', 'short_hourly'].includes(leaveType) ? 'hours' : 'days')}</span>
+                  <span className="font-bold text-slate-900">{requestedDuration} {isRtl ? (isHourlyPermission ? 'ساعة' : 'يوم') : (isHourlyPermission ? 'hours' : 'days')}</span>
                 </div>
                 <div>
                   <span className="text-slate-500 block">{isRtl ? 'الرصيد بعد الخصم:' : 'Balance After Approval:'}</span>
@@ -732,17 +737,19 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
 
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">
-                  Duration Units ({['late_arrival', 'early_leave', 'short_hourly'].includes(leaveType) ? 'Hours' : 'Days'})
+                  {isRtl ? (isHourlyPermission ? 'المدة بالساعات' : 'عدد الأيام') : (isHourlyPermission ? 'Duration (hours)' : 'Number of days')}
                 </label>
                 <input
                   type="number"
                   min="0.5"
                   step="0.5"
                   required
-                  value={durationUnits}
+                  value={requestedDuration}
+                  readOnly={!isHourlyPermission}
                   onChange={(e) => setDurationUnits(Number(e.target.value) || 0)}
                   className="w-full p-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
                 />
+                {!isHourlyPermission && <p className="mt-1 text-xs text-slate-500">{isRtl ? 'تُحسب الأيام من تاريخ البداية إلى النهاية شاملًا اليومين.' : 'Calendar days, including the start and end dates.'}</p>}
               </div>
 
               {leaveType === 'external_site' && (
