@@ -207,8 +207,8 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
           </div>
           <p className="text-xs text-slate-500">
             {isRtl
-              ? 'إدارة الإجازات والأذونات مع مسار اعتماد تلقائي بحسب القسم وصلاحيات المسؤولين.'
-              : 'Leave management with an approval route determined by department and authorized reviewers.'}
+              ? 'تابع طلباتك وأرصدة إجازاتك.'
+              : 'View your requests and leave balances.'}
           </p>
         </div>
 
@@ -221,25 +221,6 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
               <span>{t('requestLeaveBtn')}</span>
             </button>}
         </div>
-      </div>
-
-      {/* Independent approval route */}
-      <div className="p-4 rounded-2xl bg-gradient-to-r from-blue-900 via-indigo-950 to-slate-900 text-white shadow-md flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center text-emerald-400 font-bold border border-white/10">
-            <ShieldCheck className="w-6 h-6" />
-          </div>
-          <div className="space-y-0.5">
-            <h3 className="font-bold text-sm">{isRtl ? 'مسار اعتماد الإجازات' : 'Leave approval route'}</h3>
-            <p className="text-xs text-blue-200/80 max-w-2xl leading-relaxed">
-              {isRtl
-                ? 'يعتمد الطلب بعد موافقة محمد بدوي وعمرو وبدر ورئيس القسم المختص. تظهر حالة كل توقيع بوضوح؛ وإذا رُفض الطلب، يبقى مرفوضاً إلى أن يعدّل صاحب الرفض قراره.'
-                : 'A request is approved only after Mohamed Badawy, Amr, Badr, and the relevant department head have each approved it. Every signature is visible; a rejection remains in effect until that reviewer changes it.'}
-            </p>
-          </div>
-        </div>
-
-        <span className="hidden sm:inline-flex px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-xs font-semibold">{isRtl ? 'توقيعات مستقلة' : 'Independent signatures'}</span>
       </div>
 
       {!canRequestLeave && (
@@ -834,7 +815,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                 </select>
                 {!isLoadingProxyCandidates && proxyCandidates.length === 0 && (
                   <p className="text-[11px] text-rose-700">
-                    {isRtl ? 'لا توجد قائمة زملاء متاحة حالياً. يرجى تشغيل ترحيل دليل التغطية في Supabase.' : 'No colleagues are available yet. Run the proxy-directory migration in Supabase.'}
+                    {isRtl ? 'لا توجد قائمة زملاء متاحة حالياً. تواصل مع الإدارة.' : 'No colleagues are available right now. Please contact your administrator.'}
                   </p>
                 )}
                 <p className="text-[11px] leading-relaxed text-amber-800">
@@ -842,12 +823,6 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                 </p>
               </div>}
 
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-[11px] text-slate-600">
-                <b>{isRtl ? 'تنبيه مسار الاعتماد:' : 'Approval route notice:'}</b>{' '}
-                {isRtl
-                  ? 'سيتم تحويل هذا الطلب تلقائياً إلى المسؤولين المخوّلين حسب قسمك.'
-                  : 'This request will be routed automatically to authorised reviewers for your department.'}
-              </div>
 
               <div className="flex flex-col-reverse min-[420px]:flex-row items-stretch min-[420px]:items-center justify-end gap-2 pt-2 border-t border-slate-100">
                 <button

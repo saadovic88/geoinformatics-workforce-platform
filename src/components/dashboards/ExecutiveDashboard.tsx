@@ -94,7 +94,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNaviga
           </h1>
           <p className="text-xs text-slate-500 max-w-2xl leading-relaxed">
             {isRtl
-              ? 'متابعة شاملة للقوى العاملة، مؤشرات الأداء، الحضور عبر السياج الجغرافي، ومسار الاعتماد الثنائي.'
+              ? 'تابع الحضور والمهام ومؤشرات الأداء.'
               : 'Holistic workforce oversight: spatial geofence attendance, divisional KPIs, and department-owned leave approvals.'}
           </p>
         </div>

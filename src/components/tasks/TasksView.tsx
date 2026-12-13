@@ -97,7 +97,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   filterScope = "my",
   initialTaskId,
 }) => {
-  const { currentUser, users } = useAuth();
+  const { currentUser, users, isFullAccessUser } = useAuth();
   const {
     tasks,
     createTask,
@@ -183,7 +183,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
     return user ? c(user.nameAr, user.nameEn) : c("عضو فريق", "Team member");
   };
   const canSeeTask = (task: Task) =>
-    task.creatorId === currentUser.id || task.assigneeIds.includes(currentUser.id);
+    isFullAccessUser || task.creatorId === currentUser.id || task.assigneeIds.includes(currentUser.id);
   const canEditTask = (task: Task) => task.creatorId === currentUser.id;
   const selectedTask = selectedTaskId
     ? (tasks.find((task) => task.id === selectedTaskId) ?? null)
@@ -203,7 +203,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
         if (!canSeeTask(task)) return false;
         if (scope === "my" && !task.assigneeIds.includes(currentUser.id))
           return false;
-        if (scope === "team" && task.creatorId !== currentUser.id)
+        if (scope === "team" && !isFullAccessUser && task.creatorId !== currentUser.id)
           return false;
         if (!taskMatchesPeriod(task, period)) return false;
         if (priority !== "all" && task.priority !== priority) return false;
@@ -223,6 +223,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
       status,
       query,
       currentUser.id,
+      isFullAccessUser,
     ],
   );
   const summary = useMemo(
