@@ -91,6 +91,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const { currentUser, users, isFullAccessUser } = useAuth();
   const didRemapEmployeeIds = useRef(false);
   const pendingNotificationDeliveries = useRef<NotificationItem[]>([]);
+  const locationVerificationAttempt = useRef<string | null>(null);
   const [cloudReady, setCloudReady] = useState(() => !supabase);
   const [isSyncing, setIsSyncing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | undefined>();
@@ -484,6 +485,39 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const todayAttendance = attendanceRecords.find(
     (r) => r.employeeId === currentUser?.id && r.date === todayStr
   );
+
+  // If check-in was saved without a fix, retain it unchanged and record a
+  // separately timestamped position when the employee next opens the app.
+  useEffect(() => {
+    const record = todayAttendance;
+    if (!cloudReady || !currentUser || !record || record.checkOutTime || record.locationVerification ||
+      (Number.isFinite(record.checkInLatitude) && Number.isFinite(record.checkInLongitude)) ||
+      locationVerificationAttempt.current === record.id) return;
+    locationVerificationAttempt.current = record.id;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const coords = await getCurrentCoordinates();
+        if (cancelled) return;
+        let latest = record;
+        if (supabase) {
+          const { data, error } = await supabase.from('company_data_documents').select('payload')
+            .eq('kind', 'attendance').eq('document_id', record.id).eq('owner_id', currentUser.id).single();
+          if (error || !data || cancelled) return;
+          latest = data.payload as AttendanceRecord;
+        }
+        if (latest.checkOutTime || latest.locationVerification ||
+          (Number.isFinite(latest.checkInLatitude) && Number.isFinite(latest.checkInLongitude))) return;
+        const updated: AttendanceRecord = { ...latest, locationVerification: { ...coords, capturedAt: new Date().toISOString() } };
+        const result = await persistDocumentNow('attendance', { id: updated.id, ownerId: updated.employeeId, payload: updated });
+        if (result.ok && !cancelled) setAttendanceRecords((previous) => previous.map((item) => item.id === updated.id ? updated : item));
+      } catch {
+        // A later app opening can try again; never invent a location.
+        locationVerificationAttempt.current = null;
+      }
+    })();
+    return () => { cancelled = true; locationVerificationAttempt.current = null; };
+  }, [cloudReady, currentUser?.id, todayAttendance?.id, todayAttendance?.checkOutTime, todayAttendance?.locationVerification]);
 
   const saveDailyNote = async (note: string) => {
     if (!todayAttendance || todayAttendance.employeeId !== currentUser?.id) return { ok: false, message: 'Attendance record not found.' };

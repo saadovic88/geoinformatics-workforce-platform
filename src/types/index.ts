@@ -109,6 +109,8 @@ export interface AttendanceRecord {
   checkOutTime?: string;
   checkInLatitude?: number;
   checkInLongitude?: number;
+  /** A later location check, never evidence of the location at check-in. */
+  locationVerification?: { latitude: number; longitude: number; capturedAt: string };
   checkOutLatitude?: number;
   checkOutLongitude?: number;
   distanceMeters?: number;

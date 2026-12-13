@@ -62,12 +62,14 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
   const primaryZone = geofenceZones.find((zone) => zone.isPrimary && zone.isActive) || geofenceZones.find((zone) => zone.isActive);
   const recordDistance = (record: AttendanceRecord) => {
     if (record.checkInLatitude != null && record.checkInLongitude != null && primaryZone) return Math.round(calculateHaversineDistanceMeters(record.checkInLatitude, record.checkInLongitude, primaryZone.latitude, primaryZone.longitude));
+    if (record.locationVerification && primaryZone) return Math.round(calculateHaversineDistanceMeters(record.locationVerification.latitude, record.locationVerification.longitude, primaryZone.latitude, primaryZone.longitude));
     return record.distanceMeters;
   };
-  const points = useMemo(() => scope !== 'team' || !canViewLocationTelemetry ? [] : attendanceRecords.filter((record) => record.date === companyDate() && record.checkInLatitude != null && record.checkInLongitude != null).map((record) => {
+  const points = useMemo(() => scope !== 'team' || !canViewLocationTelemetry ? [] : attendanceRecords.filter((record) => record.date === companyDate() && ((record.checkInLatitude != null && record.checkInLongitude != null) || record.locationVerification)).map((record) => {
     const employee = users.find((user) => user.id === record.employeeId);
     const distance = recordDistance(record);
-    return { id: record.id, latitude: record.checkInLatitude!, longitude: record.checkInLongitude!, label: employee ? (isRtl ? employee.nameAr : employee.nameEn) : record.employeeId, detail: `${record.checkInTime} · ${distance == null ? (isRtl ? 'المسافة غير متاحة' : 'Distance unavailable') : `${distance} m`}` };
+    const later = record.checkInLatitude == null || record.checkInLongitude == null;
+    return { id: record.id, latitude: later ? record.locationVerification!.latitude : record.checkInLatitude!, longitude: later ? record.locationVerification!.longitude : record.checkInLongitude!, label: employee ? (isRtl ? employee.nameAr : employee.nameEn) : record.employeeId, detail: `${later ? `${isRtl ? 'تحقق لاحق' : 'Later verification'} ${new Date(record.locationVerification!.capturedAt).toLocaleString(isRtl ? 'ar-EG' : 'en-GB')}` : record.checkInTime} · ${distance == null ? (isRtl ? 'المسافة غير متاحة' : 'Distance unavailable') : `${distance} m`}` };
   }), [attendanceRecords, users, geofenceZones, scope, canViewLocationTelemetry, isRtl]);
 
   const filteredRecords = visibleRecords.filter((rec) => {
@@ -92,7 +94,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
       'Overtime',
       'Late (Mins)',
       'Status',
-      ...(canViewLocationTelemetry ? ['Distance (Meters)'] : []),
+      ...(canViewLocationTelemetry ? ['Distance (Meters)', 'Location Time / Source'] : []),
     ];
     const rows = filteredRecords.map((r) => {
       const emp = users.find((u) => u.id === r.employeeId);
@@ -106,7 +108,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
         r.overtimeHours,
         r.lateMinutes,
         canViewLocationTelemetry ? (isAttendanceLocationUnknown(r) ? (isRtl ? 'الموقع غير متاح - يتطلب مراجعة' : 'Location unavailable - review required') : t(displayedAttendanceStatus(r, geofenceZones) as any)) : 'Recorded',
-        ...(canViewLocationTelemetry ? [recordDistance(r) ?? ''] : []),
+        ...(canViewLocationTelemetry ? [recordDistance(r) ?? '', r.checkInLatitude != null ? `Check-in ${r.checkInTime}` : r.locationVerification ? `Later verification ${r.locationVerification.capturedAt}` : 'Unavailable'] : []),
       ];
     });
     exportToCSV(`Geoinformatics_Attendance_${new Date().toISOString().split('T')[0]}`, headers, rows);
@@ -183,7 +185,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
           attendancePoints={points}
           height="280px"
         />
-        {scope === 'team' && <p className="text-xs text-slate-500">{isRtl ? `النقاط تمثل الموقع وقت تسجيل الحضور، وليست تتبعًا مباشرًا. المواقع المتاحة اليوم: ${points.length}.` : `Points show check-in locations, not live tracking. Available today: ${points.length}.`}</p>}
+        {scope === 'team' && <p className="text-xs text-slate-500">{isRtl ? `النقاط تعرض موقع الحضور أو تحققًا لاحقًا موضحًا بوقته، وليست تتبعًا مباشرًا. المواقع المتاحة اليوم: ${points.length}.` : `Points show check-in locations or separately timed later verifications, not live tracking. Available today: ${points.length}.`}</p>}
       </div>}
 
       {/* Filter and Search Bar */}
@@ -293,7 +295,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
                             </span>
                           )}
                           <span className="text-[10px] text-slate-400">
-                            {recordDistance(rec) === undefined ? (isRtl ? 'الموقع غير متاح' : 'Location unavailable') : recordDistance(rec)! <= (primaryZone?.radiusMeters ?? 300)
+                            {rec.locationVerification && rec.checkInLatitude == null ? (isRtl ? `تحقق لاحق ${new Date(rec.locationVerification.capturedAt).toLocaleString('ar-EG')}` : `Later verification ${new Date(rec.locationVerification.capturedAt).toLocaleString('en-GB')}`) : recordDistance(rec) === undefined ? (isRtl ? 'الموقع غير متاح' : 'Location unavailable') : recordDistance(rec)! <= (primaryZone?.radiusMeters ?? 300)
                               ? '(Inside Zone)'
                               : '(Outside)'}
                           </span>
