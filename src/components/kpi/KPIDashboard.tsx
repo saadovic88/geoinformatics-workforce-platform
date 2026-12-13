@@ -39,11 +39,10 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
   const actorEmail = currentUser.email.toLowerCase();
   const canEvaluate = (user: typeof currentUser) => {
     const email = user.email.toLowerCase();
-    if (['m.badawy@geoinformatics.com', 'm.omar@geoinformatics.com', 'dr.ghada@geoinformatics.com'].includes(email)) return false;
+    if (user.status !== 'active' || ['m.badawy@geoinformatics.com', 'm.omar@geoinformatics.com', 'dr.ghada@geoinformatics.com'].includes(email)) return false;
     if (currentUser.roleId === 'sys_admin') return true;
     if (actorEmail === 'm.badawy@geoinformatics.com') return ['badr.ibrahim@geoinformatics.com', 'amr.soghayar@geoinformatics.com'].includes(email);
-    if (actorEmail === 'badr.ibrahim@geoinformatics.com') return ['gis', 'remote_sensing'].includes(user.departmentId);
-    if (actorEmail === 'amr.soghayar@geoinformatics.com') return user.departmentId === 'administrative' || ['sherif.younes@geoinformatics.com', 'abdelrahman.nassar@geoinformatics.com', 'ahmed.salah@geoinformatics.com'].includes(email);
+    if (['badr.ibrahim@geoinformatics.com', 'amr.soghayar@geoinformatics.com'].includes(actorEmail)) return true;
     return false;
   };
   const managedUsers = users.filter(canEvaluate);
@@ -62,6 +61,8 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
   const [devScore, setDevScore] = useState<number>(18.0);
   const [managerNotes, setManagerNotes] = useState<string>('Strong performance in raster GIS inferencing.');
   const [evalSuccess, setEvalSuccess] = useState(false);
+  const [evalError, setEvalError] = useState('');
+  const [evalSaving, setEvalSaving] = useState(false);
 
   // KPI is intentionally a multi-review process. The three named company
   // leaders submit independent reviews; none of them overwrites another.
@@ -104,7 +105,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
   );
 
   useEffect(() => {
-    if (!hasKpiAuthority || !managedUsers.some((user) => user.id === scoringUser)) return;
+    if (evalSaving || !hasKpiAuthority || !managedUsers.some((user) => user.id === scoringUser)) return;
     const existingReview = kpiRecords.find(
       (record) => record.employeeId === scoringUser && record.year === 2026 && record.month === selectedMonth && record.evaluatorId === currentUser.id
     );
@@ -144,7 +145,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
     (simulated12Months.reduce((acc, m) => acc + m.score, 0) / 12).toFixed(1)
   );
 
-  const handleSaveEvaluation = () => {
+  const handleSaveEvaluation = async () => {
     if (!hasKpiAuthority || !managedUsers.some((user) => user.id === scoringUser)) return;
     const total = parseFloat((attScore + workScore + behScore + devScore).toFixed(1));
     const newRecord: MonthlyKPIRecord = {
@@ -191,7 +192,14 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
       publishedAt: new Date().toISOString(),
       evidenceLinks: [],
     };
-    updateKPIRecord(newRecord);
+    setEvalError('');
+    setEvalSaving(true);
+    const result = await updateKPIRecord(newRecord);
+    setEvalSaving(false);
+    if (!result.ok) {
+      setEvalError(result.message || (isRtl ? 'تعذر حفظ التقييم.' : 'Could not save evaluation.'));
+      return;
+    }
     setEvalSuccess(true);
     setTimeout(() => setEvalSuccess(false), 3000);
   };
@@ -752,10 +760,13 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
               />
             </div>
 
+            {evalError && <p role="alert" className="text-xs text-red-700">{evalError}</p>}
+            {evalSuccess && <p role="status" className="text-xs text-emerald-700">{isRtl ? 'تم حفظ التقييم.' : 'Evaluation saved.'}</p>}
             <div className="flex justify-end pt-2">
               <button
                 onClick={handleSaveEvaluation}
-                className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition"
+                disabled={evalSaving}
+                className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition disabled:opacity-50"
               >
                 {isRtl ? `نشر تقييمي باسم ${currentUser.nameAr}` : `Publish My Evaluation as ${currentUser.nameEn}`}
               </button>

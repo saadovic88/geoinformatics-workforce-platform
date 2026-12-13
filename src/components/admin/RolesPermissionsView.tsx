@@ -16,8 +16,8 @@ export const RolesPermissionsView: React.FC = () => {
   const roles: { id: RoleId; nameEn: string; nameAr: string }[] = [
     { id: 'ceo', nameEn: '1. CEO (Dr. Mohamed Badawy)', nameAr: '1. الرئيس التنفيذي (د. محمد بدوي)' },
     { id: 'co_founder', nameEn: '2. Co-Founder (View-only observers)', nameAr: '2. المؤسسون المشاركون (عرض ومراقبة فقط)' },
-    { id: 'admin_manager', nameEn: '3. Administrative Manager (Mr. Amr Elsagher)', nameAr: '3. المدير الإداري (أ. عمرو الصغير)' },
-    { id: 'tech_manager', nameEn: '4. Technical Manager (Eng. Badr El Din Salama)', nameAr: '4. المدير التقني (م. بدر الدين سلامة)' },
+    { id: 'admin_manager', nameEn: '3. Administrative Manager (Mr. Amr Elsagher)', nameAr: '3. المدير الإداري (Mr. Amr Elsagher)' },
+    { id: 'tech_manager', nameEn: '4. Technical Manager (Eng. Badr El Din Ibrahim)', nameAr: '4. المدير التقني (م. بدر الدين إبراهيم)' },
     { id: 'gis_manager', nameEn: '5. GIS Manager (Eng. Saad Barghouth)', nameAr: '5. مدير نظم المعلومات (م. سعد برغوث)' },
     { id: 'training_manager', nameEn: '6. Training Manager (Eng. Kyrillos Talaat)', nameAr: '6. مدير التدريب والتأهيل (م. كيرلس طلعت)' },
     { id: 'rs_manager', nameEn: '7. Remote Sensing Manager (Eng. Sherif Younes)', nameAr: '7. مدير الاستشعار عن بعد (م. شريف يونس)' },
@@ -77,7 +77,7 @@ export const RolesPermissionsView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {isFullAccessUser && <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">{isRtl ? 'عرض الصلاحيات الافتراضية فقط. تعديل الصلاحيات الفعلي غير متاح من هذه الشاشة حاليًا.' : 'Default permissions are shown for reference. Editing effective permissions from this screen is not currently available.'}</div>}
+      {isFullAccessUser && <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">{isRtl ? 'الصلاحيات للعرض فقط؛ الاعتمادات والمهام والتقييمات تخضع لمسار كل موظف، ولا يُسمح بحذف السجلات.' : 'Read-only overview; approvals, tasks and evaluations are subject to employee-specific rules. Records cannot be deleted.'}</div>}
       {/* Header */}
       <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
         <div>
@@ -152,7 +152,10 @@ export const RolesPermissionsView: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {modules.map((mod) => {
-                const roleObj = matrix[selectedRole] || {};
+                // The three named leaders have broad application access. Their
+                // workflow authority remains scoped by the server policies.
+                const isLeaderRole = ['ceo', 'admin_manager', 'tech_manager'].includes(selectedRole);
+                const roleObj = isLeaderRole ? matrix.admin_manager : (matrix[selectedRole] || {});
                 const modPerms = roleObj[mod.id] || {
                   view: false,
                   create: false,
@@ -167,7 +170,7 @@ export const RolesPermissionsView: React.FC = () => {
                   <tr key={mod.id} className="hover:bg-slate-50/70">
                     <td className="p-3 font-bold text-slate-900">{isRtl ? mod.nameAr : mod.nameEn}</td>
                     {actions.map((act) => {
-                      const isGranted = !!modPerms[act];
+                      const isGranted = isLeaderRole && act === 'view' ? true : !!modPerms[act];
                       return (
                         <td key={act} className="p-3 text-center">
                           <input
@@ -175,7 +178,7 @@ export const RolesPermissionsView: React.FC = () => {
                             checked={isGranted}
                             onChange={() => togglePerm(mod.id, act)}
                             disabled={!canManage}
-                            className="w-4 h-4 rounded text-blue-600 focus:ring-0 cursor-pointer disabled:cursor-not-allowed"
+                            className="w-4 h-4 rounded accent-blue-600 focus:ring-0 disabled:cursor-not-allowed disabled:opacity-100"
                           />
                         </td>
                       );

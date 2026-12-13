@@ -72,7 +72,7 @@ interface DataContextType {
   reviewTask: (taskId: string, decision: 'approve' | 'revise', score?: number, notes?: string) => Promise<{ ok: boolean; message?: string }>;
   // KPI
   kpiRecords: MonthlyKPIRecord[];
-  updateKPIRecord: (record: MonthlyKPIRecord) => void;
+  updateKPIRecord: (record: MonthlyKPIRecord) => Promise<{ ok: boolean; message?: string }>;
   // Notifications & Audit
   notifications: NotificationItem[];
   markNotificationRead: (id: string) => void;
@@ -1409,24 +1409,25 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   // KPI Management
-  const updateKPIRecord = (record: MonthlyKPIRecord) => {
+  const updateKPIRecord = async (record: MonthlyKPIRecord) => {
     const target = users.find((user) => user.id === record.employeeId);
     const actorEmail = currentUser?.email?.toLowerCase();
     const ceoMayReviewTarget = actorEmail === 'm.badawy@geoinformatics.com' &&
       ['badr.ibrahim@geoinformatics.com', 'amr.soghayar@geoinformatics.com'].includes(target?.email.toLowerCase() || '');
     const targetEmail = target?.email.toLowerCase() || '';
-    const targetIsGisOrRs = target?.departmentId === 'gis' || target?.departmentId === 'remote_sensing';
-    const targetIsBusiness = ['sherif.younes@geoinformatics.com', 'abdelrahman.nassar@geoinformatics.com', 'ahmed.salah@geoinformatics.com'].includes(targetEmail);
-    const canReview = currentUser?.roleId === 'sys_admin' ||
-      (actorEmail === 'badr.ibrahim@geoinformatics.com' && targetIsGisOrRs) ||
-      (actorEmail === 'amr.soghayar@geoinformatics.com' && (targetIsBusiness || target?.departmentId === 'administrative')) || ceoMayReviewTarget;
-    if (!canReview || record.evaluatorId !== currentUser?.id) return;
+    const eligibleTarget = target?.status === 'active' && !['m.badawy@geoinformatics.com', 'm.omar@geoinformatics.com', 'dr.ghada@geoinformatics.com'].includes(targetEmail);
+    const canReview = eligibleTarget && (currentUser?.roleId === 'sys_admin' ||
+      ['badr.ibrahim@geoinformatics.com', 'amr.soghayar@geoinformatics.com'].includes(actorEmail || '') || ceoMayReviewTarget);
+    if (!canReview || record.evaluatorId !== currentUser?.id) return { ok: false, message: 'Not authorised to evaluate this employee.' };
+    const result = await persistDocumentNow('kpi', { id: record.id, ownerId: record.employeeId, payload: record });
+    if (!result.ok) return result;
     setKpiRecords((prev) => {
       const existingIndex = prev.findIndex((k) => k.id === record.id);
       if (existingIndex === -1) return [...prev, record];
       return prev.map((k) => (k.id === record.id ? record : k));
     });
     logAction('KPI_UPDATED', 'KPI', `KPI updated for employee ${record.employeeId} (Month ${record.month}/${record.year})`);
+    return { ok: true };
   };
 
   // Geofence & Schedules

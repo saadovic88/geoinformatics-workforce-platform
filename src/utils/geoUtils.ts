@@ -95,10 +95,21 @@ export function evaluateGeofence(
   };
 }
 
-/**
- * Retrieves user geolocation safely with support for simulated positions in dev/iframe
- */
-export async function getCurrentCoordinates(): Promise<{ latitude: number; longitude: number }> {
+type Coordinates = { latitude: number; longitude: number };
+let pendingLocation: Promise<Coordinates> | undefined;
+
+/** Share the device request between startup permission and attendance. */
+export function getCurrentCoordinates(): Promise<Coordinates> {
+  if (pendingLocation) return pendingLocation;
+  const request = readCurrentCoordinates();
+  pendingLocation = request;
+  void request.finally(() => {
+    if (pendingLocation === request) pendingLocation = undefined;
+  }).catch(() => {});
+  return request;
+}
+
+async function readCurrentCoordinates(): Promise<Coordinates> {
   const locate = (highAccuracy: boolean): Promise<{ latitude: number; longitude: number }> => new Promise((resolve, reject) => {
     if (!navigator.geolocation) {
       reject(new Error('Geolocation is not supported by this device.'));
