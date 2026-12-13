@@ -583,9 +583,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         actionUrl: 'attendance',
       });
     } else {
-      // Inside zone. Check for late arrival (official start: 09:00 with 15m grace -> late after 09:15)
+      // The company permits arrival through 09:30 inclusive.
       const totalMins = hours * 60 + minutes;
-      const officialStartMins = 9 * 60 + 15; // 09:15
+      const officialStartMins = 9 * 60 + 30;
       if (totalMins > officialStartMins) {
         status = 'late';
         statusNotes = `Arrived after grace period (${totalMins - 9 * 60}m past 09:00).`;
@@ -595,7 +595,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
 
-    const lateMinutes = Math.max(0, hours * 60 + minutes - (9 * 60 + 15));
+    const lateMinutes = Math.max(0, hours * 60 + minutes - (9 * 60 + 30));
 
     const newRecord: AttendanceRecord = {
       id: `att_${Date.now()}_${currentUser?.id}`,
@@ -659,8 +659,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const netWorkedHours = parseFloat((netMins / 60).toFixed(2));
 
     const requiredDailyHours = existing.requiredDailyHours || 8;
-    const regularHours = parseFloat(Math.min(netWorkedHours, requiredDailyHours).toFixed(2));
-    const overtimeHours = parseFloat(Math.max(0, netWorkedHours - requiredDailyHours).toFixed(2));
+    // Preserve actual net hours separately from the credited full workday.
+    const qualifiesForFullDay = inTotalMins <= 9 * 60 + 30 && outTotalMins >= 17 * 60;
+    const regularHours = qualifiesForFullDay ? requiredDailyHours : parseFloat(Math.min(netWorkedHours, requiredDailyHours).toFixed(2));
+    const overtimeHours = qualifiesForFullDay ? parseFloat((Math.max(0, outTotalMins - 17 * 60) / 60).toFixed(2)) : parseFloat(Math.max(0, netWorkedHours - requiredDailyHours).toFixed(2));
 
     // Early departure calculation: official end 17:00 (17*60 = 1020)
     const officialEndMins = 17 * 60;
@@ -1062,6 +1064,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ['badr.ibrahim@geoinformatics.com', 'amr.soghayar@geoinformatics.com'].includes(user.email.toLowerCase())
       )) ||
       (actorEmail === 'badr.ibrahim@geoinformatics.com' && activeAssignees.every(isGisOrRsMember)) ||
+      (actorEmail === 'sherif.younes@geoinformatics.com' && activeAssignees.every((user) => user.departmentId === 'remote_sensing' && user.id !== currentUser.id)) ||
       (actorEmail === 'amr.soghayar@geoinformatics.com' && activeAssignees.every((user) =>
         user.email.toLowerCase() === 'adel.ahmed@geoinformatics.com' || businessMemberEmails.has(user.email.toLowerCase())
       )));

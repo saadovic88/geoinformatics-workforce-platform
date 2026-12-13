@@ -172,8 +172,11 @@ export const TasksView: React.FC<TasksViewProps> = ({
       const businessMembers = new Set(["sherif.younes@geoinformatics.com", "abdelrahman.nassar@geoinformatics.com", "ahmed.salah@geoinformatics.com"]);
       return active.filter((user) => user.departmentId === "administrative" || businessMembers.has(user.email.toLowerCase()));
     }
+    if (email === "sherif.younes@geoinformatics.com") {
+      return active.filter((user) => user.departmentId === "remote_sensing" && user.id !== currentUser.id);
+    }
     return [];
-  }, [currentUser.email, users]);
+  }, [currentUser.email, currentUser.id, users]);
   const canAssign = assignableUsers.length > 0;
   const employeeName = (id: string) => {
     const user = users.find((item) => item.id === id);

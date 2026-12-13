@@ -321,7 +321,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {visibleLeaveRequests.map((req) => {
+                  {visibleLeaveRequests.filter((req) => req.leaveType !== 'wfh' && req.leaveType !== 'external_site').map((req) => {
                     const requester = users.find((u) => u.id === req.employeeId);
                     const isMyRequest = req.employeeId === currentUser.id;
                     const approvedCount = req.approvalSteps.filter((step) => step.status === 'approved').length;

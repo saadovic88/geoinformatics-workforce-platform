@@ -117,7 +117,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       titleAr: 'المهام ومشاريع GIS',
       items: [
         { id: 'tasks_my' as ActivePage, label: t('navMyTasks'), icon: CheckSquare, show: canViewTasks },
-        { id: 'tasks_team' as ActivePage, label: t('navTeamTasks'), icon: ListTodo, show: canViewTasks && canViewTeamOperations },
+        { id: 'tasks_team' as ActivePage, label: t('navTeamTasks'), icon: ListTodo, show: canViewTasks && (canViewTeamOperations || currentUser.email.toLowerCase() === 'sherif.younes@geoinformatics.com') },
         { id: 'tasks_kanban' as ActivePage, label: t('navKanban'), icon: Kanban, show: canViewTasks },
         { id: 'task_insights' as ActivePage, label: t('navTaskInsights'), icon: BarChart3, show: canViewTasks && canViewTeamOperations },
       ],
@@ -129,7 +129,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'leaves_requests' as ActivePage, label: t('navLeaveRequests'), icon: FileText, show: !isReadOnlyObserver },
         { id: 'leaves_balances' as ActivePage, label: t('navLeaveBalances'), icon: Wallet, show: !isReadOnlyObserver },
         { id: 'leaves_dual_approval' as ActivePage, label: isRtl ? 'مركز اعتماد القسم' : 'Department Approval Center', icon: ShieldCheck, show: canApproveLeave },
-        { id: 'leaves_wfh_field' as ActivePage, label: t('navWfhField'), icon: Send, show: !isReadOnlyObserver && currentUser.roleId !== 'gis_specialist' && currentUser.roleId !== 'rs_specialist' },
+        { id: 'leaves_wfh_field' as ActivePage, label: t('navWfhField'), icon: Send, show: !isReadOnlyObserver },
       ],
     },
     {
