@@ -495,7 +495,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       locationVerificationAttempt.current === record.id) return;
     locationVerificationAttempt.current = record.id;
     let cancelled = false;
-    void (async () => {
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const retry = () => { if (!cancelled) retryTimer = setTimeout(() => { void verify(); }, 30000); };
+    const verify = async () => {
       try {
         const coords = await getCurrentCoordinates();
         if (cancelled) return;
@@ -503,7 +505,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (supabase) {
           const { data, error } = await supabase.from('company_data_documents').select('payload')
             .eq('kind', 'attendance').eq('document_id', record.id).eq('owner_id', currentUser.id).single();
-          if (error || !data || cancelled) return;
+          if (cancelled) return;
+          if (error || !data) { retry(); return; }
           latest = data.payload as AttendanceRecord;
         }
         if (latest.checkOutTime || latest.locationVerification ||
@@ -511,12 +514,14 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const updated: AttendanceRecord = { ...latest, locationVerification: { ...coords, capturedAt: new Date().toISOString() } };
         const result = await persistDocumentNow('attendance', { id: updated.id, ownerId: updated.employeeId, payload: updated });
         if (result.ok && !cancelled) setAttendanceRecords((previous) => previous.map((item) => item.id === updated.id ? updated : item));
+        else if (!result.ok) retry();
       } catch {
-        // A later app opening can try again; never invent a location.
-        locationVerificationAttempt.current = null;
+        // GPS and network providers can need more time after permission is granted.
+        retry();
       }
-    })();
-    return () => { cancelled = true; locationVerificationAttempt.current = null; };
+    };
+    void verify();
+    return () => { cancelled = true; if (retryTimer) clearTimeout(retryTimer); locationVerificationAttempt.current = null; };
   }, [cloudReady, currentUser?.id, todayAttendance?.id, todayAttendance?.checkOutTime, todayAttendance?.locationVerification]);
 
   const saveDailyNote = async (note: string) => {
