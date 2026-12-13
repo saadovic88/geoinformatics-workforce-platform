@@ -73,7 +73,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
     <div className="space-y-6">
       {todayAttendance && <section className="rounded-2xl bg-white p-4 shadow-sm dark:bg-slate-900">
         <label htmlFor="daily-note" className="block text-sm font-bold">{isRtl ? 'ملاحظتي لليوم' : 'My daily note'}</label>
-        <textarea id="daily-note" maxLength={2000} value={dailyNote ?? todayAttendance.employeeNote ?? ''} onChange={(event) => setDailyNote(event.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-transparent p-3 text-sm" rows={2} placeholder={isRtl ? 'أضف ملاحظة للموارد البشرية (اختياري)' : 'Optional note for HR'} />
+        <textarea id="daily-note" maxLength={2000} value={dailyNote ?? todayAttendance.employeeNote ?? ''} onChange={(event) => setDailyNote(event.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-transparent p-3 text-sm" rows={2} />
         <button type="button" onClick={async () => { const result = await saveDailyNote(dailyNote ?? todayAttendance.employeeNote ?? ''); setNoteMessage(result.ok ? (isRtl ? 'تم حفظ الملاحظة' : 'Note saved') : (result.message || 'Error')); }} className="mt-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white">{isRtl ? 'حفظ الملاحظة' : 'Save note'}</button>
         {noteMessage && <span role="status" className="mx-3 text-sm">{noteMessage}</span>}
       </section>}
@@ -91,11 +91,6 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
           <h1 className="text-2xl font-bold tracking-tight">
             {t('welcomeBack')}, {isRtl ? currentUser.nameAr : currentUser.nameEn}
           </h1>
-          <p className="text-xs text-slate-300 max-w-xl">
-            {isRtl
-              ? 'مرحباً بك في منصة القوى العاملة ومشاريع نظم المعلومات والاستشعار. يمكنك متابعة ساعات العمل، إنجاز المهام، ومؤشر الأداء.'
-              : 'Workforce portal: monitor your attendance, GIS deliverables, and performance score.'}
-          </p>
         </div>
 
         {/* Quick action buttons */}

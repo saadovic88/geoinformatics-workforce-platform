@@ -148,7 +148,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
     priority: "medium" as TaskPriority,
     dueDate: defaultDueDate,
     estimatedHours: 8,
-    assigneeId: "",
+    assigneeIds: [] as string[],
   });
   const [editDraft, setEditDraft] = useState({
     title: "",
@@ -297,7 +297,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   };
   const submitCreate = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!draft.title.trim() || !draft.assigneeId || !draft.dueDate)
+    if (!draft.title.trim() || draft.assigneeIds.length === 0 || !draft.dueDate)
       return setFeedback(
         c(
           "أدخل عنوان المهمة، والموظف المكلّف، وتاريخ الاستحقاق.",
@@ -326,7 +326,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
       description: draft.description.trim(),
       departmentId: currentUser.departmentId,
       creatorId: currentUser.id,
-      assigneeIds: [draft.assigneeId],
+      assigneeIds: draft.assigneeIds,
       priority: draft.priority,
       status: "not_started",
       startDate: companyToday,
@@ -365,7 +365,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
       priority: "medium",
       dueDate: defaultDueDate,
       estimatedHours: 8,
-      assigneeId: "",
+      assigneeIds: [],
     });
     setCreateFiles([]);
     setShowCreate(false);
@@ -534,11 +534,6 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setDraft((value) => ({
-                      ...value,
-                      assigneeId:
-                        value.assigneeId || assignableUsers[0]?.id || "",
-                    }));
                     setFeedback("");
                     setShowCreate(true);
                   }}
@@ -1748,27 +1743,17 @@ export const TasksView: React.FC<TasksViewProps> = ({
               />
             </label>
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="text-xs font-bold">
-                {c("الموظف المكلّف", "Assignee")}
-                <select
-                  required
-                  value={draft.assigneeId}
-                  onChange={(event) =>
-                    setDraft({ ...draft, assigneeId: event.target.value })
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5 font-normal"
-                >
-                  <option value="">
-                    {c("اختر موظفاً", "Choose employee")}
-                  </option>
+              <fieldset className="text-xs font-bold">
+                <legend>{c("الموظفون المكلفون", "Assignees")} ({draft.assigneeIds.length})</legend>
+                <div className="mt-1 max-h-40 space-y-1 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-2">
                   {assignableUsers.map((user) => (
-                    <option key={user.id} value={user.id}>
-                      {c(user.nameAr, user.nameEn)} —{" "}
-                      {c(user.jobTitleAr, user.jobTitleEn)}
-                    </option>
+                    <label key={user.id} className="flex cursor-pointer items-center gap-2 rounded-md p-1.5 font-normal hover:bg-white">
+                      <input type="checkbox" checked={draft.assigneeIds.includes(user.id)} onChange={(event) => setDraft((previous) => ({ ...previous, assigneeIds: event.target.checked ? [...previous.assigneeIds, user.id] : previous.assigneeIds.filter((id) => id !== user.id) }))} />
+                      <span>{c(user.nameAr, user.nameEn)} — {c(user.jobTitleAr, user.jobTitleEn)}</span>
+                    </label>
                   ))}
-                </select>
-              </label>
+                </div>
+              </fieldset>
               <label className="text-xs font-bold">
                 {c("الأولوية", "Priority")}
                 <select
