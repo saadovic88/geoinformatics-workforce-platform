@@ -6,13 +6,15 @@ export interface PMProject {
   id: string; title: string; description: string; status: PMStatus;
   start_date: string | null; end_date: string | null; created_by: string;
   owner_id: string | null; priority: PMPriority | null; progress_percent: number | null;
+  client_name: string | null; project_reference: string | null;
+  next_steps: string | null; risks: string | null;
   created_at: string; updated_at: string;
 }
 export interface PMUpdate { id: string; project_id: string; author_id: string; body: string; created_at: string }
 export interface PMAttachment { id: string; project_id: string; uploaded_by: string; file_name: string; storage_path: string; size_bytes: number; created_at: string }
 export interface PMMember { id: string; name_en: string; name_ar: string }
 export type PMProjectInput = Pick<PMProject, 'title' | 'description' | 'status' | 'start_date' | 'end_date'> &
-  Partial<Pick<PMProject, 'owner_id' | 'priority' | 'progress_percent'>>;
+  Partial<Pick<PMProject, 'owner_id' | 'priority' | 'progress_percent' | 'client_name' | 'project_reference' | 'next_steps' | 'risks'>>;
 
 export async function listPMMembers(): Promise<PMMember[]> {
   const { data, error } = await requireSupabase().rpc('list_pm_room_members');
@@ -30,9 +32,12 @@ export async function createPMProject(input: PMProjectInput): Promise<PMProject>
   if (error) throw error;
   return data as PMProject;
 }
-export async function updatePMProject(id: string, input: Partial<PMProjectInput>): Promise<PMProject> {
-  const { data, error } = await requireSupabase().from('pm_projects').update(input).eq('id', id).select().single();
+export async function updatePMProject(id: string, input: Partial<PMProjectInput>, expectedUpdatedAt?: string): Promise<PMProject> {
+  let query = requireSupabase().from('pm_projects').update(input).eq('id', id);
+  if (expectedUpdatedAt) query = query.eq('updated_at', expectedUpdatedAt);
+  const { data, error } = await query.select().maybeSingle();
   if (error) throw error;
+  if (!data) throw new Error('تغيّر المشروع بواسطة عضو آخر. حدّث الصفحة وراجع التغييرات قبل المحاولة مرة أخرى.');
   return data as PMProject;
 }
 export async function listPMUpdates(projectId: string): Promise<PMUpdate[]> {
