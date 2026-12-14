@@ -48,6 +48,12 @@ test('GIS leave follows the approved Badr and Amr route', () => {
   assert.equal(approvers.some((user) => user.roleId === 'co_founder'), false);
 });
 
+test('Badr and Amr leave require each other and the CEO', () => {
+  const emails = (requester: string) => new Set(getLeaveApprovers(userByEmail(requester), INITIAL_USERS).map((user) => user.email));
+  assert.deepEqual(emails('badr.ibrahim@geoinformatics.com'), new Set(['amr.soghayar@geoinformatics.com', 'm.badawy@geoinformatics.com']));
+  assert.deepEqual(emails('amr.soghayar@geoinformatics.com'), new Set(['badr.ibrahim@geoinformatics.com', 'm.badawy@geoinformatics.com']));
+});
+
 test('monitoring-only co-founders have no task mutation rights', () => {
   assert.equal(DEFAULT_PERMISSION_MATRIX.co_founder.tasks.view, false);
   assert.equal(DEFAULT_PERMISSION_MATRIX.co_founder.tasks.create, false);

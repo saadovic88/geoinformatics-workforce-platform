@@ -31,8 +31,10 @@ export const canSubmitOwnLeave = (user: User | undefined) =>
 export const getLeaveApprovers = (requester: User | undefined, users: User[]): User[] => {
   if (!requester || !canSubmitOwnLeave(requester)) return [];
   const byEmail = (email: string) => users.find((user) => user.email.toLowerCase() === email);
-  const emails = requester.email.toLowerCase() === BADR_EMAIL || requester.email.toLowerCase() === AMR_EMAIL
-    ? [CEO_EMAIL]
+  const emails = requester.email.toLowerCase() === BADR_EMAIL
+    ? [AMR_EMAIL, CEO_EMAIL]
+    : requester.email.toLowerCase() === AMR_EMAIL
+    ? [BADR_EMAIL, CEO_EMAIL]
     : requester.departmentId === 'gis'
       ? [BADR_EMAIL, AMR_EMAIL]
       : requester.departmentId === 'remote_sensing'

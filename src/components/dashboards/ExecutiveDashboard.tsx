@@ -20,12 +20,14 @@ import { TaskPerformanceInsights } from '../tasks/TaskPerformanceInsights';
 import { DepartmentKPITrendsVisualizer } from '../kpi/DepartmentKPITrendsVisualizer';
 import { displayedAttendanceStatus, isAttendanceLocationUnknown } from '../../utils/geoUtils';
 import { companyDate } from '../../utils/companyDate';
+import { DailyAttendanceCard } from '../attendance/DailyAttendanceCard';
 
 interface ExecutiveDashboardProps {
   onNavigate: (page: any) => void;
+  onOpenCheckOutModal: () => void;
 }
 
-export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNavigate }) => {
+export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNavigate, onOpenCheckOutModal }) => {
   const { users, currentUser, isFullAccessUser } = useAuth();
   const { attendanceRecords, leaveRequests, tasks, kpiRecords, geofenceZones } = useData();
   const { t, isRtl } = useLanguage();
@@ -120,6 +122,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNaviga
         </div>}
       </div>
 
+      {['badr.ibrahim@geoinformatics.com', 'amr.soghayar@geoinformatics.com'].includes(currentUser.email.toLowerCase()) && <DailyAttendanceCard onOpenCheckOutModal={onOpenCheckOutModal} />}
       {/* KPI Stats Grid */}
       <div className="grid grid-cols-1 min-[380px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
         {/* Total Workforce */}

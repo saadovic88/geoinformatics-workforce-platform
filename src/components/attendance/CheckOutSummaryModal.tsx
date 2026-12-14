@@ -20,16 +20,19 @@ export const CheckOutSummaryModal: React.FC<CheckOutSummaryModalProps> = ({
   const { t, isRtl } = useLanguage();
   const [isProcessing, setIsProcessing] = useState(false);
   const [summaryData, setSummaryData] = useState<any>(null);
+  const [error, setError] = useState('');
 
   if (!isOpen) return null;
 
   const handlePerformCheckOut = async () => {
     setIsProcessing(true);
+    setError('');
     try {
       const updated = await checkOut();
       setSummaryData(updated || todayAttendance);
     } catch (e) {
       console.error(e);
+      setError(isRtl ? 'تعذر حفظ الانصراف. تحقق من الاتصال وحاول مرة أخرى.' : 'Could not save check-out. Check your connection and try again.');
     } finally {
       setIsProcessing(false);
     }
@@ -72,6 +75,7 @@ export const CheckOutSummaryModal: React.FC<CheckOutSummaryModalProps> = ({
 
         {/* Content */}
         <div className="p-5 sm:p-6 space-y-5">
+          {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
           {!isAlreadyCheckedOut ? (
             <div className="text-center py-2 space-y-3">
               <div className="w-11 h-11 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto">

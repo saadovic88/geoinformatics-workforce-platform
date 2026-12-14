@@ -27,7 +27,7 @@ import { buildTaskStageNotification, canTransitionTask, TASK_STAGE_META } from '
 import { useAuth } from './AuthContext';
 import { supabase } from '../lib/supabase';
 import { formatTaskAttachmentSize, safeTaskAttachmentName, taskAttachmentKind, validateTaskAttachment } from '../utils/taskAttachments';
-import { companyDate, isCompanyDateRange } from '../utils/companyDate';
+import { companyDate, companyDateTimeToEpoch, isCompanyDateRange } from '../utils/companyDate';
 
 interface DataContextType {
   // Attendance
@@ -104,6 +104,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const { currentUser, users, isFullAccessUser } = useAuth();
   const didRemapEmployeeIds = useRef(false);
   const pendingNotificationDeliveries = useRef<NotificationItem[]>([]);
+  const checkInInFlight = useRef<Promise<AttendanceRecord> | null>(null);
   const locationVerificationAttempt = useRef<string | null>(null);
   const [cloudReady, setCloudReady] = useState(() => !supabase);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -547,42 +548,57 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { ok: true };
   };
 
-  useEffect(() => {
-    if (!currentUser || !cloudReady || currentUser.roleId === 'co_founder' || ['m.badawy@geoinformatics.com', 'platform.admin@geoinformatics.invalid'].includes(currentUser.email.toLowerCase())) return;
-    if (!attendanceRecords.some((r) => r.employeeId === currentUser.id && r.date === todayStr)) void checkIn(undefined, undefined, undefined, true);
-  }, [currentUser?.id, todayStr, cloudReady]);
-
   // Check In Implementation
-  const checkIn = async (
+  const checkIn = (
     coords?: { latitude: number; longitude: number },
     forceStatus?: AttendanceStatus,
-    notes?: string,
-    automatic = false
+    notes?: string
   ): Promise<AttendanceRecord> => {
+    if (checkInInFlight.current) return checkInInFlight.current;
+    const pending = performCheckIn(coords, forceStatus, notes);
+    checkInInFlight.current = pending;
+    void pending.finally(() => { if (checkInInFlight.current === pending) checkInInFlight.current = null; }).catch(() => {});
+    return pending;
+  };
+
+  const performCheckIn = async (
+    coords?: { latitude: number; longitude: number }, forceStatus?: AttendanceStatus, notes?: string
+  ): Promise<AttendanceRecord> => {
+    if (!currentUser || currentUser.roleId === 'co_founder' || ['m.badawy@geoinformatics.com', 'platform.admin@geoinformatics.invalid'].includes(currentUser.email.toLowerCase())) throw new Error('Attendance is not required for this account.');
+    if (!cloudReady) throw new Error('Company data is still loading. Please try again.');
+    const now = new Date();
+    const checkInDate = companyDate(now);
     // One attendance clock is allowed per employee per workday. Re-clicking a
     // check-in control must never reset a running clock or reopen a completed
     // workday.
     const existing = attendanceRecords.find(
-      (record) => record.employeeId === currentUser?.id && record.date === todayStr
+      (record) => record.employeeId === currentUser.id && record.date === checkInDate
     );
     if (existing) return existing;
+    if (supabase) {
+      const { data, error } = await supabase.from('company_data_documents').select('payload')
+        .eq('kind', 'attendance').eq('owner_id', currentUser.id).eq('is_archived', false)
+        .eq('payload->>date', checkInDate).limit(1);
+      if (error) throw new Error('Could not verify today’s attendance. Please try again.');
+      if (data?.length) {
+        const saved = data[0].payload as AttendanceRecord;
+        setAttendanceRecords((previous) => [saved, ...previous.filter((item) => item.id !== saved.id)]);
+        return saved;
+      }
+    }
+    const timeStr = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(now);
+    const [hours, minutes] = timeStr.split(':').map(Number);
 
-    const now = new Date();
-    const timeStr = now.toTimeString().split(' ')[0]; // HH:mm:ss
-    const hours = now.getHours();
-    const minutes = now.getMinutes();
-
-    // Never manufacture an office location. Automatic and manual check-in both
-    // request the device position; unavailable location is routed for review.
+    // A confirmed device position is required for check-in; never invent one.
     let verifiedCoordinates = coords;
-    let locationError = '';
     if (!verifiedCoordinates) {
       try {
         verifiedCoordinates = await getCurrentCoordinates();
-      } catch (error) {
-        locationError = error instanceof Error ? error.message : 'Location could not be verified.';
+      } catch {
+        throw new Error('Location unavailable. Enable location and try again.');
       }
     }
+    if (!Number.isFinite(verifiedCoordinates.latitude) || !Number.isFinite(verifiedCoordinates.longitude)) throw new Error('Location unavailable. Enable location and try again.');
     // The initial company-data load can race an automatic check-in. Re-read
     // the shared zones before evaluating instead of using an empty snapshot.
     let checkInZones = geofenceZones;
@@ -606,8 +622,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         lr.employeeId === currentUser?.id &&
         lr.status === 'approved' &&
         (lr.leaveType === 'wfh' || lr.leaveType === 'external_site') &&
-        lr.startDate <= todayStr &&
-        lr.endDate >= todayStr
+        lr.startDate <= checkInDate &&
+        lr.endDate >= checkInDate
     );
 
     let status: AttendanceStatus = 'present_inside';
@@ -626,26 +642,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         status = 'on_leave';
         statusNotes = 'Approved Leave';
       }
-    } else if (!verifiedCoordinates) {
-      status = 'outside_review';
-      statusNotes = `Location unavailable. Attendance requires manager review. ${locationError}`.trim();
     } else if (!hasActiveZone) {
       status = 'outside_review';
       statusNotes = 'Office geofence unavailable. Attendance requires manager review.';
     } else if (!geofenceResult.isInside) {
       status = 'outside_review';
       statusNotes = `Outside company geofence zone (${geofenceResult.distanceMeters}m from ${geofenceResult.nearestZone.nameEn}). Requires review.`;
-      // Notify HR / Admins
-      addNotification({
-        userId: 'emp_soghayar',
-        titleEn: 'Outside Zone Attendance Notice',
-        titleAr: 'تنبيه حضور خارج النطاق الجغرافي',
-        messageEn: `${currentUser?.nameEn} checked in outside the company geofence (${geofenceResult.distanceMeters}m away).`,
-        messageAr: `سجل ${currentUser?.nameAr} حضوراً خارج النطاق المعتمد للشركة (${geofenceResult.distanceMeters} متر).`,
-        type: 'geofence',
-        priority: 'high',
-        actionUrl: 'attendance',
-      });
     } else {
       // The company permits arrival through 09:30 inclusive.
       const totalMins = hours * 60 + minutes;
@@ -662,10 +664,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const lateMinutes = Math.max(0, hours * 60 + minutes - (9 * 60 + 30));
 
     const newRecord: AttendanceRecord = {
-      id: `att_${Date.now()}_${currentUser?.id}`,
+      id: `att_manual_${currentUser.id}_${checkInDate}`,
       employeeId: currentUser?.id || 'unknown',
-      date: todayStr,
+      date: checkInDate,
       checkInTime: timeStr,
+      checkInAt: now.toISOString(),
       checkInLatitude: verifiedCoordinates?.latitude,
       checkInLongitude: verifiedCoordinates?.longitude,
       distanceMeters: geofenceResult.distanceMeters,
@@ -679,19 +682,48 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       overtimeHours: 0,
       lateMinutes,
       earlyLeaveMinutes: 0,
-      source: automatic ? 'auto_login' : 'manual',
+      source: 'manual',
       reviewStatus: status === 'outside_review' ? 'pending' : undefined,
     };
 
-    // Persist synchronously as well as through the normal state effect. This
-    // protects an automatic check-in if the browser/device is closed straight
-    // after opening the platform.
-    const nextRecords = [
-      newRecord,
-      ...attendanceRecords.filter((r) => !(r.employeeId === currentUser?.id && r.date === todayStr)),
-    ];
-    setAttendanceRecords(nextRecords);
-    localStorage.setItem('geo_attendance_data', JSON.stringify(nextRecords));
+    // Insert without overwriting another device's check-in. The stable key
+    // makes concurrent new clients converge even before state has refreshed.
+    if (supabase) {
+      const { data, error } = await supabase.from('company_data_documents').upsert(
+        { kind: 'attendance', document_id: newRecord.id, owner_id: newRecord.employeeId, payload: newRecord },
+        { onConflict: 'kind,document_id', ignoreDuplicates: true }
+      ).select('payload').maybeSingle();
+      if (error) {
+        // A concurrent legacy client may have won the database guard.
+        const existingResult = await supabase.from('company_data_documents').select('payload')
+          .eq('kind', 'attendance').eq('owner_id', currentUser.id).eq('is_archived', false)
+          .eq('payload->>date', checkInDate).limit(1);
+        if (existingResult.data?.length) {
+          const saved = existingResult.data[0].payload as AttendanceRecord;
+          setAttendanceRecords((previous) => [saved, ...previous.filter((item) => item.id !== saved.id)]);
+          return saved;
+        }
+        throw new Error(error.message || 'Could not save attendance. Please try again.');
+      }
+      if (!data) {
+        const existingResult = await supabase.from('company_data_documents').select('payload')
+          .eq('kind', 'attendance').eq('document_id', newRecord.id).single();
+        if (existingResult.error || !existingResult.data) throw new Error('Could not verify saved attendance. Please refresh.');
+        const saved = existingResult.data.payload as AttendanceRecord;
+        setAttendanceRecords((previous) => [saved, ...previous.filter((item) => item.id !== saved.id)]);
+        return saved;
+      }
+      rememberCloudDocuments([{ kind: 'attendance', document_id: newRecord.id, owner_id: newRecord.employeeId, payload: newRecord }], false);
+    }
+    setAttendanceRecords((previous) => [newRecord, ...previous.filter((r) => !(r.employeeId === currentUser.id && r.date === checkInDate))]);
+
+    if (status === 'outside_review' && hasActiveZone && !geofenceResult.isInside) {
+      const manager = users.find((user) => user.email.toLowerCase() === 'amr.soghayar@geoinformatics.com');
+      if (manager) void addNotification({ userId: manager.id, titleEn: 'Outside Zone Attendance Notice', titleAr: 'تنبيه حضور خارج النطاق الجغرافي',
+        messageEn: `${currentUser.nameEn} checked in outside the company geofence (${geofenceResult.distanceMeters}m away).`,
+        messageAr: `سجل ${currentUser.nameAr} حضوراً خارج النطاق المعتمد للشركة (${geofenceResult.distanceMeters} متر).`,
+        type: 'geofence', priority: 'high', actionUrl: 'attendance' });
+    }
 
     logAction('CHECK_IN', 'Attendance', `${currentUser?.nameEn} checked in. Status: ${status}, Distance: ${geofenceResult.distanceMeters ?? 'unavailable'}m`);
     return newRecord;
@@ -708,14 +740,15 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const now = new Date();
-    const timeStr = now.toTimeString().split(' ')[0];
+    const timeStr = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(now);
     const [inHours, inMins] = existing.checkInTime.split(':').map(Number);
-    const outHours = now.getHours();
-    const outMins = now.getMinutes();
+    const [outHours, outMins] = timeStr.split(':').map(Number);
 
     const inTotalMins = inHours * 60 + inMins;
     const outTotalMins = outHours * 60 + outMins;
-    const sessionDurationMins = Math.max(1, outTotalMins - inTotalMins);
+    const startEpoch = existing.checkInAt ? Date.parse(existing.checkInAt) : companyDateTimeToEpoch(existing.date, existing.checkInTime);
+    if (!Number.isFinite(startEpoch)) throw new Error('The check-in time is invalid. Contact an administrator.');
+    const sessionDurationMins = Math.max(0, Math.floor((now.getTime() - startEpoch) / 60000));
 
     // Break duration: standard 60 mins if worked > 5 hours, else 0
     const breakMins = sessionDurationMins > 300 ? 60 : 0;
@@ -735,6 +768,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const updated: AttendanceRecord = {
       ...existing,
       checkOutTime: timeStr,
+      checkOutAt: now.toISOString(),
       checkOutLatitude: coords?.latitude,
       checkOutLongitude: coords?.longitude,
       totalDurationMinutes: sessionDurationMins,
@@ -745,9 +779,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       earlyLeaveMinutes,
     };
 
-    const nextRecords = attendanceRecords.map((r) => (r.id === updated.id ? updated : r));
-    setAttendanceRecords(nextRecords);
-    localStorage.setItem('geo_attendance_data', JSON.stringify(nextRecords));
+    const persisted = await persistDocumentNow('attendance', { id: updated.id, ownerId: updated.employeeId, payload: updated });
+    if (!persisted.ok) throw new Error(persisted.message || 'Could not save check-out. Please try again.');
+    setAttendanceRecords((previous) => previous.map((r) => (r.id === updated.id ? updated : r)));
 
     logAction(
       'CHECK_OUT',

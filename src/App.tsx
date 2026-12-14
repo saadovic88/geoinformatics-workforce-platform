@@ -117,7 +117,7 @@ const MainAppContent: React.FC = () => {
     switch (activePage) {
       case 'dashboard':
         if (canViewExecutiveMonitoring) {
-          return <ExecutiveDashboard onNavigate={(page) => setActivePage(page)} />;
+          return <ExecutiveDashboard onNavigate={(page) => setActivePage(page)} onOpenCheckOutModal={() => setManualCheckoutModal(true)} />;
         }
         return (
           <EmployeeDashboard
@@ -128,7 +128,7 @@ const MainAppContent: React.FC = () => {
           />
         );
       case 'executive':
-        return canViewExecutiveMonitoring ? <ExecutiveDashboard onNavigate={(page) => setActivePage(page)} /> : adminFallback();
+        return canViewExecutiveMonitoring ? <ExecutiveDashboard onNavigate={(page) => setActivePage(page)} onOpenCheckOutModal={() => setManualCheckoutModal(true)} /> : adminFallback();
       case 'directory':
         return canViewExecutiveMonitoring ? <EmployeeDirectory /> : <EmployeeDashboard
           onNavigate={(page) => setActivePage(page)}

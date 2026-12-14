@@ -106,7 +106,9 @@ export interface AttendanceRecord {
   employeeId: string;
   date: string; // YYYY-MM-DD
   checkInTime: string; // HH:mm:ss
+  checkInAt?: string; // Absolute time for reliable elapsed-time calculation
   checkOutTime?: string;
+  checkOutAt?: string; // Absolute time for reliable elapsed-time calculation
   checkInLatitude?: number;
   checkInLongitude?: number;
   /** A later location check, never evidence of the location at check-in. */

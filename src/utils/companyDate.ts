@@ -28,3 +28,21 @@ export const addCompanyDays = (value: string, days: number): string => {
   const date = new Date(Date.UTC(year, month - 1, day + days));
   return date.toISOString().slice(0, 10);
 };
+
+/** Resolve an older Cairo wall-clock record without relying on device timezone. */
+export const companyDateTimeToEpoch = (date: string, time: string): number => {
+  if (!isCompanyDate(date) || !/^\d{2}:\d{2}(?::\d{2})?$/.test(time)) return NaN;
+  const [year, month, day] = date.split('-').map(Number);
+  const [hour, minute, second = 0] = time.split(':').map(Number);
+  if (hour > 23 || minute > 59 || second > 59) return NaN;
+  const target = Date.UTC(year, month - 1, day, hour, minute, second);
+  const formatter = new Intl.DateTimeFormat('en-GB', { timeZone: COMPANY_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+  let estimate = target;
+  for (let i = 0; i < 3; i++) {
+    const parts = formatter.formatToParts(new Date(estimate));
+    const n = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((part) => part.type === type)?.value);
+    const observed = Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'), n('second'));
+    estimate += target - observed;
+  }
+  return estimate;
+};

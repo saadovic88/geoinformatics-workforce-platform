@@ -10,13 +10,13 @@ import {
   Award,
   AlertTriangle,
   ArrowUpRight,
-  TrendingUp,
   ShieldAlert,
   ShieldCheck,
   Send,
   Plus,
 } from 'lucide-react';
 import { LeafletMap } from '../common/LeafletMap';
+import { DailyAttendanceCard } from '../attendance/DailyAttendanceCard';
 import { canSubmitOwnLeave } from '../../utils/leavePolicy';
 
 interface EmployeeDashboardProps {
@@ -33,10 +33,9 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
   onCreateTask,
 }) => {
   const { currentUser, hasPermission, isFullAccessUser } = useAuth();
-  const { todayAttendance, checkIn, geofenceZones, tasks, kpiRecords, saveDailyNote } = useData();
+  const { todayAttendance, geofenceZones, tasks, kpiRecords, saveDailyNote } = useData();
   const { t, isRtl } = useLanguage();
 
-  const [isSimulatingLocation, setIsSimulatingLocation] = useState(false);
   const [dailyNote, setDailyNote] = useState<string | null>(null);
   const [noteMessage, setNoteMessage] = useState('');
 
@@ -47,27 +46,13 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
   const activeTasks = myTasks.filter((t) => t.status !== 'completed' && t.status !== 'cancelled');
 
   // My current KPI record
-  const myKpi = kpiRecords.find((k) => k.employeeId === currentUser.id && k.month === 9 && k.year === 2026);
+  const myKpi = kpiRecords.filter((k) => k.employeeId === currentUser.id && k.status === 'published').sort((a, b) => b.year - a.year || b.month - a.month)[0];
 
-  // Simulate outside zone check-in
-  const handleSimulateOutsideZone = () => {
-    // 7.5km away in Heliopolis
-    checkIn({ latitude: 30.0821, longitude: 31.3204 });
-  };
-
-  const handleSimulateInsideZone = () => {
-    // Exact company HQ from the approved office location.
-    checkIn({ latitude: 30.0351022, longitude: 31.2175823 });
-  };
-
-  const isCheckedIn = !!todayAttendance;
-  const isCheckedOut = !!todayAttendance?.checkOutTime;
   const canRequestLeave = canSubmitOwnLeave(currentUser);
   const canCreateTask = hasPermission('tasks', 'create');
   // Exact location telemetry is an operational control for the three named
   // company leaders only; validation continues silently for every employee.
   const canViewGeofenceTelemetry = isFullAccessUser;
-  const canViewAttendanceReviewStatus = canViewGeofenceTelemetry || todayAttendance?.status !== 'outside_review';
 
   return (
     <div className="space-y-6">
@@ -134,101 +119,13 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
       )}
 
       {/* Grid: Attendance Quick Status & Geofence Map */}
-      <div className={canViewGeofenceTelemetry ? 'grid grid-cols-1 lg:grid-cols-3 gap-6' : 'max-w-xl'}>
-        {/* Attendance Action Card */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-blue-600" />
-              <h2 className="font-bold text-slate-800 text-sm">{t('navMyAttendance')}</h2>
-            </div>
-            {canViewAttendanceReviewStatus && <span
-              className={`text-xs px-2 py-0.5 rounded-full font-bold ${
-                isCheckedIn && !isCheckedOut
-                  ? 'bg-emerald-100 text-emerald-800'
-                  : isCheckedOut
-                  ? 'bg-blue-100 text-blue-800'
-                  : 'bg-slate-100 text-slate-700'
-              }`}
-            >
-              {todayAttendance?.status ? t(todayAttendance.status as any) : isRtl ? 'لم يتم الحضور بعد' : 'Not Checked In'}
-            </span>}
-          </div>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <DailyAttendanceCard onOpenCheckOutModal={onOpenCheckOutModal} />
 
-          {/* Time & Hours Stats */}
-          <div className="grid grid-cols-2 gap-3 text-xs">
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-              <span className="text-slate-500 block mb-0.5">{t('checkedInAt')}</span>
-              <span className="font-bold text-slate-800 text-sm">
-                {todayAttendance?.checkInTime || '--:--'}
-              </span>
-            </div>
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-              <span className="text-slate-500 block mb-0.5">{t('checkedOutAt')}</span>
-              <span className="font-bold text-slate-800 text-sm">
-                {todayAttendance?.checkOutTime || '--:--'}
-              </span>
-            </div>
-            <div className="p-3 rounded-xl bg-blue-50/60 border border-blue-100">
-              <span className="text-blue-700 font-semibold block mb-0.5">{t('netHours')}</span>
-              <span className="font-bold text-blue-900 text-base">
-                {todayAttendance?.netWorkedHours ?? 2.5} <span className="text-[10px] font-normal">/ 8h</span>
-              </span>
-            </div>
-            <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-100">
-              <span className="text-emerald-700 font-semibold block mb-0.5">{t('overtimeHours')}</span>
-              <span className="font-bold text-emerald-900 text-base">
-                {todayAttendance?.overtimeHours ?? 0} <span className="text-[10px] font-normal">hrs</span>
-              </span>
-            </div>
-          </div>
-
-          {/* Primary Action Button */}
-          <div className="pt-2">
-            {!isCheckedIn ? (
-              <button
-                onClick={() => checkIn()}
-                className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition shadow-sm flex items-center justify-center gap-2"
-              >
-                <Clock className="w-4 h-4" />
-                <span>{t('checkIn')}</span>
-              </button>
-            ) : !isCheckedOut ? (
-              <button
-                onClick={onOpenCheckOutModal}
-                className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition shadow-sm flex items-center justify-center gap-2"
-              >
-                <Clock className="w-4 h-4" />
-                <span>{t('checkOut')} ({isRtl ? 'وعرض ملخص الساعات' : 'Show Hours Summary'})</span>
-              </button>
-            ) : (
-              <div className="p-2.5 rounded-xl bg-slate-100 text-slate-600 text-xs text-center font-medium">
-                {isRtl ? 'تم إنهاء ساعات العمل لليوم بنجاح' : 'Daily attendance session completed.'}
-              </div>
-            )}
-          </div>
-
-          {/* Geofence Testing Simulation Tools */}
-          {canViewGeofenceTelemetry && <div className="pt-3 border-t border-slate-100">
-            <span className="text-[11px] font-semibold text-slate-500 block mb-2">
-              {isRtl ? 'أدوات اختبار السياج الجغرافي (تجربة عملية):' : 'Geofence Test Simulator (Demo):'}
-            </span>
-            <div className="grid grid-cols-2 gap-2 text-[11px]">
-              <button
-                onClick={handleSimulateInsideZone}
-                className="px-2 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold border border-emerald-200 transition text-center"
-              >
-                {isRtl ? 'محاكاة: داخل المقر (25م)' : 'Simulate: Inside Zone (25m)'}
-              </button>
-              <button
-                onClick={handleSimulateOutsideZone}
-                className="px-2 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold border border-amber-200 transition text-center"
-              >
-                {isRtl ? 'محاكاة: خارج النطاق (7.4كم)' : 'Simulate: Outside Zone (7.4km)'}
-              </button>
-            </div>
-          </div>}
-        </div>
+        {!canViewGeofenceTelemetry && <section className="lg:col-span-2 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4"><div><h2 className="text-base font-bold text-slate-900">{isRtl ? 'نظرة على يومك' : 'Your day at a glance'}</h2><p className="mt-1 text-xs text-slate-500">{isRtl ? 'تابع مهامك وتقييمك من مكان واحد.' : 'Your tasks and latest evaluation in one place.'}</p></div><span className="rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">{new Intl.DateTimeFormat(isRtl ? 'ar-EG' : 'en-GB', { dateStyle: 'full', timeZone: 'Africa/Cairo' }).format(new Date())}</span></div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2"><button type="button" onClick={() => onNavigate('tasks_my')} className="rounded-xl border border-slate-200 p-4 text-start hover:border-blue-300 hover:bg-blue-50/50"><span className="text-xs text-slate-500">{isRtl ? 'مهامي الجارية' : 'Active tasks'}</span><span className="mt-2 block text-2xl font-bold text-slate-900">{activeTasks.length}</span><span className="mt-1 block text-xs font-semibold text-blue-700">{isRtl ? 'عرض المهام' : 'View tasks'} ←</span></button><button type="button" onClick={() => onNavigate('kpi_my')} className="rounded-xl border border-slate-200 p-4 text-start hover:border-blue-300 hover:bg-blue-50/50"><span className="text-xs text-slate-500">{isRtl ? 'أحدث تقييم منشور' : 'Latest published evaluation'}</span><span className="mt-2 block text-2xl font-bold text-slate-900">{myKpi ? `${myKpi.totalScore}%` : '—'}</span><span className="mt-1 block text-xs text-slate-500">{myKpi ? `${myKpi.month}/${myKpi.year}` : (isRtl ? 'لا يوجد تقييم منشور' : 'No published evaluation')}</span></button></div>
+        </section>}
 
         {/* Live Geofence Mini Map Card */}
         {canViewGeofenceTelemetry && <div className="lg:col-span-2 bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex flex-col justify-between">
@@ -276,7 +173,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
       </div>
 
       {/* KPI Snapshot. Leave balances remain in the dedicated leave section. */}
-      <div className="max-w-md">
+      <div className="max-w-md hidden">
         {/* Monthly KPI Score Card */}
         <div
           onClick={() => onNavigate('kpi_my')}
@@ -287,10 +184,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
             <Award className="w-4 h-4 text-amber-300" />
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-black text-white">{myKpi?.totalScore ?? 94.5}%</span>
-            <span className="text-xs text-emerald-300 font-bold flex items-center">
-              <TrendingUp className="w-3 h-3 mr-0.5" /> +2.1%
-            </span>
+            <span className="text-2xl font-black text-white">{myKpi ? `${myKpi.totalScore}%` : '—'}</span>
           </div>
           <p className="text-[11px] text-blue-200 truncate">
             {isRtl ? 'حضور 20% + مهام 40% + سلوك 20% + تطوير 20%' : 'Attendance 20% + Tasks 40% + Behavior 20% + Skills 20%'}

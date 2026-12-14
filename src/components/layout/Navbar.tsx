@@ -28,6 +28,7 @@ import { CompanyLogo } from '../common/CompanyLogo';
 import { UserAvatar } from '../common/UserAvatar';
 import { enablePushNotifications, getPushPermission, isPushSupported } from '../../lib/pushNotifications';
 import { ChangePasswordModal } from '../auth/ChangePasswordModal';
+import { companyDateTimeToEpoch } from '../../utils/companyDate';
 
 interface NavbarProps {
   onToggleSidebar?: () => void;
@@ -49,6 +50,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
   const [pushPermission, setPushPermission] = useState(getPushPermission);
   const [pushStatus, setPushStatus] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
+  const [checkingIn, setCheckingIn] = useState(false);
+  const [checkInError, setCheckInError] = useState('');
   const [avatarNotice, setAvatarNotice] = useState<string | null>(null);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
@@ -167,7 +170,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
 
   const isCheckedIn = !!todayAttendance;
   const isCheckedOut = !!todayAttendance?.checkOutTime;
-  const tracksAttendance = currentUser.roleId !== 'co_founder';
+  const tracksAttendance = currentUser.roleId !== 'co_founder' && !['m.badawy@geoinformatics.com', 'platform.admin@geoinformatics.invalid'].includes(currentUser.email.toLowerCase());
   const canViewGeofenceTelemetry = ['ceo', 'admin_manager', 'tech_manager', 'gis_manager', 'rs_manager', 'training_manager'].includes(currentUser.roleId);
   const [timerNow, setTimerNow] = useState(() => Date.now());
 
@@ -183,9 +186,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
 
   const elapsedWorkTime = useMemo(() => {
     if (!todayAttendance || isCheckedOut) return null;
-    const [year, month, day] = todayAttendance.date.split('-').map(Number);
-    const [hour, minute, second = 0] = todayAttendance.checkInTime.split(':').map(Number);
-    const startedAt = new Date(year, month - 1, day, hour, minute, second).getTime();
+    const startedAt = todayAttendance.checkInAt ? Date.parse(todayAttendance.checkInAt) : companyDateTimeToEpoch(todayAttendance.date, todayAttendance.checkInTime);
+    if (!Number.isFinite(startedAt)) return null;
     const elapsedSeconds = Math.max(0, Math.floor((timerNow - startedAt) / 1000));
     const hours = Math.floor(elapsedSeconds / 3600);
     const minutes = Math.floor((elapsedSeconds % 3600) / 60);
@@ -242,13 +244,14 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
               <span>{t('checkedOutAt')} {todayAttendance.checkOutTime}</span>
             </div>
           ) : (
-            <button
-              onClick={() => checkIn()}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition"
+            <div className="flex flex-col items-center gap-1"><button
+              disabled={checkingIn}
+              onClick={async () => { setCheckingIn(true); setCheckInError(''); try { await checkIn(); } catch { setCheckInError(isRtl ? 'تعذر تسجيل الحضور. تحقق من الموقع والاتصال.' : 'Check-in failed. Check location and connection.'); } finally { setCheckingIn(false); } }}
+              className="flex min-h-10 items-center gap-2 px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition disabled:opacity-60"
             >
               <Clock className="w-3.5 h-3.5" />
-              <span>{t('checkIn')}</span>
-            </button>
+              <span>{checkingIn ? (isRtl ? 'جارٍ التسجيل…' : 'Checking in…') : t('checkIn')}</span>
+            </button>{checkInError && <span role="alert" className="text-xs text-rose-700">{checkInError}</span>}</div>
           ))}
 
           {/* Office Geofence Status Pill */}
