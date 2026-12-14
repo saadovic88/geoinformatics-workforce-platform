@@ -41,7 +41,7 @@ const detailTable = (headers: string[], rows: ExportCell[][]) => new Table({
   width: { size: 100, type: WidthType.PERCENTAGE },
   rows: [
     new TableRow({ children: headers.map((header) => new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: header, bold: true })] })] })) }),
-    ...(rows.length ? rows : [['لا توجد بيانات', '—']]).map((row) => new TableRow({ children: row.map(detailCell) })),
+    ...(rows.length ? rows : [headers.map((_, index) => index === 0 ? 'لا توجد بيانات' : '—')]).map((row) => new TableRow({ children: row.map(detailCell) })),
   ],
 });
 
@@ -52,8 +52,9 @@ export async function exportIndividualEmployeeDossierWord(
   leaves: LeaveRequest[],
   balances: LeaveBalance[],
   tasks: Task[],
-  kpi?: MonthlyKPIRecord,
+  kpi?: MonthlyKPIRecord | MonthlyKPIRecord[],
 ) {
+  const evaluations = (Array.isArray(kpi) ? kpi : kpi ? [kpi] : []).slice().sort((a, b) => b.year - a.year || b.month - a.month);
   const section = (title: string, content: Table) => [
     new Paragraph({ spacing: { before: 260, after: 120 }, children: [new TextRun({ text: title, bold: true, size: 26, color: '163A70' })] }),
     content,
@@ -69,10 +70,10 @@ export async function exportIndividualEmployeeDossierWord(
           ['القسم', user.departmentId], ['البريد الإلكتروني', user.email], ['الهاتف', user.phone], ['تاريخ الالتحاق', user.joiningDate], ['الحالة', user.status],
         ])),
         ...section('Leave balances | أرصدة الإجازات', detailTable(['Type', 'Entitled', 'Used', 'Pending', 'Remaining'], balances.map((balance) => [balance.leaveType, balance.entitlement, balance.used, balance.pending, balance.remaining]))),
-        ...section('Leave requests | طلبات الإجازات', detailTable(['Type', 'From', 'To', 'Duration', 'Status'], leaves.map((leave) => [leave.leaveType, leave.startDate, leave.endDate, `${leave.durationUnits} ${leave.unit}`, leave.status]))),
-        ...section('Tasks | المهام', detailTable(['Project', 'Task', 'Status', 'Due date', 'Progress', 'Hours'], tasks.map((task) => [task.projectName, task.title, task.status, task.dueDate, `${task.progressPercent}%`, `${task.actualHours} / ${task.estimatedHours}`]))),
-        ...section('Attendance | الحضور والانصراف', detailTable(['Date', 'In', 'Out', 'Net hours', 'Overtime', 'Status'], attendance.map((record) => [record.date, record.checkInTime, record.checkOutTime || '—', record.netWorkedHours, record.overtimeHours, record.status]))),
-        ...section('Latest KPI | أحدث تقييم أداء', detailTable(['Attendance', 'Work', 'Behavior', 'Development', 'Total'], [[kpi?.attendanceScore.scoreOutOfWeight ?? '—', kpi?.workScore.scoreOutOfWeight ?? '—', kpi?.behaviorScore.scoreOutOfWeight ?? '—', kpi?.selfDevScore.scoreOutOfWeight ?? '—', kpi ? `${kpi.totalScore}%` : '—']])),
+        ...section('Leave requests | طلبات الإجازات', detailTable(['Type', 'From', 'To', 'Duration', 'Status', 'Reason'], leaves.map((leave) => [leave.leaveType, leave.startDate, leave.endDate, `${leave.durationUnits} ${leave.unit}`, leave.status, leave.reason]))),
+        ...section('Tasks | المهام', detailTable(['Project', 'Task', 'Start', 'Due', 'Status', 'Progress', 'Hours'], tasks.map((task) => [task.projectName, task.title, task.startDate, task.dueDate, task.status, `${task.progressPercent}%`, `${task.actualHours} / ${task.estimatedHours}`]))),
+        ...section('Attendance | الحضور والانصراف', detailTable(['Date', 'In', 'Out', 'Hours', 'Overtime', 'Late min', 'Status', 'Employee note'], attendance.map((record) => [record.date, record.checkInTime, record.checkOutTime || '—', record.netWorkedHours, record.overtimeHours, record.lateMinutes, record.status, record.employeeNote || '—']))),
+        ...section('KPI evaluations | تقييمات الأداء', detailTable(['Period', 'Attendance', 'Work', 'Behavior', 'Development', 'Total', 'Reviewer'], evaluations.map((item) => [`${item.month}/${item.year}`, item.attendanceScore.scoreOutOfWeight, item.workScore.scoreOutOfWeight, item.behaviorScore.scoreOutOfWeight, item.selfDevScore.scoreOutOfWeight, `${item.totalScore}%`, item.reviewedBy || '—']))),
       ],
     }],
   });

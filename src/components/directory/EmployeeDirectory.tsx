@@ -41,7 +41,7 @@ export const EmployeeDirectory: React.FC = () => {
         </div>
         <h1 className="text-lg font-bold text-slate-900">{isRtl ? 'وصول مقيّد' : 'Restricted workspace'}</h1>
         <p className="mt-2 text-sm leading-6 text-slate-500">
-          {isRtl ? 'عرض ملف الموظف الشامل متاح للمسؤولين المخولين فقط.' : 'The employee 360° workspace is available only to authorised full-access administrators.'}
+          {isRtl ? 'عرض ملف الموظف متاح للمسؤولين المخولين فقط.' : 'Employee files are available only to authorised administrators.'}
         </p>
       </section>
     );
@@ -100,9 +100,9 @@ export const EmployeeDirectory: React.FC = () => {
         <div>
           <div className="flex items-center gap-2 mb-1">
             <Users className="w-5 h-5 text-blue-600" />
-            <h1 className="text-xl font-bold text-slate-900">{isRtl ? 'ملف الموظف 360°' : 'Employee 360°'}</h1>
+            <h1 className="text-xl font-bold text-slate-900">{isRtl ? 'دليل الموظفين' : 'Employee directory'}</h1>
             <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-bold">
-              {users.length} {isRtl ? 'موظفاً' : 'Employees'}
+              {filteredUsers.length} {isRtl ? 'موظفاً' : 'Employees'}
             </span>
           </div>
           <p className="text-xs text-slate-500">
@@ -240,7 +240,7 @@ export const EmployeeDirectory: React.FC = () => {
                   onClick={() => setSelectedUserForModal(employee)}
                   className="flex-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition text-center"
                 >
-                  <span className="inline-flex items-center justify-center gap-1.5"><ScanSearch className="w-3.5 h-3.5" />{isRtl ? 'عرض 360°' : 'Open 360°'}</span>
+                  <span className="inline-flex items-center justify-center gap-1.5"><ScanSearch className="w-3.5 h-3.5" />{isRtl ? 'تفاصيل الموظف' : 'Employee details'}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -248,15 +248,14 @@ export const EmployeeDirectory: React.FC = () => {
                     const empLeaves = leaveRequests.filter((l) => l.employeeId === employee.id);
                     const empBalances = leaveBalances.filter((b) => b.employeeId === employee.id);
                     const empTasks = tasks.filter((t) => t.assigneeIds.includes(employee.id));
-                    const empKpi = kpiRecords
-                      .filter((k) => k.employeeId === employee.id)
-                      .sort((a, b) => (b.year - a.year) || (b.month - a.month))[0];
+                    const empKpi = kpiRecords.filter((k) => k.employeeId === employee.id).sort((a, b) => (b.year - a.year) || (b.month - a.month));
                     void exportIndividualEmployeeDossierWord(employee, empAtt, empLeaves, empBalances, empTasks, empKpi);
                   }}
                   title={isRtl ? 'تنزيل ملف الموظف Word' : 'Download employee Word file'}
-                  className="p-2 rounded-xl bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-700 transition"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition"
                 >
                   <Download className="w-3.5 h-3.5" />
+                  <span>{isRtl ? 'Word' : 'Word'}</span>
                 </button>
                 <button
                   onClick={() => undefined}

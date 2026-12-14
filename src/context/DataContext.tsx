@@ -87,6 +87,19 @@ interface DataContextType {
 
 const DataContext = createContext<DataContextType | undefined>(undefined);
 
+// Historical duplicate documents remain in storage. Prefer a record with a
+// checkout, then the earliest check-in, when displaying a single workday.
+const uniqueAttendanceDays = (records: AttendanceRecord[]): AttendanceRecord[] => {
+  const days = new Map<string, AttendanceRecord>();
+  for (const record of records) {
+    const key = `${record.employeeId}|${record.date}`;
+    const existing = days.get(key);
+    if (!existing || (!existing.checkOutTime && !!record.checkOutTime) ||
+      (!!existing.checkOutTime === !!record.checkOutTime && record.checkInTime < existing.checkInTime)) days.set(key, record);
+  }
+  return [...days.values()];
+};
+
 export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { currentUser, users, isFullAccessUser } = useAuth();
   const didRemapEmployeeIds = useRef(false);
@@ -230,7 +243,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const byKind = (kind: CloudKind) => docs.filter((document) => document.kind === kind).map((document) => document.payload);
     const shouldHydrate = docs.length > 0 || !isFullAccessUser;
     if (shouldHydrate) {
-      setAttendanceRecords(byKind('attendance') as AttendanceRecord[]);
+      setAttendanceRecords(uniqueAttendanceDays(byKind('attendance') as AttendanceRecord[]));
       setGeofenceZones(byKind('zone') as GeofenceZone[]);
       setWorkSchedules(byKind('schedule') as WorkSchedule[]);
       setHolidays(byKind('holiday') as Holiday[]);
@@ -288,7 +301,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (changed.includes('leave_request')) setLeaveRequests(payloads('leave_request') as LeaveRequest[]);
       if (changed.includes('task')) setTasks(payloads('task') as Task[]);
       if (changed.includes('notification')) setNotifications((payloads('notification') as NotificationItem[]).sort((first, second) => Date.parse(second.createdAt) - Date.parse(first.createdAt)));
-      if (changed.includes('attendance')) setAttendanceRecords(payloads('attendance') as AttendanceRecord[]);
+      if (changed.includes('attendance')) setAttendanceRecords(uniqueAttendanceDays(payloads('attendance') as AttendanceRecord[]));
       if (changed.includes('zone')) setGeofenceZones(payloads('zone') as GeofenceZone[]);
       if (changed.includes('schedule')) setWorkSchedules(payloads('schedule') as WorkSchedule[]);
       if (changed.includes('holiday')) setHolidays(payloads('holiday') as Holiday[]);

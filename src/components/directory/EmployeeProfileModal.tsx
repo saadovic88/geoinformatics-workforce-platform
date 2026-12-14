@@ -201,7 +201,7 @@ export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({ user
                   userLeaves,
                   userBalances,
                   userTasks,
-                  userKpi
+                  kpiRecords.filter((record) => record.employeeId === user.id)
                 )
               }
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold border border-white/20 transition"
