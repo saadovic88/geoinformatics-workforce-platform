@@ -115,6 +115,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .login-shell > section { animation: login-enter .52s cubic-bezier(.16, 1, .3, 1) both; }
 }
+@media (max-width: 639px) { body:has([data-install-prompt]) .personal-assistant { visibility: hidden; } }
 @keyframes login-enter {
   from { opacity: 0; transform: translateY(14px) scale(.988); }
   to { opacity: 1; transform: translateY(0) scale(1); }
@@ -886,4 +887,11 @@ html.dark .login-shell .login-reset-dialog { background: #fff; }
 }
 @media (max-width: 639px) {
   .login-shell > .login-entry-card { padding: 1rem; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .assistant-launcher { animation: assistant-float 4s ease-in-out infinite; }
+  .assistant-panel { animation: assistant-appear 180ms ease-out both; transform-origin: bottom left; }
+  @keyframes assistant-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+  @keyframes assistant-appear { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 }

@@ -10,6 +10,7 @@ import { LoginView } from './components/auth/LoginView';
 import { WelcomeOverlay } from './components/auth/WelcomeOverlay';
 import { PwaInstallPrompt } from './components/common/PwaInstallPrompt';
 import { getCurrentCoordinates } from './utils/geoUtils';
+import { PersonalAssistant } from './components/common/PersonalAssistant';
 
 const CheckOutSummaryModal = React.lazy(() => import('./components/attendance/CheckOutSummaryModal').then((module) => ({ default: module.CheckOutSummaryModal })));
 const EmployeeDashboard = React.lazy(() => import('./components/dashboards/EmployeeDashboard').then((module) => ({ default: module.EmployeeDashboard })));
@@ -239,6 +240,7 @@ const MainAppContent: React.FC = () => {
         />
       </React.Suspense>
       {welcomeUser && <WelcomeOverlay user={welcomeUser} onContinue={dismissWelcome} />}
+      <PersonalAssistant hidden={!!welcomeUser || pendingLogoutSummary || manualCheckoutModal || locationMissing || isSidebarOpenMobile} onOpenNotification={handleNotificationAction} />
     </div>
   );
 };

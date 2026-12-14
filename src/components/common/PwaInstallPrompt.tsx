@@ -115,7 +115,7 @@ export function PwaInstallPrompt() {
       };
 
   return (
-    <aside className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[60] mx-auto w-auto max-w-sm rounded-xl border border-slate-200 bg-white p-3 shadow-[0_14px_34px_-20px_rgba(15,47,95,.45)] dark:border-slate-700 dark:bg-slate-900 sm:inset-x-auto sm:right-5" aria-label={copy.title} dir={isRtl ? 'rtl' : 'ltr'}>
+    <aside data-install-prompt className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[60] mx-auto w-auto max-w-sm rounded-xl border border-slate-200 bg-white p-3 shadow-[0_14px_34px_-20px_rgba(15,47,95,.45)] dark:border-slate-700 dark:bg-slate-900 sm:inset-x-auto sm:right-5" aria-label={copy.title} dir={isRtl ? 'rtl' : 'ltr'}>
       <button onClick={dismiss} className="absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:hover:bg-slate-800" aria-label={isRtl ? 'إغلاق' : 'Dismiss'}><X className="h-4 w-4" /></button>
       <div className={`flex gap-2.5 ${isRtl ? 'pl-6 text-right' : 'pr-6'}`}>
         <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"><Smartphone className="h-[18px] w-[18px]" /></div>
