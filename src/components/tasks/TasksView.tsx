@@ -146,6 +146,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
     description: "",
     subtasks: "",
     priority: "medium" as TaskPriority,
+    startDate: companyToday,
     dueDate: defaultDueDate,
     estimatedHours: 8,
     assigneeIds: [] as string[],
@@ -154,6 +155,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
     title: "",
     projectName: "",
     description: "",
+    startDate: "",
     dueDate: "",
     estimatedHours: 0,
     priority: "medium" as TaskPriority,
@@ -298,18 +300,18 @@ export const TasksView: React.FC<TasksViewProps> = ({
   };
   const submitCreate = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!draft.title.trim() || draft.assigneeIds.length === 0 || !draft.dueDate)
+    if (!draft.title.trim() || draft.assigneeIds.length === 0 || !draft.startDate || !draft.dueDate)
       return setFeedback(
         c(
-          "أدخل عنوان المهمة، والموظف المكلّف، وتاريخ الاستحقاق.",
-          "Enter a task title, assignee, and due date.",
+          "أدخل عنوان المهمة، والمكلّفين، وتاريخ البداية والنهاية.",
+          "Enter a task title, assignees, start date and end date.",
         ),
       );
-    if (!isCompanyDateRange(companyToday, draft.dueDate))
+    if (!isCompanyDateRange(draft.startDate, draft.dueDate))
       return setFeedback(
         c(
-          "تحقق من تاريخ الاستحقاق؛ يجب ألا يسبق تاريخ اليوم.",
-          "The due date cannot be before the company calendar day.",
+          "تاريخ النهاية لا يمكن أن يسبق تاريخ البداية.",
+          "The end date cannot be before the start date.",
         ),
       );
     const invalidFile = createFiles.map(validateTaskAttachment).find(Boolean);
@@ -330,7 +332,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
       assigneeIds: draft.assigneeIds,
       priority: draft.priority,
       status: "not_started",
-      startDate: companyToday,
+      startDate: draft.startDate,
       dueDate: draft.dueDate,
       deadlineTime: "17:00",
       estimatedHours: Math.max(1, Number(draft.estimatedHours) || 1),
@@ -364,6 +366,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
       description: "",
       subtasks: "",
       priority: "medium",
+      startDate: companyToday,
       dueDate: defaultDueDate,
       estimatedHours: 8,
       assigneeIds: [],
@@ -379,13 +382,14 @@ export const TasksView: React.FC<TasksViewProps> = ({
       );
   };
   const saveEdit = () => {
-    if (!selectedTask || !editDraft.title.trim() || !editDraft.dueDate)
+    if (!selectedTask || !editDraft.title.trim() || !editDraft.startDate || !editDraft.dueDate)
       return setFeedback(
         c(
           "عنوان المهمة وتاريخ الاستحقاق مطلوبان.",
           "A task title and due date are required.",
         ),
       );
+    if (!isCompanyDateRange(editDraft.startDate, editDraft.dueDate)) return setFeedback(c("تاريخ النهاية لا يمكن أن يسبق تاريخ البداية.", "The end date cannot be before the start date."));
     updateTask({
       ...selectedTask,
       ...editDraft,
@@ -867,6 +871,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                       title: selectedTask.title,
                       projectName: selectedTask.projectName,
                       description: selectedTask.description,
+                      startDate: selectedTask.startDate,
                       dueDate: selectedTask.dueDate,
                       estimatedHours: selectedTask.estimatedHours,
                       priority: selectedTask.priority,
@@ -964,7 +969,11 @@ export const TasksView: React.FC<TasksViewProps> = ({
                       />
                     </label>
                     <label className="text-xs font-bold">
-                      {c("تاريخ الاستحقاق", "Due date")}
+                      {c("تاريخ البداية", "Start date")}
+                      <input type="date" value={editDraft.startDate} onChange={(event) => setEditDraft({ ...editDraft, startDate: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 bg-white p-2 font-normal" />
+                    </label>
+                    <label className="text-xs font-bold">
+                      {c("تاريخ النهاية / الاستحقاق", "End / due date")}
                       <input
                         type="date"
                         value={editDraft.dueDate}
@@ -1018,6 +1027,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                       selectedTask.assigneeIds.map(employeeName).join("، "),
                     ],
                     [c("تاريخ الاستحقاق", "Due date"), selectedTask.dueDate],
+                    [c("تاريخ البداية", "Start date"), selectedTask.startDate],
                     [
                       c("الوقت المسجل / المقدر", "Logged / estimated"),
                       `${selectedTask.actualHours} / ${selectedTask.estimatedHours} ${c("ساعة", "h")}`,
@@ -1777,11 +1787,15 @@ export const TasksView: React.FC<TasksViewProps> = ({
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-xs font-bold">
-                {c("تاريخ الاستحقاق", "Due date")}
+                {c("تاريخ البداية", "Start date")}
+                <input type="date" required value={draft.startDate} onChange={(event) => setDraft({ ...draft, startDate: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5 font-normal" />
+              </label>
+              <label className="text-xs font-bold">
+                {c("تاريخ النهاية / الاستحقاق", "End / due date")}
                 <input
                   type="date"
                   required
-                  min={companyToday}
+                  min={draft.startDate || undefined}
                   value={draft.dueDate}
                   onChange={(event) =>
                     setDraft({ ...draft, dueDate: event.target.value })
