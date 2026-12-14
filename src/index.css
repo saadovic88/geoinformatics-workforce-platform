@@ -892,6 +892,10 @@ html.dark .login-shell .login-reset-dialog { background: #fff; }
 @media (prefers-reduced-motion: no-preference) {
   .assistant-launcher { animation: assistant-float 4s ease-in-out infinite; }
   .assistant-panel { animation: assistant-appear 180ms ease-out both; transform-origin: bottom left; }
+  .assistant-launcher.has-update { animation: assistant-attention .65s ease-in-out 2; }
+  .assistant-bubble { animation: assistant-appear .25s ease-out both; }
   @keyframes assistant-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+  @keyframes assistant-attention { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-7deg) translateY(-3px); } 75% { transform: rotate(7deg) translateY(-3px); } }
   @keyframes assistant-appear { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 }
+.assistant-header::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at 5% 0%, rgb(56 189 248 / .18), transparent 45%); }
