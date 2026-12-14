@@ -11,6 +11,7 @@ import { WelcomeOverlay } from './components/auth/WelcomeOverlay';
 import { PwaInstallPrompt } from './components/common/PwaInstallPrompt';
 import { getCurrentCoordinates } from './utils/geoUtils';
 import { PersonalAssistant } from './components/common/PersonalAssistant';
+import { canAccessPM } from './utils/pmAccess';
 
 const CheckOutSummaryModal = React.lazy(() => import('./components/attendance/CheckOutSummaryModal').then((module) => ({ default: module.CheckOutSummaryModal })));
 const EmployeeDashboard = React.lazy(() => import('./components/dashboards/EmployeeDashboard').then((module) => ({ default: module.EmployeeDashboard })));
@@ -22,6 +23,7 @@ const GeofenceSettingsView = React.lazy(() => import('./components/admin/Geofenc
 const SchedulesHolidaysView = React.lazy(() => import('./components/admin/SchedulesHolidaysView').then((module) => ({ default: module.SchedulesHolidaysView })));
 const TasksView = React.lazy(() => import('./components/tasks/TasksView').then((module) => ({ default: module.TasksView })));
 const TaskPerformanceInsights = React.lazy(() => import('./components/tasks/TaskPerformanceInsights').then((module) => ({ default: module.TaskPerformanceInsights })));
+const PMRoom = React.lazy(() => import('./components/pm/PMRoom').then((module) => ({ default: module.PMRoom })));
 const LeaveManagement = React.lazy(() => import('./components/leaves/LeaveManagement').then((module) => ({ default: module.LeaveManagement })));
 const KPIDashboard = React.lazy(() => import('./components/kpi/KPIDashboard').then((module) => ({ default: module.KPIDashboard })));
 const ReportsCenter = React.lazy(() => import('./components/reports/ReportsCenter').then((module) => ({ default: module.ReportsCenter })));
@@ -152,6 +154,8 @@ const MainAppContent: React.FC = () => {
         return hasPermission('tasks', 'view') ? <TasksView key={activePage} initialViewMode="kanban" /> : adminFallback();
       case 'task_insights':
         return isFullAccessUser ? <TaskPerformanceInsights allowExport /> : adminFallback();
+      case 'pm_room':
+        return canAccessPM(currentUser.email) ? <PMRoom /> : adminFallback();
       case 'leaves_requests':
         return <LeaveManagement key={activePage} initialTab="requests" />;
       case 'permissions_requests':

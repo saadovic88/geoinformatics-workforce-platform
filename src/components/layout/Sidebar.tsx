@@ -33,6 +33,7 @@ import {
 import { useTheme } from '../../context/ThemeContext';
 import { CompanyLogo } from '../common/CompanyLogo';
 import { UserAvatar } from '../common/UserAvatar';
+import { canAccessPM } from '../../utils/pmAccess';
 
 export type ActivePage =
   | 'dashboard'
@@ -47,6 +48,7 @@ export type ActivePage =
   | 'tasks_team'
   | 'tasks_kanban'
   | 'task_insights'
+  | 'pm_room'
   | 'leaves_requests'
   | 'permissions_requests'
   | 'leaves_balances'
@@ -121,6 +123,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'tasks_team' as ActivePage, label: t('navTeamTasks'), icon: ListTodo, show: canViewTasks && (canViewTeamOperations || currentUser.email.toLowerCase() === 'sherif.younes@geoinformatics.com') },
         { id: 'tasks_kanban' as ActivePage, label: t('navKanban'), icon: Kanban, show: canViewTasks },
         { id: 'task_insights' as ActivePage, label: t('navTaskInsights'), icon: BarChart3, show: canViewTasks && canViewTeamOperations },
+        { id: 'pm_room' as ActivePage, label: isRtl ? 'غرفة المشاريع PM' : 'PM project room', icon: Building, show: canAccessPM(currentUser.email) },
       ],
     },
     {
