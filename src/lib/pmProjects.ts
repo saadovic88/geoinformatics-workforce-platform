@@ -1,15 +1,18 @@
 import { requireSupabase } from './supabase';
 
 export type PMStatus = 'planned' | 'active' | 'on_hold' | 'completed';
+export type PMPriority = 'low' | 'medium' | 'high' | 'urgent';
 export interface PMProject {
   id: string; title: string; description: string; status: PMStatus;
   start_date: string | null; end_date: string | null; created_by: string;
+  owner_id: string | null; priority: PMPriority | null; progress_percent: number | null;
   created_at: string; updated_at: string;
 }
 export interface PMUpdate { id: string; project_id: string; author_id: string; body: string; created_at: string }
 export interface PMAttachment { id: string; project_id: string; uploaded_by: string; file_name: string; storage_path: string; size_bytes: number; created_at: string }
 export interface PMMember { id: string; name_en: string; name_ar: string }
-export type PMProjectInput = Pick<PMProject, 'title' | 'description' | 'status' | 'start_date' | 'end_date'>;
+export type PMProjectInput = Pick<PMProject, 'title' | 'description' | 'status' | 'start_date' | 'end_date'> &
+  Partial<Pick<PMProject, 'owner_id' | 'priority' | 'progress_percent'>>;
 
 export async function listPMMembers(): Promise<PMMember[]> {
   const { data, error } = await requireSupabase().rpc('list_pm_room_members');
