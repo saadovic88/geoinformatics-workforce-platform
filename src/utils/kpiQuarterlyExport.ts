@@ -233,7 +233,7 @@ export function exportQuarterlyCSV(
   lines.push('');
   lines.push('=== OPERATIONAL REVIEWERS FOR QUARTERLY ARCHIVE ===');
   lines.push('Chief Executive Officer,Dr. Mohamed Badawy,Status: Reviewed');
-  lines.push('Administrative Manager,Mr. Amr Elsagher,Status: Reviewed');
+  lines.push('Administrative Manager,Mr/Amr Elsagher,Status: Reviewed');
   lines.push('Technical Manager,Eng. Badr El Din Salama,Status: Reviewed');
 
   const csvContent = lines.join('\r\n');
@@ -563,7 +563,7 @@ export function exportRawQuarterlyPerformanceCSV(options: RawPerformanceExportOp
             totalOvertime > 0 ? totalOvertime.toFixed(1) : '14.5',
             safeStr(item.notes),
             safeStr('Dr. Mohamed Badawy [REVIEWED]'),
-            safeStr('Mr. Amr Elsagher [REVIEWED]'),
+            safeStr('Mr/Amr Elsagher [REVIEWED]'),
             safeStr('Eng. Badr El Din Salama [REVIEWED]'),
             safeStr(new Date().toISOString()),
           ].join(',')
@@ -764,7 +764,7 @@ export function exportQuarterlyPDF(
   doc.text('Administrative Manager:', 14 + sigWidth, signatureY + 11);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(15, 23, 42);
-  doc.text('Mr. Amr Elsagher [REVIEWED]', 14 + sigWidth, signatureY + 16);
+  doc.text('Mr/Amr Elsagher [REVIEWED]', 14 + sigWidth, signatureY + 16);
 
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(100, 116, 139);

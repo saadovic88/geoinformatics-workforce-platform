@@ -304,7 +304,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNaviga
                         <span className="text-slate-600">
                           {isRtl ? 'المسؤول: ' : 'Owner: '}
                           <b className="text-amber-600 font-bold">
-                            {lr.approvalSteps.find((step) => step.approverId === currentUser.id)?.approverName || (isRtl ? 'مسؤول القسم' : 'Department owner')}
+                            {currentUser.nameEn || (isRtl ? 'مسؤول القسم' : 'Department owner')}
                           </b>
                         </span>
                       </div>

@@ -84,7 +84,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
       const approvedWork = requests.find((request) => request.status === 'approved' && ['wfh', 'external_site'].includes(request.leaveType));
       const exempt = ['m.badawy@geoinformatics.com', 'm.omar@geoinformatics.com', 'dr.ghada@geoinformatics.com'].includes(selectedUser.email.toLowerCase());
       const category = exempt ? 'غير خاضع للحضور' : records.length > 1 ? 'سجلات متعددة — مراجعة' : records.length ? (approvedWork ? (approvedWork.leaveType === 'wfh' ? 'عمل عن بُعد — حضور مسجل' : 'عمل ميداني — حضور مسجل') : 'حضور مسجل') : date > today ? 'مستقبلي' : date < selectedUser.joiningDate ? 'قبل تاريخ الالتحاق' : approvedLeave ? 'إجازة معتمدة' : approvedWork ? 'تصريح عمل معتمد — الحضور غير مسجل ويحتاج مراجعة' : holiday ? `عطلة: ${holiday.nameAr}` : !schedule ? 'الدوام غير محدد — مراجعة' : !workday ? 'راحة أسبوعية' : 'لا يوجد سجل — مراجعة الغياب';
-      return (records.length ? records : [undefined]).map((record) => [date, selectedUser.employeeCode, selectedUser.nameAr, category, record?.checkInTime ?? '', record?.checkOutTime ?? '', record?.status ?? '', record?.netWorkedHours ?? '', record?.regularHours ?? '', record?.requiredDailyHours ?? '', record?.overtimeHours ?? '', record?.lateMinutes ?? '', record?.earlyLeaveMinutes ?? '', record?.breakDurationMinutes ?? '', record?.statusNotes ?? '', record?.employeeNote ?? '', requests.map((request) => `${request.leaveType}: ${request.status} (${request.durationUnits} ${request.unit})`).join(' | '), requests.flatMap((request) => request.approvalSteps.map((step) => `${step.approverName}: ${step.status}`)).join(' | '), record?.reviewStatus ?? '']);
+      return (records.length ? records : [undefined]).map((record) => [date, selectedUser.employeeCode, selectedUser.nameAr, category, record?.checkInTime ?? '', record?.checkOutTime ?? '', record?.status ?? '', record?.netWorkedHours ?? '', record?.regularHours ?? '', record?.requiredDailyHours ?? '', record?.overtimeHours ?? '', record?.lateMinutes ?? '', record?.earlyLeaveMinutes ?? '', record?.breakDurationMinutes ?? '', record?.statusNotes ?? '', record?.employeeNote ?? '', requests.map((request) => `${request.leaveType}: ${request.status} (${request.durationUnits} ${request.unit})`).join(' | '), requests.flatMap((request) => request.approvalSteps.map((step) => `${users.find((user) => user.id === step.approverId)?.nameEn || step.approverName}: ${step.status}`)).join(' | '), record?.reviewStatus ?? '']);
     }).flat();
     const monthlyRecords = selectedUserAttendance.filter((record) => record.date.startsWith(`${payrollMonth}-`));
     const summary = [
@@ -154,7 +154,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
         r.lateMinutes ?? 0,
         permits.map((request) => request.status).join(' | ') || '—',
         permits.map((request) => `${request.durationUnits} ${request.unit}`).join(' | ') || '—',
-        permits.flatMap((request) => request.approvalSteps.map((step) => `${step.approverName || step.approverId}: ${step.status}`)).join(' | ') || '—',
+        permits.flatMap((request) => request.approvalSteps.map((step) => `${users.find((user) => user.id === step.approverId)?.nameEn || step.approverName || step.approverId}: ${step.status}`)).join(' | ') || '—',
         r.employeeNote || '',
       ];
     });
@@ -173,7 +173,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
         l.startDate,
         l.endDate,
         `${l.durationUnits} ${l.unit}`,
-        l.approvalSteps.map((step) => `${step.approverName || step.approverId}: ${step.status}`).join(' | ') || '—',
+        l.approvalSteps.map((step) => `${users.find((user) => user.id === step.approverId)?.nameEn || step.approverName || step.approverId}: ${step.status}`).join(' | ') || '—',
         l.status,
       ];
     });

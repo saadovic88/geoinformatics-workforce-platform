@@ -363,7 +363,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                             {req.approvalSteps.map((s, i) => (
                               <div key={i} className="flex items-center gap-1.5">
                                 <span className="font-medium text-slate-700 truncate max-w-[120px]">
-                                  {s.approverName.split(' ')[0]}:
+                                  {users.find((user) => user.id === s.approverId)?.nameEn || s.approverName}:
                                 </span>
                                 <span
                                   className={`font-bold ${
@@ -507,7 +507,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
                       {req.approvalSteps.map((step) => (
                         <div key={step.approverId} className={`p-2.5 rounded-xl border ${step.status === 'approved' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : step.status === 'rejected' ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-amber-50/70 border-amber-200 text-amber-800'}`}>
-                          <span className="font-bold block truncate">{step.approverName}</span>
+                          <span className="font-bold block truncate">{users.find((user) => user.id === step.approverId)?.nameEn || step.approverName}</span>
                           <span className="text-[10px] block mt-0.5">{isRtl ? 'الحالة: ' : 'Status: '}<b>{approvalLabel(step.status)}</b></span>
                           {step.notes && <p className="text-[10px] text-slate-500 italic mt-1">"{step.notes}"</p>}
                         </div>
@@ -531,7 +531,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                           <button onClick={() => void actOnLeave(req.id, currentApprovalStep.approverId, 'approved', notes)} className="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shadow-xs">
                             {currentApprovalStep.status === 'rejected'
                               ? (isRtl ? 'إلغاء الرفض والموافقة' : 'Reverse rejection and approve')
-                              : (isRtl ? `اعتماد بصفتي ${currentApprovalStep.approverName}` : `Approve as ${currentApprovalStep.approverName}`)}
+                              : (isRtl ? `اعتماد بصفتي ${users.find((user) => user.id === currentApprovalStep.approverId)?.nameEn || currentApprovalStep.approverName}` : `Approve as ${users.find((user) => user.id === currentApprovalStep.approverId)?.nameEn || currentApprovalStep.approverName}`)}
                           </button>
                           <button onClick={() => void actOnLeave(req.id, currentApprovalStep.approverId, 'rejected', notes)} className="px-3 py-2 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold text-[11px]">
                             {currentApprovalStep.status === 'approved' ? (isRtl ? 'سحب الموافقة ورفض' : 'Withdraw approval') : (isRtl ? 'رفض' : 'Reject')}
