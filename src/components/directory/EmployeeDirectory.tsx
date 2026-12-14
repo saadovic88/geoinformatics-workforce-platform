@@ -58,6 +58,7 @@ export const EmployeeDirectory: React.FC = () => {
   };
 
   const filteredUsers = users.filter((u) => {
+    if (u.status !== 'active') return false;
     const matchesSearch =
       u.nameEn.toLowerCase().includes(searchQuery.toLowerCase()) ||
       u.nameAr.includes(searchQuery) ||

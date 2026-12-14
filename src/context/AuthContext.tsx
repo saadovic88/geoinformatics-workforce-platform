@@ -171,6 +171,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         client.from('profiles').select('*').order('name_en'),
       ]);
       if (!alive || !profile) return;
+      if (profile.status !== 'active') { await client.auth.signOut(); return; }
       const [hydratedProfile, hydratedDirectory] = await Promise.all([
         hydrateAvatar(profile as ProfileRow),
         Promise.all((directory || []).map((row) => hydrateAvatar(row as ProfileRow))),
@@ -224,7 +225,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         supabase.from('profiles').select('*').eq('id', data.user.id).single(),
         supabase.from('profiles').select('*').order('name_en'),
       ]);
-      if (!profile) return false;
+      if (!profile || profile.status !== 'active') { await supabase.auth.signOut(); return false; }
       const [mapped, hydratedDirectory] = await Promise.all([
         hydrateAvatar(profile as ProfileRow),
         Promise.all((directory || []).map((row) => hydrateAvatar(row as ProfileRow))),

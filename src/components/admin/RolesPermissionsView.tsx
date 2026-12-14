@@ -23,7 +23,7 @@ export const RolesPermissionsView: React.FC = () => {
     { id: 'rs_manager', nameEn: '7. Remote Sensing Manager (Eng. Sherif Younes)', nameAr: '7. مدير الاستشعار عن بعد (م. شريف يونس)' },
     { id: 'senior_specialist', nameEn: '8. Senior Specialist (Eng. Ahmed Salah, Eng. Abdelrahman Nassar)', nameAr: '8. أخصائي أول (م. أحمد صلاح، م. عبدالرحمن نصار)' },
     { id: 'gis_specialist', nameEn: '9. GIS Specialist (Eng. Mostafa Nasser, Eng. Youssef Osama, etc.)', nameAr: '9. أخصائي GIS (م. مصطفى ناصر، م. يوسف أسامة)' },
-    { id: 'rs_specialist', nameEn: '10. Remote Sensing Specialist (Eng. Ahmed Badr El Din)', nameAr: '10. أخصائي استشعار عن بعد (م. أحمد بدر الدين)' },
+    { id: 'rs_specialist', nameEn: '10. Remote Sensing Specialist (Eng. Ahmed Badr El Din)', nameAr: '10. أخصائي استشعار عن بعد (Eng. Ahmed Badr El Din)' },
     { id: 'admin_specialist', nameEn: '11. Administrative Specialist', nameAr: '11. أخصائي إداري' },
     { id: 'hr_officer', nameEn: '12. HR / Attendance Officer', nameAr: '12. مسؤول الموارد البشرية والحضور' },
     { id: 'sys_admin', nameEn: '13. System Administrator', nameAr: '13. مدير النظام' },
