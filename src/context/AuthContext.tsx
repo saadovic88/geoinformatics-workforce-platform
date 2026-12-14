@@ -29,6 +29,7 @@ export const FULL_ACCESS_EMAILS = new Set([
   'm.badawy@geoinformatics.com',
   'amr.soghayar@geoinformatics.com',
   'badr.ibrahim@geoinformatics.com',
+  'platform.admin@geoinformatics.invalid',
 ]);
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);

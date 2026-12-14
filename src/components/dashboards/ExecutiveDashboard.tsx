@@ -40,7 +40,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNaviga
   const outsideReviewCount = todayAttendance.filter((r) => !isAttendanceLocationUnknown(r) && ['outside_review', 'outside_exception'].includes(displayedAttendanceStatus(r, geofenceZones))).length;
   const unknownLocationCount = todayAttendance.filter(isAttendanceLocationUnknown).length;
   const onLeaveCount = leaveRequests.filter((r) => r.status === 'approved' && r.startDate <= todayStr && r.endDate >= todayStr).length;
-  const totalEmployees = users.length;
+  const totalEmployees = users.filter((user) => user.email.toLowerCase() !== 'platform.admin@geoinformatics.invalid').length;
   const absentCount = Math.max(0, totalEmployees - (presentInsideCount + remoteFieldCount + outsideReviewCount + unknownLocationCount + onLeaveCount));
 
   // Overtime accumulated

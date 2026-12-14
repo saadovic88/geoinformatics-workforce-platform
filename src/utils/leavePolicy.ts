@@ -3,6 +3,7 @@ import { User } from '../types';
 /** Leaders whose work pattern is not governed by the employee leave clock. */
 const LEAVE_EXEMPT_EMAILS = new Set([
   'm.badawy@geoinformatics.com',
+  'platform.admin@geoinformatics.invalid',
 ]);
 
 /** Observers may monitor their own information only; they never administer it. */

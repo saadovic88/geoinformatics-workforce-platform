@@ -39,7 +39,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
   const actorEmail = currentUser.email.toLowerCase();
   const canEvaluate = (user: typeof currentUser) => {
     const email = user.email.toLowerCase();
-    if (user.status !== 'active' || ['m.badawy@geoinformatics.com', 'm.omar@geoinformatics.com', 'dr.ghada@geoinformatics.com'].includes(email)) return false;
+    if (user.status !== 'active' || ['m.badawy@geoinformatics.com', 'm.omar@geoinformatics.com', 'dr.ghada@geoinformatics.com', 'platform.admin@geoinformatics.invalid'].includes(email)) return false;
     if (currentUser.roleId === 'sys_admin') return true;
     if (actorEmail === 'm.badawy@geoinformatics.com') return ['badr.ibrahim@geoinformatics.com', 'amr.soghayar@geoinformatics.com'].includes(email);
     if (['badr.ibrahim@geoinformatics.com', 'amr.soghayar@geoinformatics.com'].includes(actorEmail)) return true;

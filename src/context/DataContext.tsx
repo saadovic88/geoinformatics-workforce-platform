@@ -535,7 +535,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
-    if (!currentUser || !cloudReady || currentUser.roleId === 'co_founder' || currentUser.email.toLowerCase() === 'm.badawy@geoinformatics.com') return;
+    if (!currentUser || !cloudReady || currentUser.roleId === 'co_founder' || ['m.badawy@geoinformatics.com', 'platform.admin@geoinformatics.invalid'].includes(currentUser.email.toLowerCase())) return;
     if (!attendanceRecords.some((r) => r.employeeId === currentUser.id && r.date === todayStr)) void checkIn(undefined, undefined, undefined, true);
   }, [currentUser?.id, todayStr, cloudReady]);
 
@@ -1454,7 +1454,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const ceoMayReviewTarget = actorEmail === 'm.badawy@geoinformatics.com' &&
       ['badr.ibrahim@geoinformatics.com', 'amr.soghayar@geoinformatics.com'].includes(target?.email.toLowerCase() || '');
     const targetEmail = target?.email.toLowerCase() || '';
-    const eligibleTarget = target?.status === 'active' && !['m.badawy@geoinformatics.com', 'm.omar@geoinformatics.com', 'dr.ghada@geoinformatics.com'].includes(targetEmail);
+    const eligibleTarget = target?.status === 'active' && !['m.badawy@geoinformatics.com', 'm.omar@geoinformatics.com', 'dr.ghada@geoinformatics.com', 'platform.admin@geoinformatics.invalid'].includes(targetEmail);
     const canReview = eligibleTarget && (currentUser?.roleId === 'sys_admin' ||
       ['badr.ibrahim@geoinformatics.com', 'amr.soghayar@geoinformatics.com'].includes(actorEmail || '') || ceoMayReviewTarget);
     if (!canReview || record.evaluatorId !== currentUser?.id) return { ok: false, message: 'Not authorised to evaluate this employee.' };
