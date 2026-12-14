@@ -48,6 +48,7 @@ import {
   validateTaskAttachment,
 } from "../../utils/taskAttachments";
 import { addCompanyDays, companyDate, isCompanyDateRange } from "../../utils/companyDate";
+import { supabase } from "../../lib/supabase";
 
 interface TasksViewProps {
   initialViewMode?: "kanban" | "list" | "insights";
@@ -122,6 +123,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const [priority, setPriority] = useState<"all" | TaskPriority>("all");
   const [status, setStatus] = useState<"all" | TaskStatus>("all");
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [taskPeople, setTaskPeople] = useState<Record<string, { name_en: string; name_ar: string }>>({});
   const [detailTab, setDetailTab] = useState<DetailTab>("overview");
   const [showCreate, setShowCreate] = useState(false);
   const [working, setWorking] = useState(false);
@@ -182,7 +184,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const canAssign = assignableUsers.length > 0;
   const employeeName = (id: string) => {
     const user = users.find((item) => item.id === id);
-    return user ? c(user.nameAr, user.nameEn) : c("عضو فريق", "Team member");
+    const person = taskPeople[id];
+    return user ? c(user.nameAr, user.nameEn) : person ? c(person.name_ar, person.name_en) : c("عضو فريق", "Team member");
   };
   const canSeeTask = (task: Task) =>
     isFullAccessUser || task.creatorId === currentUser.id || task.assigneeIds.includes(currentUser.id);
@@ -190,6 +193,16 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const selectedTask = selectedTaskId
     ? (tasks.find((task) => task.id === selectedTaskId) ?? null)
     : null;
+
+  useEffect(() => {
+    setTaskPeople({});
+    if (!selectedTaskId || !supabase) return;
+    let active = true;
+    void supabase.rpc('list_task_activity_people', { task_document_id: selectedTaskId }).then(({ data }) => {
+      if (active && Array.isArray(data)) setTaskPeople(Object.fromEntries(data.map((person) => [person.id, person])));
+    });
+    return () => { active = false; };
+  }, [selectedTaskId]);
 
   useEffect(() => {
     if (!initialTaskId) return;
@@ -1569,7 +1582,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                               )}
                             </p>
                             <p className="mt-1 text-[10px] text-slate-500">
-                              {employeeName(entry.actorId)} ·{" "}
+                              {taskPeople[entry.actorId] || users.some((user) => user.id === entry.actorId) ? employeeName(entry.actorId) : (entry.actorName || employeeName(entry.actorId))} ·{" "}
                               {new Date(entry.timestamp).toLocaleString(locale)}
                             </p>
                             {entry.note && (
@@ -1600,7 +1613,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                         className="flex items-start justify-between gap-3 p-3 text-xs"
                       >
                         <div>
-                          <b>{employeeName(entry.userId)}</b>
+                          <b>{taskPeople[entry.userId] || users.some((user) => user.id === entry.userId) ? employeeName(entry.userId) : (selectedTask.stageHistory?.find((stage) => stage.actorId === entry.userId)?.actorName || employeeName(entry.userId))}</b>
                           <p className="mt-1 text-slate-600">
                             {activityText(entry.action)}
                           </p>
