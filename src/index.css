@@ -444,9 +444,9 @@ html.dark ::-webkit-scrollbar-thumb:hover {
 /* Legacy screens predate the theme switch and use light-only utilities. Scope
    their dark palette to the signed-in workspace; components with an explicit
    dark utility continue to own that property. */
-html.dark .platform-shell :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-white\/75):not([class*="dark:bg-"]) { background-color: #18263a; }
-html.dark .platform-shell :is(.bg-slate-50, .bg-slate-50\/80, .bg-slate-50\/70, .bg-slate-50\/60, .bg-slate-50\/50, .bg-gray-50):not([class*="dark:bg-"]) { background-color: #111e30; }
-html.dark .platform-shell :is(.bg-slate-100, .bg-slate-100\/80, .bg-gray-100):not([class*="dark:bg-"]) { background-color: #26364b; }
+html.dark .platform-shell :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-white\/75):not([class*="dark:bg-"]) { background-color: var(--console-panel); }
+html.dark .platform-shell :is(.bg-slate-50, .bg-slate-50\/80, .bg-slate-50\/70, .bg-slate-50\/60, .bg-slate-50\/50, .bg-gray-50):not([class*="dark:bg-"]) { background-color: var(--console-field); }
+html.dark .platform-shell :is(.bg-slate-100, .bg-slate-100\/80, .bg-gray-100):not([class*="dark:bg-"]) { background-color: var(--console-panel-raised); }
 html.dark .platform-shell :is(.bg-slate-200, .bg-gray-200):not([class*="dark:bg-"]) { background-color: #35465c; }
 html.dark .platform-shell :is(.text-slate-900, .text-slate-800, .text-gray-900, .text-gray-800):not([class*="dark:text-"]) { color: #f1f5f9; }
 html.dark .platform-shell :is(.text-slate-700, .text-slate-600, .text-gray-700, .text-gray-600):not([class*="dark:text-"]) { color: #d1dbea; }
@@ -470,8 +470,14 @@ html.dark .platform-shell :is(.border-blue-100, .border-blue-200, .border-emeral
 
 html.dark .platform-shell :is(input, select, textarea)::placeholder { color: #9aacc1; opacity: 1; }
 html.dark .platform-shell :is(input, select, textarea):focus { outline-color: #60a5fa; }
-html.dark .platform-shell :is(.hover\:bg-slate-50, .hover\:bg-slate-100, .hover\:bg-gray-50):not([class*="dark:hover:bg-"]):hover { background-color: #304158; }
-html.dark .platform-shell :is(.hover\:bg-blue-50, .hover\:bg-blue-100):not([class*="dark:hover:bg-"]):hover { background-color: #234a76; }
+/* Include opacity variants: Tailwind encodes the slash in the class name, so
+   matching only hover:bg-slate-50 misses the most common table row styles. */
+html.dark .platform-shell :is(.hover\:bg-slate-50, .hover\:bg-slate-50\/60, .hover\:bg-slate-50\/70, .hover\:bg-slate-50\/80, .hover\:bg-slate-100, .hover\:bg-slate-200, .hover\:bg-slate-300, .hover\:bg-gray-50):not([class*="dark:hover:bg-"]):hover { background-color: #304158; }
+html.dark .platform-shell :is(.hover\:bg-blue-50, .hover\:bg-blue-50\/40, .hover\:bg-blue-50\/50, .hover\:bg-blue-50\/60, .hover\:bg-blue-100):not([class*="dark:hover:bg-"]):hover { background-color: #234a76; }
+html.dark .platform-shell :is(.hover\:bg-rose-50, .hover\:bg-rose-100):not([class*="dark:hover:bg-"]):hover { background-color: #633444; }
+html.dark .platform-shell :is(.hover\:bg-emerald-50, .hover\:bg-emerald-100):not([class*="dark:hover:bg-"]):hover { background-color: #185248; }
+html.dark .platform-shell :is(.hover\:bg-amber-50, .hover\:bg-amber-100):not([class*="dark:hover:bg-"]):hover { background-color: #604920; }
+html.dark .platform-shell .hover\:bg-purple-50:not([class*="dark:hover:bg-"]):hover { background-color: #493968; }
 html.dark .platform-shell :is(.hover\:text-slate-900, .hover\:text-slate-800):not([class*="dark:hover:text-"]):hover { color: #fff; }
 html.dark .platform-shell .recharts-cartesian-axis-tick-value { fill: #bfccdc; }
 html.dark .platform-shell .recharts-cartesian-grid line { stroke: #405167; }
@@ -486,11 +492,11 @@ html.dark .platform-shell .recharts-wrapper [fill="#0f172a"] { stroke: #cbd5e1; 
    to a small set of console surfaces instead of letting a stray light card or
    native field break the workspace. Explicit `dark:*` utilities still win. */
 html.dark {
-  --console-canvas: #091525;
-  --console-panel: #142237;
-  --console-panel-raised: #192b43;
-  --console-field: #0f1d30;
-  --console-border: #31445d;
+  --console-canvas: #071627;
+  --console-panel: #10243c;
+  --console-panel-raised: #19324e;
+  --console-field: #0c1e33;
+  --console-border: #31506b;
   --console-text: #eef4fc;
   --console-muted: #a9bbd1;
   background: var(--console-canvas);
@@ -586,7 +592,8 @@ html.dark .platform-shell :is(thead.bg-slate-50, thead.bg-white, .sticky.bg-whit
   background-color: var(--console-panel-raised);
 }
 
-html.dark .platform-shell :is(tr.hover\:bg-slate-50, tr.hover\:bg-slate-100):hover,
+html.dark .platform-shell :is(tr.hover\:bg-slate-50, tr.hover\:bg-slate-50\/60, tr.hover\:bg-slate-50\/70, tr.hover\:bg-slate-50\/80, tr.hover\:bg-slate-100):not([class*="dark:hover:bg-"]):hover,
+html.dark .platform-shell :is(tr.hover\:bg-slate-50, tr.hover\:bg-slate-50\/60, tr.hover\:bg-slate-50\/70, tr.hover\:bg-slate-50\/80, tr.hover\:bg-slate-100):not([class*="dark:hover:bg-"]):focus-within,
 html.dark .platform-shell :is(button, a).hover\:bg-white:hover {
   background-color: #243751;
 }
@@ -712,6 +719,34 @@ html.dark #root > main:not(.platform-shell):not(.login-shell) button.text-blue-7
   outline: 2px solid #2563eb; outline-offset: 2px;
 }
 html.dark .platform-shell main { scrollbar-color: #51657d transparent; }
+
+/* Geoinformatics workspace: a quiet midnight-blue canvas and a restrained
+   cyan navigation accent make the company chrome recognizable in dark mode. */
+html.dark .platform-shell {
+  background: radial-gradient(ellipse 70% 42% at 90% 0%, rgb(21 91 150 / .16), transparent 70%), var(--console-canvas);
+}
+html.dark .platform-sidebar {
+  background-image: linear-gradient(180deg, #102d50 0, #0b1e36 13rem, #09192d 100%);
+  border-color: #294660;
+}
+html.dark .platform-sidebar-brand { border-color: rgb(111 182 218 / .2); }
+html.dark .platform-nav-item[aria-current="page"] {
+  background: linear-gradient(105deg, #1454a1, #1769c8);
+  box-shadow: inset 0 1px 0 rgb(179 228 255 / .19), 0 4px 15px rgb(1 11 25 / .25);
+}
+html.dark .platform-nav-item[aria-current="page"]::before { background: #67e8f9; }
+html.dark .platform-topbar {
+  background: #0c2038;
+  border-color: #29485f;
+  box-shadow: 0 2px 14px rgb(2 10 22 / .2);
+}
+html.dark .platform-shell main section.dark\:bg-slate-900 {
+  background-color: var(--console-panel);
+  border-color: var(--console-border);
+}
+html.dark .platform-shell main :is(button, a, input, select, textarea):focus-visible {
+  outline-color: #67d9f3;
+}
 @media (max-width: 639px) {
   .platform-topbar { min-height: 3.875rem; padding-inline: .75rem; }
   .platform-sidebar-brand { padding-top: max(1rem, env(safe-area-inset-top)); }
