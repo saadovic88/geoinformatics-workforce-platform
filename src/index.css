@@ -588,6 +588,21 @@ html.dark .platform-shell table :is(th, td) {
   border-color: var(--console-border);
 }
 
+/* Attendance labels use paired foreground and background colours in both
+   themes; changing only the text colour makes pale badges unreadable. */
+.platform-shell .attendance-status--present_inside { background-color: #dcfce7; color: #166534; }
+.platform-shell .attendance-status--remote_approved { background-color: #dbeafe; color: #1e40af; }
+.platform-shell .attendance-status--external_approved { background-color: #e0e7ff; color: #3730a3; }
+.platform-shell .attendance-status--late,
+.platform-shell .attendance-status--outside_review { background-color: #fef3c7; color: #92400e; border-color: #fcd34d; }
+.platform-shell .attendance-status--absent { background-color: #ffe4e6; color: #9f1239; }
+html.dark .platform-shell .attendance-status.attendance-status--present_inside { background-color: #103d35; color: #a7f3d0; }
+html.dark .platform-shell .attendance-status.attendance-status--remote_approved { background-color: #163c65; color: #bfdbfe; }
+html.dark .platform-shell .attendance-status.attendance-status--external_approved { background-color: #302e60; color: #c7d2fe; }
+html.dark .platform-shell .attendance-status.attendance-status--late,
+html.dark .platform-shell .attendance-status.attendance-status--outside_review { background-color: #493516; color: #fde68a; border-color: #846126; }
+html.dark .platform-shell .attendance-status.attendance-status--absent { background-color: #4b2633; color: #fecdd3; }
+
 html.dark .platform-shell :is(thead.bg-slate-50, thead.bg-white, .sticky.bg-white, .sticky.bg-slate-50):not([class*="dark:bg-"]) {
   background-color: var(--console-panel-raised);
 }
@@ -715,6 +730,29 @@ html.dark #root > main:not(.platform-shell):not(.login-shell) button.text-blue-7
 }
 .platform-topbar { min-height: 4.25rem; box-shadow: 0 2px 12px rgb(15 42 76 / .045); }
 .platform-shell main { scrollbar-width: thin; scrollbar-color: #bdcbdc transparent; }
+/* Workspace design language: calm geographic blues, clear surfaces, and
+   restrained feedback keep operational data at the centre of the screen. */
+.platform-shell { --workspace-accent: #1761c8; --workspace-surface-shadow: 0 1px 2px rgb(16 42 73 / .05), 0 10px 28px rgb(28 66 110 / .035); }
+.platform-shell > div.flex-1 { background-color: #f3f7fc; }
+.platform-view :is(section, article, div).bg-white:is(.rounded-xl, .rounded-2xl, .rounded-3xl) { box-shadow: var(--workspace-surface-shadow); }
+.platform-view :is(h1, h2, h3) { text-wrap: balance; }
+.platform-view :is(input, select, textarea) { transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease; }
+.platform-view :is(input, select, textarea):focus-visible { box-shadow: 0 0 0 3px rgb(37 99 235 / .15); }
+.platform-view :is(button, a) { transition-property: color, background-color, border-color, box-shadow, transform; transition-duration: .18s; transition-timing-function: ease; }
+.platform-view :is(button, a):active:not(:disabled) { transform: scale(.985); }
+.platform-nav-item { transition: background-color .18s ease, color .18s ease, box-shadow .18s ease; }
+.platform-nav-item:not([aria-current="page"]):hover { background-color: rgb(96 165 250 / .12); }
+html.dark .platform-shell { --workspace-surface-shadow: 0 1px 2px rgb(0 0 0 / .15), 0 12px 30px rgb(0 8 20 / .14); }
+html.dark .platform-shell > div.flex-1 { background-color: var(--console-canvas); }
+html.dark .platform-view :is(input, select, textarea):focus-visible { box-shadow: 0 0 0 3px rgb(56 189 248 / .18); }
+@media (prefers-reduced-motion: no-preference) {
+  .platform-view { animation: workspace-enter .28s ease-out both; }
+  @keyframes workspace-enter { from { opacity: 0; } to { opacity: 1; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .platform-view, .platform-view :is(button, a, input, select, textarea), .platform-nav-item { animation: none; transition-duration: 0s; }
+  .platform-view :is(button, a):active:not(:disabled) { transform: none; }
+}
 .platform-shell main :is(button, a, input, select, textarea):focus-visible {
   outline: 2px solid #2563eb; outline-offset: 2px;
 }

@@ -227,7 +227,7 @@ const MainAppContent: React.FC = () => {
 
         {/* Scrollable Viewport */}
         <main ref={mainViewportRef} className="flex-1 overflow-x-hidden overflow-y-auto p-3 sm:p-5 lg:p-8">
-          <div className="max-w-7xl mx-auto">
+          <div className="platform-view max-w-7xl mx-auto">
             <React.Suspense fallback={<div className="grid min-h-64 place-items-center text-sm font-semibold text-slate-500">Loading…</div>}>
               {renderActiveView()}
             </React.Suspense>

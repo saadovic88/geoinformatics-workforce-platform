@@ -313,7 +313,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
                       </td>}
                       <td className="p-3 whitespace-nowrap">
                         <span
-                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                          className={`attendance-status attendance-status--${displayStatus} px-2.5 py-1 rounded-full text-xs font-bold ${
                             displayStatus === 'present_inside'
                               ? 'bg-emerald-100 text-emerald-800'
                               : displayStatus === 'remote_approved'
