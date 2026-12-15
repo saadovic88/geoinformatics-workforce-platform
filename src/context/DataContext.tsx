@@ -841,7 +841,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!persisted.ok) return persisted;
 
     setLeaveRequests((prev) => [newRequest, ...prev]);
-    if (!['wfh', 'external_site'].includes(req.leaveType)) setLeaveBalances((prev) => prev.map((balance) =>
+    if (!['wfh', 'external_site', 'late_arrival', 'early_leave', 'short_hourly'].includes(req.leaveType)) setLeaveBalances((prev) => prev.map((balance) =>
       balance.employeeId === req.employeeId && balance.leaveType === req.leaveType
         ? { ...balance, pending: balance.pending + req.durationUnits }
         : balance
@@ -932,7 +932,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       request.id === requestId ? { ...request, status: nextStatus, approvalSteps: updatedSteps } : request
     ));
 
-    if (!['wfh', 'external_site'].includes(target.leaveType) && (wasApproved !== isApproved || (target.status !== 'rejected' && nextStatus === 'rejected') || (target.status === 'rejected' && nextStatus !== 'rejected'))) {
+    if (!['wfh', 'external_site', 'late_arrival', 'early_leave', 'short_hourly'].includes(target.leaveType) && (wasApproved !== isApproved || (target.status !== 'rejected' && nextStatus === 'rejected') || (target.status === 'rejected' && nextStatus !== 'rejected'))) {
       setLeaveBalances((prev) => prev.map((balance) => {
         if (balance.employeeId !== target.employeeId || balance.leaveType !== target.leaveType) return balance;
         if (!wasApproved && isApproved) return { ...balance, pending: Math.max(0, balance.pending - target.durationUnits), used: balance.used + target.durationUnits, remaining: Math.max(0, balance.remaining - target.durationUnits) };
@@ -1094,7 +1094,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const target = leaveRequests.find((r) => r.id === requestId);
     if (!target || !currentUser || target.employeeId !== currentUser.id) return;
 
-    if (target.status === 'approved') {
+    const affectsLeaveBalance = !['wfh', 'external_site', 'late_arrival', 'early_leave', 'short_hourly'].includes(target.leaveType);
+    if (affectsLeaveBalance && target.status === 'approved') {
       // Restore balance
       setLeaveBalances((prev) =>
         prev.map((bal) => {
@@ -1108,7 +1109,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return bal;
         })
       );
-    } else if (target.status === 'pending_approval' || target.status === 'partially_approved') {
+    } else if (affectsLeaveBalance && (target.status === 'pending_approval' || target.status === 'partially_approved')) {
       setLeaveBalances((prev) =>
         prev.map((bal) => {
           if (bal.employeeId === target.employeeId && bal.leaveType === target.leaveType) {
