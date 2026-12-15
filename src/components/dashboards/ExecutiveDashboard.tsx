@@ -60,22 +60,21 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNaviga
     { id: 'gis', nameEn: 'GIS & Geomatics', nameAr: 'نظم المعلومات الجغرافية' },
     { id: 'remote_sensing', nameEn: 'Remote Sensing & Satellites', nameAr: 'الاستشعار عن بعد' },
     { id: 'technical', nameEn: 'Technical & Architecture', nameAr: 'البنية التقنية' },
-    { id: 'training', nameEn: 'Training Academy', nameAr: 'التدريب الأكاديمي' },
     { id: 'administrative', nameEn: 'Administration & HR', nameAr: 'الشؤون الإدارية' },
   ];
 
   const handleExportExecutiveReport = () => {
-    const headers = ['Employee Code', 'Name', 'Department', 'Role', 'Status Today', 'September KPI'];
+    const headers = ['Employee Code', 'Name', 'Department', 'Role', 'Status Today', 'Latest published KPI'];
     const rows = users.map((u) => {
       const att = todayAttendance.find((a) => a.employeeId === u.id);
-      const kpi = kpiRecords.find((k) => k.employeeId === u.id && k.month === 9);
+      const kpi = kpiRecords.filter((k) => k.employeeId === u.id && k.status === 'published').sort((a, b) => b.year - a.year || b.month - a.month)[0];
       return [
         u.employeeCode,
         isRtl ? u.nameAr : u.nameEn,
         u.departmentId,
         isRtl ? u.jobTitleAr : u.jobTitleEn,
         att ? (isAttendanceLocationUnknown(att) ? (isRtl ? 'الموقع غير متاح - يتطلب مراجعة' : 'Location unavailable - review required') : t(displayedAttendanceStatus(att, geofenceZones) as any)) : 'Absent',
-        `${kpi?.totalScore ?? 92}%`,
+        kpi ? `${kpi.totalScore}%` : '',
       ];
     });
     exportToCSV(`Geoinformatics_Executive_Summary_${todayStr}`, headers, rows);
@@ -191,13 +190,14 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNaviga
               <h2 className="font-bold text-slate-900 text-base tracking-tight">
                 {isRtl ? 'مؤشرات الأداء والحضور حسب الأقسام' : 'Department Workforce & KPI Benchmarks'}
               </h2>
-              <span className="text-xs text-slate-500 font-medium">{isRtl ? '5 أقسام رسمية' : '5 Official Divisions'}</span>
+              <span className="text-xs text-slate-500 font-medium">{departments.length} {isRtl ? 'أقسام' : 'departments'}</span>
             </div>
 
             <div className="space-y-4">
               {departments.map((dept) => {
                 const deptUsers = users.filter((u) => u.departmentId === dept.id);
-                const avgKpi = 93.4; // sample high GIS performance
+                const latest = deptUsers.map((user) => kpiRecords.filter((record) => record.employeeId === user.id && record.status === 'published').sort((a, b) => b.year - a.year || b.month - a.month)[0]).filter((record) => record && Number.isFinite(record.totalScore));
+                const avgKpi = latest.length ? Math.round(latest.reduce((sum, record) => sum + record.totalScore, 0) / latest.length * 10) / 10 : null;
 
                 return (
                   <div key={dept.id} className="p-4 rounded-xl border border-slate-100 bg-slate-50/60 hover:bg-slate-50 transition-colors space-y-2.5">
@@ -211,15 +211,15 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNaviga
                       <div className="flex items-center gap-3 text-xs">
                         <span className="text-slate-500 font-medium">{deptUsers.length} {isRtl ? 'أعضاء' : 'members'}</span>
                         <span className="font-black text-blue-900 bg-blue-100 px-2.5 py-0.5 rounded-lg">
-                          KPI: {avgKpi}%
+                          KPI: {avgKpi === null ? (isRtl ? 'غير متاح' : 'Not available') : `${avgKpi}%`}
                         </span>
                       </div>
                     </div>
 
                     {/* Progress Bar */}
-                    <div className="w-full bg-slate-200 h-2.5 rounded-full overflow-hidden">
+                    {avgKpi !== null && <div className="w-full bg-slate-200 h-2.5 rounded-full overflow-hidden">
                       <div className="bg-blue-600 h-full rounded-full transition-all duration-500" style={{ width: `${avgKpi}%` }} />
-                    </div>
+                    </div>}
                   </div>
                 );
               })}

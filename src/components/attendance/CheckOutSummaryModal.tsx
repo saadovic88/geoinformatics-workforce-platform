@@ -86,8 +86,8 @@ export const CheckOutSummaryModal: React.FC<CheckOutSummaryModalProps> = ({
               </h4>
               <p className="text-sm leading-6 text-slate-500 max-w-sm mx-auto">
                 {isRtl
-                  ? 'سيتم حساب صافي ساعات العمل، الساعات الأساسية، الإضافي (Overtime)، وفترة الاستراحة وفقاً لسياسة الشركة.'
-                  : 'Total hours, break duration, regular working time and overtime will be computed automatically.'}
+                  ? 'سيتم حساب ساعات العمل والساعات الإضافية وفقًا لسياسة الشركة.'
+                  : 'Working hours and overtime will be calculated according to company policy.'}
               </p>
               <div className="pt-2">
                 <button type="button"
@@ -138,7 +138,7 @@ export const CheckOutSummaryModal: React.FC<CheckOutSummaryModalProps> = ({
               <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-100 space-y-2 text-xs text-slate-600">
                 <div className="flex justify-between items-center">
                   <span>{t('breakTime')}:</span>
-                  <span className="font-medium text-slate-800">{record?.breakDurationMinutes ?? 60} mins</span>
+                  <span className="font-medium text-slate-800">{record?.breakDurationMinutes ?? 0} mins</span>
                 </div>
                 <div className="flex justify-between items-center">
                   <span>{t('lateMinutes')}:</span>

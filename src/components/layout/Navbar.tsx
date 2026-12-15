@@ -37,7 +37,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutModal, onNotificationAction }) => {
-  const { currentUser, users, logout, uploadAvatar, isPasswordRecovery, finishPasswordRecovery } = useAuth();
+  const { currentUser, users, logout, uploadAvatar, isPasswordRecovery, finishPasswordRecovery, isFullAccessUser } = useAuth();
   const { todayAttendance, checkIn, notifications, markNotificationRead, markAllNotificationsRead, refreshCompanyData, isSyncing, lastSyncedAt, geofenceZones } = useData();
   const { language, setLanguage, t, isRtl } = useLanguage();
   const { isDark, toggleTheme } = useTheme();
@@ -171,7 +171,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
   const isCheckedIn = !!todayAttendance;
   const isCheckedOut = !!todayAttendance?.checkOutTime;
   const tracksAttendance = currentUser.roleId !== 'co_founder' && !['m.badawy@geoinformatics.com', 'platform.admin@geoinformatics.invalid'].includes(currentUser.email.toLowerCase());
-  const canViewGeofenceTelemetry = ['ceo', 'admin_manager', 'tech_manager', 'gis_manager', 'rs_manager', 'training_manager'].includes(currentUser.roleId);
+  const canViewGeofenceTelemetry = isFullAccessUser;
   const [timerNow, setTimerNow] = useState(() => Date.now());
 
   // The start time lives in the attendance record (and therefore in local

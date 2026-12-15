@@ -28,6 +28,7 @@ import { useAuth } from './AuthContext';
 import { supabase } from '../lib/supabase';
 import { formatTaskAttachmentSize, safeTaskAttachmentName, taskAttachmentKind, validateTaskAttachment } from '../utils/taskAttachments';
 import { companyDate, companyDateTimeToEpoch, isCompanyDateRange } from '../utils/companyDate';
+import { calculateAttendanceHours } from '../utils/attendanceHours';
 
 interface DataContextType {
   // Attendance
@@ -750,16 +751,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!Number.isFinite(startEpoch)) throw new Error('The check-in time is invalid. Contact an administrator.');
     const sessionDurationMins = Math.max(0, Math.floor((now.getTime() - startEpoch) / 60000));
 
-    // Break duration: standard 60 mins if worked > 5 hours, else 0
-    const breakMins = sessionDurationMins > 300 ? 60 : 0;
-    const netMins = Math.max(0, sessionDurationMins - breakMins);
-    const netWorkedHours = parseFloat((netMins / 60).toFixed(2));
-
     const requiredDailyHours = existing.requiredDailyHours || 8;
-    // Preserve actual net hours separately from the credited full workday.
-    const qualifiesForFullDay = inTotalMins <= 9 * 60 + 30 && outTotalMins >= 17 * 60;
-    const regularHours = qualifiesForFullDay ? requiredDailyHours : parseFloat(Math.min(netWorkedHours, requiredDailyHours).toFixed(2));
-    const overtimeHours = qualifiesForFullDay ? parseFloat((Math.max(0, outTotalMins - 17 * 60) / 60).toFixed(2)) : parseFloat(Math.max(0, netWorkedHours - requiredDailyHours).toFixed(2));
+    const { breakDurationMinutes, netWorkedHours, regularHours, overtimeHours } = calculateAttendanceHours(sessionDurationMins, inTotalMins, outTotalMins, requiredDailyHours);
 
     // Early departure calculation: official end 17:00 (17*60 = 1020)
     const officialEndMins = 17 * 60;
@@ -772,7 +765,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       checkOutLatitude: coords?.latitude,
       checkOutLongitude: coords?.longitude,
       totalDurationMinutes: sessionDurationMins,
-      breakDurationMinutes: breakMins,
+      breakDurationMinutes,
       netWorkedHours,
       regularHours,
       overtimeHours,
