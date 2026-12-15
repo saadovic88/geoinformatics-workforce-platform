@@ -218,9 +218,14 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
     partially_approved: isRtl ? 'موافقات جزئية' : 'Partially approved',
     approved: isRtl ? 'معتمد' : 'Approved', rejected: isRtl ? 'مرفوض' : 'Rejected', cancelled: isRtl ? 'ملغي' : 'Cancelled',
   }[status] || status);
-  const myPermissions = visibleLeaveRequests.filter((r) => r.employeeId === currentUser.id && Object.hasOwn(permissionTypes, r.leaveType));
-  const myVacations = visibleLeaveRequests.filter((r) => r.employeeId === currentUser.id && !['wfh', 'external_site', 'late_arrival', 'early_leave', 'short_hourly'].includes(r.leaveType));
-  const myRemoteRequests = visibleLeaveRequests.filter((r) => r.employeeId === currentUser.id && r.leaveType === 'wfh');
+  const myPermissions = visibleLeaveRequests.filter((r) => r.employeeId === currentUser.id && r.status !== 'cancelled' && Object.hasOwn(permissionTypes, r.leaveType));
+  const myVacations = visibleLeaveRequests.filter((r) => r.employeeId === currentUser.id && r.status !== 'cancelled' && !['wfh', 'external_site', 'late_arrival', 'early_leave', 'short_hourly'].includes(r.leaveType));
+  const myRemoteRequests = visibleLeaveRequests.filter((r) => r.employeeId === currentUser.id && r.status !== 'cancelled' && r.leaveType === 'wfh');
+  const cancelRequest = async (id: string) => {
+    setApprovalError('');
+    const result = await cancelLeaveRequest(id);
+    if (!result.ok) setApprovalError(isRtl ? 'تعذر إلغاء الطلب، تأكد من تحديث قاعدة البيانات وحاول مرة أخرى.' : (result.message || 'Could not cancel the request.'));
+  };
   const sectionCount = activeTab === 'requests' ? myVacations.length : activeTab === 'permissions' ? myPermissions.length : activeTab === 'balances' ? myBalances.length : activeTab === 'dual_approval' ? pendingDual.filter((r) => r.approvalSteps.some((s) => s.approverId === currentUser.id && s.status === 'pending')).length : myRemoteRequests.length;
 
   return (
@@ -315,7 +320,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
         <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-base font-bold text-slate-900">{isRtl ? 'أذوناتي' : 'My permissions'}</h2><p className="mt-1 text-xs text-slate-500">{isRtl ? 'تابع حالة الأذونات بالساعات.' : 'Track your hourly permission requests.'}</p></div><span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">{myPermissions.length} {isRtl ? 'طلب' : 'requests'}</span></div>
         {myPermissions.length ? <div className="grid gap-3 lg:grid-cols-2">{myPermissions.map((req) => <article key={req.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex flex-wrap items-start justify-between gap-2"><div className="flex gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-700"><Clock className="h-5 w-5" /></span><div><h3 className="text-sm font-bold text-slate-900">{permissionTypes[req.leaveType][isRtl ? 0 : 1]}</h3><p className="mt-1 text-xs text-slate-500" dir="ltr">{req.startDate}</p></div></div><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${req.status === 'approved' ? 'bg-emerald-50 text-emerald-700' : req.status === 'rejected' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-700'}`}>{requestStatus(req.status)}</span></div>
-          <div className="mt-4 flex items-baseline gap-1 rounded-xl bg-slate-50 px-4 py-3"><span className="text-xl font-bold text-slate-900">{req.durationUnits}</span><span className="text-xs text-slate-500">{isRtl ? 'ساعة' : 'hours'}</span></div><p className="mt-3 whitespace-pre-wrap break-words text-sm text-slate-600">{req.reason}</p><div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3"><span className="text-xs text-slate-500">{req.approvalSteps.filter((s) => s.status === 'approved').length}/{req.approvalSteps.length} {isRtl ? 'موافقات' : 'approved'}</span>{req.status !== 'cancelled' && req.status !== 'rejected' && <button type="button" onClick={() => cancelLeaveRequest(req.id)} className="rounded-lg px-2 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50">{t('cancel')}</button>}</div>
+          <div className="mt-4 flex items-baseline gap-1 rounded-xl bg-slate-50 px-4 py-3"><span className="text-xl font-bold text-slate-900">{req.durationUnits}</span><span className="text-xs text-slate-500">{isRtl ? 'ساعة' : 'hours'}</span></div><p className="mt-3 whitespace-pre-wrap break-words text-sm text-slate-600">{req.reason}</p><div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3"><span className="text-xs text-slate-500">{req.approvalSteps.filter((s) => s.status === 'approved').length}/{req.approvalSteps.length} {isRtl ? 'موافقات' : 'approved'}</span>{req.status !== 'cancelled' && req.status !== 'rejected' && <button type="button" onClick={() => void cancelRequest(req.id)} className="rounded-lg px-2 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50">{t('cancel')}</button>}</div>
         </article>)}</div> : <div className="rounded-2xl border border-dashed border-amber-200 bg-white px-5 py-12 text-center"><Clock className="mx-auto h-7 w-7 text-amber-400" /><p className="mt-3 text-sm font-semibold text-slate-700">{isRtl ? 'لا توجد أذونات حتى الآن' : 'No permissions yet'}</p></div>}
       </section>}
 
@@ -323,7 +328,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
       {activeTab === 'requests' && (
         <div className="space-y-4">
           <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-            {!visibleLeaveRequests.some((req) => req.employeeId === currentUser.id && !['wfh', 'external_site', 'late_arrival', 'early_leave', 'short_hourly'].includes(req.leaveType)) ? <div className="px-5 py-12 text-center text-sm text-slate-500">{isRtl ? 'لا توجد طلبات إجازة حتى الآن.' : 'No vacation requests yet.'}</div> :
+            {!myVacations.length ? <div className="px-5 py-12 text-center text-sm text-slate-500">{isRtl ? 'لا توجد طلبات إجازة حتى الآن.' : 'No vacation requests yet.'}</div> :
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-start">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider">
@@ -339,7 +344,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {visibleLeaveRequests.filter((req) => req.employeeId === currentUser.id && !['wfh', 'external_site', 'late_arrival', 'early_leave', 'short_hourly'].includes(req.leaveType)).map((req) => {
+                  {myVacations.map((req) => {
                     const requester = users.find((u) => u.id === req.employeeId);
                     const isMyRequest = req.employeeId === currentUser.id;
                     const approvedCount = req.approvalSteps.filter((step) => step.status === 'approved').length;
@@ -433,7 +438,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                         <td className="p-3 whitespace-nowrap">
                           {isMyRequest && req.status !== 'cancelled' && req.status !== 'rejected' && (
                             <button
-                              onClick={() => cancelLeaveRequest(req.id)}
+                              onClick={() => void cancelRequest(req.id)}
                               className="px-2 py-1 rounded-lg text-rose-600 hover:bg-rose-50 text-[11px] font-semibold transition"
                             >
                               {t('cancel')}
@@ -633,8 +638,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {visibleLeaveRequests
-              .filter((r) => r.leaveType === 'wfh' && r.employeeId === currentUser.id)
+            {myRemoteRequests
               .map((permit) => {
                 const requester = users.find((u) => u.id === permit.employeeId);
                 return (

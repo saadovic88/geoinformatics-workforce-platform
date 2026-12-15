@@ -56,7 +56,7 @@ interface DataContextType {
   leaveBalances: LeaveBalance[];
   createLeaveRequest: (req: Omit<LeaveRequest, 'id' | 'createdAt' | 'status' | 'approvalSteps'>) => Promise<{ ok: boolean; message?: string }>;
   handleLeaveApproval: (requestId: string, approverId: string, decision: 'approved' | 'rejected', notes?: string) => Promise<{ ok: boolean; message?: string }>;
-  cancelLeaveRequest: (requestId: string) => void;
+  cancelLeaveRequest: (requestId: string) => Promise<{ ok: boolean; message?: string }>;
   // Tasks
   tasks: Task[];
   createTask: (task: Omit<Task, 'id' | 'activityLogs' | 'comments'>) => Promise<{ ok: boolean; message?: string; taskId?: string }>;
@@ -250,7 +250,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setWorkSchedules(byKind('schedule') as WorkSchedule[]);
       setHolidays(byKind('holiday') as Holiday[]);
       setLeaveRequests(byKind('leave_request') as LeaveRequest[]);
-      setLeaveBalances(byKind('leave_balance') as LeaveBalance[]);
+      const calculated = await supabase.rpc('get_calculated_leave_balances');
+      if (!calculated.error && Array.isArray(calculated.data)) setLeaveBalances(calculated.data as LeaveBalance[]);
+      else setLeaveBalances([]);
       setTasks(byKind('task') as Task[]);
       setKpiRecords(byKind('kpi') as MonthlyKPIRecord[]);
       setNotifications((byKind('notification') as NotificationItem[]).sort((first, second) => Date.parse(second.createdAt) - Date.parse(first.createdAt)));
@@ -307,7 +309,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (changed.includes('zone')) setGeofenceZones(payloads('zone') as GeofenceZone[]);
       if (changed.includes('schedule')) setWorkSchedules(payloads('schedule') as WorkSchedule[]);
       if (changed.includes('holiday')) setHolidays(payloads('holiday') as Holiday[]);
-      if (changed.includes('leave_balance')) setLeaveBalances(payloads('leave_balance') as LeaveBalance[]);
+      if (changed.includes('leave_balance') || changed.includes('leave_request')) {
+        const calculated = await client.rpc('get_calculated_leave_balances');
+        if (!cancelled && !calculated.error && Array.isArray(calculated.data)) setLeaveBalances(calculated.data as LeaveBalance[]);
+      }
       if (changed.includes('kpi')) setKpiRecords(payloads('kpi') as MonthlyKPIRecord[]);
       if (changed.includes('audit')) setAuditLogs(payloads('audit') as AuditLogItem[]);
       setLastSyncedAt(new Date().toISOString());
@@ -417,7 +422,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     localStorage.setItem('geo_leave_balances_data', JSON.stringify(leaveBalances));
-    persistDocuments('leave_balance', leaveBalances.map((balance) => ({ id: `${balance.employeeId}_${balance.leaveType}`, ownerId: balance.employeeId, payload: balance })));
+    if (!supabase) persistDocuments('leave_balance', leaveBalances.map((balance) => ({ id: `${balance.employeeId}_${balance.leaveType}`, ownerId: balance.employeeId, payload: balance })));
   }, [leaveBalances, cloudReady]);
 
   useEffect(() => {
@@ -841,11 +846,15 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!persisted.ok) return persisted;
 
     setLeaveRequests((prev) => [newRequest, ...prev]);
-    if (!['wfh', 'external_site', 'late_arrival', 'early_leave', 'short_hourly'].includes(req.leaveType)) setLeaveBalances((prev) => prev.map((balance) =>
+    if (!supabase && !['wfh', 'external_site', 'late_arrival', 'early_leave', 'short_hourly'].includes(req.leaveType)) setLeaveBalances((prev) => prev.map((balance) =>
       balance.employeeId === req.employeeId && balance.leaveType === req.leaveType
         ? { ...balance, pending: balance.pending + req.durationUnits }
         : balance
     ));
+    if (supabase) {
+      const calculated = await supabase.rpc('get_calculated_leave_balances');
+      if (!calculated.error && Array.isArray(calculated.data)) setLeaveBalances(calculated.data as LeaveBalance[]);
+    }
 
     approvers.forEach((approver) => addNotification({
       userId: approver.id,
@@ -896,9 +905,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { ok: false, message: 'The server did not return the authoritative leave request. Refresh and try again.' };
       }
       setLeaveRequests((prev) => prev.map((request) => request.id === requestId ? result.request! : request));
-      if (result.balance) setLeaveBalances((prev) => prev.map((balance) =>
-        balance.employeeId === result.balance!.employeeId && balance.leaveType === result.balance!.leaveType ? result.balance! : balance
-      ));
+      const calculated = await supabase.rpc('get_calculated_leave_balances');
+      if (!calculated.error && Array.isArray(calculated.data)) setLeaveBalances(calculated.data as LeaveBalance[]);
       if (result.notification?.userId === currentUser.id) setNotifications((prev) => [result.notification!, ...prev]);
       rememberCloudDocuments([
         { kind: 'leave_request', document_id: result.request.id, owner_id: result.request.employeeId, payload: result.request },
@@ -1090,9 +1098,19 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     */
   };
 
-  const cancelLeaveRequest = (requestId: string) => {
+  const cancelLeaveRequest = async (requestId: string) => {
     const target = leaveRequests.find((r) => r.id === requestId);
-    if (!target || !currentUser || target.employeeId !== currentUser.id) return;
+    if (!target || !currentUser || target.employeeId !== currentUser.id) return { ok: false, message: 'Request not found or not authorised.' };
+    if (supabase) {
+      const { data, error } = await supabase.rpc('cancel_company_leave', { request_document_id: requestId });
+      if (error || !data) return { ok: false, message: error?.message || 'Could not cancel request.' };
+      const saved = data as LeaveRequest;
+      setLeaveRequests((prev) => prev.map((item) => item.id === requestId ? saved : item));
+      rememberCloudDocuments([{ kind: 'leave_request', document_id: saved.id, owner_id: saved.employeeId, payload: saved }], false);
+      const calculated = await supabase.rpc('get_calculated_leave_balances');
+      if (!calculated.error && Array.isArray(calculated.data)) setLeaveBalances(calculated.data as LeaveBalance[]);
+      return { ok: true };
+    }
 
     const affectsLeaveBalance = !['wfh', 'external_site', 'late_arrival', 'early_leave', 'short_hourly'].includes(target.leaveType);
     if (affectsLeaveBalance && target.status === 'approved') {
@@ -1128,6 +1146,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
 
     logAction('LEAVE_CANCELLED', 'Leaves', `Request ${requestId} cancelled and balance restored`);
+    return { ok: true };
   };
 
   // Tasks Management
