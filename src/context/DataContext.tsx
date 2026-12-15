@@ -826,8 +826,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { ok: false, message: error?.message || 'Could not load the approval route.' };
       }
     }
-    if (!approvers.length || (req.leaveType !== 'wfh' && (!req.proxyEmployeeId || req.proxyEmployeeId === requester.id))) {
-      return { ok: false, message: 'Select a valid colleague and wait for the approval route to load.' };
+    if (!approvers.length || (req.proxyEmployeeId && req.proxyEmployeeId === requester.id)) {
+      return { ok: false, message: 'Wait for the approval route to load and select a different colleague if assigning cover.' };
     }
 
     const newRequest: LeaveRequest = {

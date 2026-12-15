@@ -60,6 +60,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
   const [proxyCandidates, setProxyCandidates] = useState<ProxyCandidate[]>([]);
   const [isLoadingProxyCandidates, setIsLoadingProxyCandidates] = useState(Boolean(supabase));
   const [submissionError, setSubmissionError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [approvalError, setApprovalError] = useState('');
   // Field site specifics
   const [clientName, setClientName] = useState('');
@@ -134,8 +135,9 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
 
   const handleSubmitLeave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canRequestLeave || !reason.trim() || (!isRemoteWork && !proxyEmployeeId)) {
-      setSubmissionError(isRtl ? 'أكمل سبب الطلب واختر زميل تغطية المهام.' : 'Add a reason and select a work-cover colleague.');
+    if (submitting) return;
+    if (!canRequestLeave || !reason.trim()) {
+      setSubmissionError(isRtl ? 'أدخل سبب الطلب.' : 'Add a reason for your request.');
       return;
     }
     if (!isRemoteWork && (!Number.isFinite(requestedDuration) || requestedDuration <= 0)) {
@@ -152,7 +154,9 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
     }
 
     setSubmissionError('');
-    const result = await createLeaveRequest({
+    setSubmitting(true);
+    let result: { ok: boolean; message?: string };
+    try { result = await createLeaveRequest({
       employeeId: currentUser.id,
       leaveType,
       startDate,
@@ -162,7 +166,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
       reason,
       handoverNotes,
       contactWhileAway,
-      proxyEmployeeId: isRemoteWork ? undefined : proxyEmployeeId,
+      proxyEmployeeId: isRemoteWork ? undefined : (proxyEmployeeId || undefined),
       externalSiteDetails:
         leaveType === 'external_site'
           ? {
@@ -171,7 +175,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
               siteLocation,
             }
           : undefined,
-    });
+    }); } catch { setSubmissionError(isRtl ? 'تعذر إرسال الطلب. حاول مرة أخرى.' : 'Could not submit the request. Please try again.'); return; } finally { setSubmitting(false); }
 
     if (!result.ok) {
       setSubmissionError(isRtl ? `تعذر إرسال الطلب: ${result.message || 'حاول مرة أخرى.'}` : `Could not submit the request: ${result.message || 'Please try again.'}`);
@@ -215,27 +219,31 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
     approved: isRtl ? 'معتمد' : 'Approved', rejected: isRtl ? 'مرفوض' : 'Rejected', cancelled: isRtl ? 'ملغي' : 'Cancelled',
   }[status] || status);
   const myPermissions = visibleLeaveRequests.filter((r) => r.employeeId === currentUser.id && Object.hasOwn(permissionTypes, r.leaveType));
+  const myVacations = visibleLeaveRequests.filter((r) => r.employeeId === currentUser.id && !['wfh', 'external_site', 'late_arrival', 'early_leave', 'short_hourly'].includes(r.leaveType));
+  const myRemoteRequests = visibleLeaveRequests.filter((r) => r.employeeId === currentUser.id && r.leaveType === 'wfh');
+  const sectionCount = activeTab === 'requests' ? myVacations.length : activeTab === 'permissions' ? myPermissions.length : activeTab === 'balances' ? myBalances.length : activeTab === 'dual_approval' ? pendingDual.filter((r) => r.approvalSteps.some((s) => s.approverId === currentUser.id && s.status === 'pending')).length : myRemoteRequests.length;
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className={`rounded-2xl p-5 sm:p-6 border flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 ${activeTab === 'permissions' ? 'bg-amber-50/70 border-amber-200' : activeTab === 'balances' ? 'bg-emerald-50/70 border-emerald-200' : activeTab === 'dual_approval' ? 'bg-slate-900 border-slate-800 text-white' : activeTab === 'wfh_field' ? 'bg-cyan-50/70 border-cyan-200' : 'bg-blue-50/60 border-blue-100'}`}>
+      <div className={`relative overflow-hidden rounded-2xl p-5 sm:p-7 border flex flex-col md:flex-row items-stretch md:items-center justify-between gap-5 shadow-sm ${activeTab === 'permissions' ? 'bg-amber-50/70 border-amber-200 dark:bg-amber-950/30 dark:border-amber-900' : activeTab === 'balances' ? 'bg-emerald-50/70 border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-900' : activeTab === 'dual_approval' ? 'bg-slate-900 border-slate-800 text-white' : activeTab === 'wfh_field' ? 'bg-cyan-50/70 border-cyan-200 dark:bg-cyan-950/30 dark:border-cyan-900' : 'bg-blue-50/60 border-blue-100 dark:bg-blue-950/30 dark:border-blue-900'}`}>
         <div>
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex items-center gap-3 mb-1">
             {activeTab === 'permissions' ? <Clock className="h-5 w-5 text-amber-600" /> : activeTab === 'balances' ? <Wallet className="h-5 w-5 text-emerald-600" /> : activeTab === 'dual_approval' ? <ShieldCheck className="h-5 w-5 text-cyan-300" /> : activeTab === 'wfh_field' ? <Building className="h-5 w-5 text-cyan-600" /> : <Calendar className="h-5 w-5 text-blue-600" />}
-            <h1 className={`text-xl font-bold ${activeTab === 'dual_approval' ? 'text-white' : 'text-slate-900'}`}>{activeTab === 'permissions' ? (isRtl ? 'الأذونات' : 'Permissions') : activeTab === 'balances' ? t('navLeaveBalances') : activeTab === 'dual_approval' ? t('navDualApproval') : activeTab === 'wfh_field' ? (isRtl ? 'العمل عن بُعد' : 'Remote work') : t('navLeaveRequests')}</h1>
+            <h1 className={`text-xl sm:text-2xl font-bold tracking-tight ${activeTab === 'dual_approval' ? 'text-white' : 'text-slate-900 dark:text-white'}`}>{activeTab === 'permissions' ? (isRtl ? 'الأذونات' : 'Permissions') : activeTab === 'balances' ? t('navLeaveBalances') : activeTab === 'dual_approval' ? t('navDualApproval') : activeTab === 'wfh_field' ? (isRtl ? 'العمل عن بُعد' : 'Remote work') : t('navLeaveRequests')}</h1>
           </div>
-          <p className={`mt-2 text-sm ${activeTab === 'dual_approval' ? 'text-slate-300' : 'text-slate-600'}`}>
+          <p className={`mt-2 text-sm leading-6 ${activeTab === 'dual_approval' ? 'text-slate-300' : 'text-slate-600 dark:text-slate-300'}`}>
             {isRtl
               ? (activeTab === 'permissions' ? 'تابع أذونات العمل.' : activeTab === 'balances' ? 'تابع رصيد إجازاتك.' : activeTab === 'dual_approval' ? 'راجع الطلبات المرسلة لاعتمادك.' : activeTab === 'wfh_field' ? 'تابع طلبات العمل عن بُعد.' : 'تابع طلبات إجازاتك.')
               : (activeTab === 'permissions' ? 'View your work permissions.' : activeTab === 'balances' ? 'View your vacation balances.' : activeTab === 'dual_approval' ? 'Review requests assigned to you.' : activeTab === 'wfh_field' ? 'View your remote work requests.' : 'View your vacation requests.')}
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className={`inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 text-xs font-semibold ${activeTab === 'dual_approval' ? 'border-white/15 bg-white/10 text-slate-100' : 'border-slate-200/80 bg-white/80 text-slate-700 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200'}`}><b className="text-base tabular-nums">{sectionCount}</b>{activeTab === 'balances' ? (isRtl ? 'أنواع' : 'types') : activeTab === 'dual_approval' ? (isRtl ? 'بانتظارك' : 'awaiting you') : (isRtl ? 'طلب' : 'requests')}</span>
           {canRequestLeave && (activeTab === 'requests' || activeTab === 'permissions') && <button
-              onClick={() => { setDurationUnits(0); setLeaveType(activeTab === 'permissions' ? 'late_arrival' : 'annual'); setShowNewModal(true); }}
-              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition flex items-center gap-2"
+              onClick={() => { setSubmissionError(''); setDurationUnits(0); setLeaveType(activeTab === 'permissions' ? 'late_arrival' : 'annual'); setShowNewModal(true); }}
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
             >
               <Send className="w-3.5 h-3.5" />
               <span>{activeTab === 'permissions' ? (isRtl ? 'طلب إذن' : 'Request permission') : (isRtl ? 'طلب إجازة' : 'Request vacation')}</span>
@@ -576,7 +584,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
       {activeTab === 'balances' && (
         <div className="space-y-4">
           <div><h2 className="text-base font-bold text-slate-900">{isRtl ? 'أرصدتي' : 'My balances'}</h2><p className="mt-1 text-xs text-slate-500">{isRtl ? 'الأرصدة المسجلة لحسابك.' : 'Balances recorded for your account.'}</p></div>
-          {!myBalances.length && <div className="rounded-2xl border border-dashed border-emerald-200 bg-white px-5 py-12 text-center text-sm text-slate-500">{isRtl ? 'لا توجد أرصدة متاحة للعرض حاليًا.' : 'No balances are currently available.'}</div>}
+          {!myBalances.length && <div className="rounded-2xl border border-dashed border-emerald-200 bg-white px-5 py-12 text-center dark:border-emerald-900 dark:bg-slate-900"><Wallet className="mx-auto h-8 w-8 text-emerald-600" /><p className="mt-3 text-sm font-semibold text-slate-700 dark:text-slate-200">{isRtl ? 'لا توجد أرصدة متاحة للعرض حاليًا.' : 'No balances are currently available.'}</p></div>}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {myBalances.map((bal, i) => (
               <div key={i} className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-2">
@@ -605,7 +613,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
 
       {/* TAB 4: WFH & FIELD PERMITS */}
       {activeTab === 'wfh_field' && (
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-4 text-xs">
+        <div className="rounded-2xl border border-cyan-100 bg-white p-5 sm:p-6 shadow-sm space-y-4 text-xs dark:border-slate-700 dark:bg-slate-900">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>
               <h3 className="font-bold text-slate-900 text-sm">
@@ -615,9 +623,10 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
             {canRequestLeave && <button
               onClick={() => {
                 setLeaveType('wfh');
+                setSubmissionError('');
                 setShowNewModal(true);
               }}
-              className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs"
+              className="min-h-10 px-4 py-2 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white font-semibold text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-600"
             >
               + {isRtl ? 'طلب تصريح جديد' : 'New Permit'}
             </button>}
@@ -629,9 +638,9 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
               .map((permit) => {
                 const requester = users.find((u) => u.id === permit.employeeId);
                 return (
-                  <div key={permit.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2">
+                  <div key={permit.id} className="p-5 rounded-xl border border-cyan-100 bg-cyan-50/40 space-y-3 dark:border-slate-700 dark:bg-slate-800">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-900">
+                      <span className="font-bold text-slate-900 dark:text-white">
                         {requester ? (isRtl ? requester.nameAr : requester.nameEn) : permit.employeeId}
                       </span>
                       <span
@@ -644,8 +653,8 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                         {requestStatus(permit.status)}
                       </span>
                     </div>
-                    <p className="text-slate-500" dir="ltr">{permit.startDate} {permit.endDate !== permit.startDate ? `→ ${permit.endDate}` : ''}</p>
-                    <p className="text-slate-600 text-[11px]">{permit.reason}</p>
+                    <p className="text-slate-600 dark:text-slate-300" dir="ltr">{permit.startDate} {permit.endDate !== permit.startDate ? `→ ${permit.endDate}` : ''}</p>
+                    <p className="text-slate-700 dark:text-slate-200 text-xs leading-5">{permit.reason}</p>
                     {permit.externalSiteDetails && (
                       <div className="p-2 bg-white rounded-lg border border-slate-200 text-[11px] space-y-0.5">
                         <p><b>Client:</b> {permit.externalSiteDetails.clientName}</p>
@@ -662,28 +671,28 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
       {/* REQUEST LEAVE MODAL */}
       {showNewModal && isRemoteWork && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4">
-          <div role="dialog" aria-modal="true" aria-labelledby="remote-work-title" className="w-full max-w-lg overflow-hidden rounded-2xl bg-white text-slate-900 shadow-2xl dark:bg-slate-900 dark:text-white">
+          <div role="dialog" aria-modal="true" aria-labelledby="remote-work-title" className="w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl bg-white text-slate-900 shadow-2xl dark:bg-slate-900 dark:text-white">
             <div className="flex items-start justify-between bg-slate-900 p-5 text-white"><div><p className="text-xs font-semibold text-emerald-300">{isRtl ? 'تصريح عمل' : 'Work permit'}</p><h3 id="remote-work-title" className="mt-1 text-lg font-bold">{isRtl ? 'العمل عن بُعد' : 'Remote work'}</h3><p className="mt-1 text-xs text-slate-300">{isRtl ? 'يوم عمل عادي من خارج المقر.' : 'A regular working day outside the office.'}</p></div><button type="button" onClick={() => setShowNewModal(false)} aria-label={isRtl ? 'إغلاق' : 'Close'} className="rounded-lg p-2 text-slate-300 hover:bg-white/10">✕</button></div>
             <form onSubmit={handleSubmitLeave} className="space-y-4 p-5">
               {submissionError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{submissionError}</p>}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><label className="text-sm font-semibold">{isRtl ? 'من يوم' : 'From'}<input type="date" required value={startDate} onChange={(e) => { setStartDate(e.target.value); if (endDate < e.target.value) setEndDate(e.target.value); }} className="mt-1 w-full rounded-lg border border-slate-200 bg-transparent p-2" /></label><label className="text-sm font-semibold">{isRtl ? 'إلى يوم' : 'To'}<input type="date" required min={startDate} value={endDate} onChange={(e) => setEndDate(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-transparent p-2" /></label></div>
               <label className="block text-sm font-semibold">{isRtl ? 'تفاصيل العمل وسبب الطلب' : 'Work details and reason'}<textarea required rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={isRtl ? 'اكتب تفاصيل العمل أو مكانه...' : 'Describe the work or location...'} className="mt-1 w-full rounded-lg border border-slate-200 bg-transparent p-3 text-sm" /></label>
-              <div className="flex flex-wrap gap-2"><button type="submit" className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700">{isRtl ? 'إرسال الطلب' : 'Send request'}</button><button type="button" onClick={() => setShowNewModal(false)} className="rounded-lg px-4 py-2.5 text-sm text-slate-600 hover:bg-slate-100">{isRtl ? 'إلغاء' : 'Cancel'}</button></div>
+              <div className="flex flex-wrap gap-2"><button type="submit" disabled={submitting} className="min-h-11 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">{submitting ? (isRtl ? 'جارٍ الإرسال…' : 'Sending…') : (isRtl ? 'إرسال الطلب' : 'Send request')}</button><button type="button" onClick={() => setShowNewModal(false)} className="min-h-11 rounded-lg px-4 py-2.5 text-sm text-slate-600 hover:bg-slate-100">{isRtl ? 'إلغاء' : 'Cancel'}</button></div>
             </form>
           </div>
         </div>
       )}
       {showNewModal && !isRemoteWork && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4 animate-in fade-in">
-          <div role="dialog" aria-modal="true" className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-4 sm:p-6 border border-slate-200 space-y-4 text-xs text-slate-800 max-h-[calc(100dvh-1.5rem)] sm:max-h-[90vh] overflow-y-auto">
+          <div role="dialog" aria-modal="true" aria-labelledby="leave-request-title" className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-4 sm:p-6 border border-slate-200 space-y-4 text-xs text-slate-800 max-h-[calc(100dvh-1.5rem)] sm:max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-bold text-slate-900 text-base">{isRemoteWork ? (isRtl ? 'طلب عمل عن بُعد' : 'Remote work request') : t('requestLeaveBtn')}</h3>
-              <button onClick={() => setShowNewModal(false)} className="text-slate-400 hover:text-slate-700">
+              <h3 id="leave-request-title" className="font-bold text-slate-900 text-base">{isHourlyPermission ? (isRtl ? 'طلب إذن' : 'Request permission') : (isRtl ? 'طلب إجازة' : 'Request vacation')}</h3>
+              <button type="button" aria-label={isRtl ? 'إغلاق' : 'Close'} onClick={() => setShowNewModal(false)} className="grid h-10 w-10 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600">
                 ✕
               </button>
             </div>
 
-            {submissionError && <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">{submissionError}</div>}
+            {submissionError && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">{submissionError}</div>}
 
             <form onSubmit={handleSubmitLeave} className="space-y-4">
               <div>
@@ -818,10 +827,9 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
 
               {!isRemoteWork && <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 space-y-2">
                 <label className="font-bold text-amber-900 block">
-                  {isRtl ? 'زميل تغطية المهام أثناء الغياب *' : 'Mandatory task-cover colleague *'}
+                  {isRtl ? 'زميل تغطية المهام أثناء الغياب (اختياري)' : 'Task-cover colleague (optional)'}
                 </label>
                 <select
-                  required
                   value={proxyEmployeeId}
                   onChange={(event) => setProxyEmployeeId(event.target.value)}
                   className="w-full rounded-lg border border-amber-200 bg-white p-2 text-xs text-slate-800"
@@ -855,9 +863,10 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm"
+                  disabled={submitting}
+                  className="min-h-11 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm disabled:opacity-50"
                 >
-                  {isRtl ? 'إرسال طلب الاعتماد' : 'Submit request for approval'}
+                  {submitting ? (isRtl ? 'جارٍ الإرسال…' : 'Sending…') : (isRtl ? 'إرسال طلب الاعتماد' : 'Submit request for approval')}
                 </button>
               </div>
             </form>

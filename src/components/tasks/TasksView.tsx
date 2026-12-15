@@ -21,7 +21,6 @@ import {
   Save,
   Search,
   Send,
-  ShieldCheck,
   UserRound,
   X,
 } from "lucide-react";
@@ -458,7 +457,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
         type="button"
         key={task.id}
         onClick={() => openTask(task.id)}
-        className="group w-full rounded-xl border border-slate-200 bg-white p-3 text-start shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+        className="group w-full rounded-xl border border-slate-200 bg-white p-4 text-start shadow-sm transition hover:border-blue-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
       >
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <span
@@ -531,19 +530,19 @@ export const TasksView: React.FC<TasksViewProps> = ({
   return (
     <section dir={isRtl ? "rtl" : "ltr"} className="space-y-4 text-slate-900">
       <header className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-800 bg-slate-950 px-4 py-4 text-white sm:px-5">
+        <div className="border-b border-blue-900/60 bg-gradient-to-br from-slate-950 to-blue-950 px-5 py-5 text-white sm:px-6 sm:py-6">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <div className="flex items-center gap-2">
                 <CheckSquare2 className="h-5 w-5 text-blue-400" />
-                <h1 className="text-lg font-bold">
+                <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
                   {initialViewMode === 'kanban' ? c('لوحة متابعة المهام', 'Task board') : filterScope === 'team' ? c('مهام الفريق', 'Team tasks') : c('مهامي المكلف بها', 'My assigned tasks')}
                 </h1>
               </div>
               <p className="mt-1 text-xs text-slate-300">
                 {c(
-                  "كل مهمة لها مراحل واضحة، متابعة، وسجل دائم يمكن الرجوع إليه.",
-                  "Every task has clear stages, follow-up, and a retained company record.",
+                  "تابع مهامك وتقدم العمل من مكان واحد.",
+                  "Follow tasks and progress in one place.",
                 )}
               </p>
             </div>
@@ -555,7 +554,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                     setFeedback("");
                     setShowCreate(true);
                   }}
-                  className="flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-blue-500"
+                  className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
                   <Plus className="h-4 w-4" />
                   {c("إنشاء مهمة", "Create task")}
@@ -564,19 +563,20 @@ export const TasksView: React.FC<TasksViewProps> = ({
             </div>
           </div>
         </div>
-        <div className="grid gap-2 border-b border-slate-100 p-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_auto_auto]">
+        <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-[minmax(0,1fr)_auto]">
           <label className="relative">
             <Search
               className={`absolute top-2.5 h-4 w-4 text-slate-400 ${isRtl ? "right-3" : "left-3"}`}
             />
             <input
+              aria-label={c("البحث في المهام", "Search tasks")}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder={c(
                 "ابحث في العنوان أو المشروع أو الوصف...",
                 "Search title, project, or description...",
               )}
-              className={`w-full rounded-lg border border-slate-200 bg-slate-50 py-2 text-xs outline-none transition focus:border-blue-500 ${isRtl ? "pr-9 pl-3" : "pl-9 pr-3"}`}
+              className={`min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 py-2 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 ${isRtl ? "pr-9 pl-3" : "pl-9 pr-3"}`}
             />
           </label>
           <div className="flex overflow-x-auto rounded-lg bg-slate-100 p-1">
@@ -586,7 +586,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
                   type="button"
                   key={value}
                   onClick={() => setPeriod(value)}
-                  className={`whitespace-nowrap rounded-md px-2.5 py-1.5 text-[11px] font-bold ${period === value ? "bg-white text-blue-700 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
+                  aria-pressed={period === value}
+                  className={`min-h-9 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-bold ${period === value ? "bg-white text-blue-700 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
                 >
                   {
                     (
@@ -606,11 +607,12 @@ export const TasksView: React.FC<TasksViewProps> = ({
         </div>
         <div className="flex flex-wrap items-center gap-2 p-3">
           <select
+            aria-label={c("تصفية حسب الأولوية", "Filter by priority")}
             value={priority}
             onChange={(event) =>
               setPriority(event.target.value as "all" | TaskPriority)
             }
-            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold"
+            className="min-h-10 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
           >
             <option value="all">{c("كل الأولويات", "All priorities")}</option>
             {priorities.map((item) => (
@@ -620,11 +622,12 @@ export const TasksView: React.FC<TasksViewProps> = ({
             ))}
           </select>
           <select
+            aria-label={c("تصفية حسب المرحلة", "Filter by stage")}
             value={status}
             onChange={(event) =>
               setStatus(event.target.value as "all" | TaskStatus)
             }
-            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold"
+            className="min-h-10 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
           >
             <option value="all">{c("كل المراحل", "All stages")}</option>
             {(
@@ -652,13 +655,6 @@ export const TasksView: React.FC<TasksViewProps> = ({
               {c("مسح الفلاتر", "Clear filters")}
             </button>
           )}
-          <span className="ms-auto flex items-center gap-1 text-[10px] text-slate-500">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-            {c(
-              "المهام لا تُحذف نهائياً؛ تبقى في أرشيف الشركة.",
-              "Tasks remain permanently in the company archive.",
-            )}
-          </span>
         </div>
       </header>
       {viewMode !== "insights" && (
@@ -687,10 +683,10 @@ export const TasksView: React.FC<TasksViewProps> = ({
           ].map((metric) => (
             <div
               key={metric.label}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 shadow-sm"
+              className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm"
             >
-              <p className="text-[10px] text-slate-500">{metric.label}</p>
-              <p className={`mt-1 text-xl font-black ${metric.className}`}>
+              <p className="text-xs font-medium text-slate-500">{metric.label}</p>
+              <p className={`mt-1 text-2xl font-bold tabular-nums ${metric.className}`}>
                 {metric.value}
               </p>
             </div>
@@ -757,13 +753,16 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 type="button"
                 key={task.id}
                 onClick={() => openTask(task.id)}
-                className="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-3 p-3 text-start transition hover:bg-slate-50 sm:grid-cols-[minmax(0,2fr)_minmax(130px,1fr)_110px_100px]"
+                className="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-3 p-4 text-start transition hover:bg-blue-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-blue-500 sm:grid-cols-[minmax(0,2fr)_minmax(130px,1fr)_110px_100px]"
               >
                 <div>
                   <p className="truncate text-sm font-bold">{task.title}</p>
                   <p className="truncate text-[11px] text-slate-500">
                     {task.projectName}
                   </p>
+                  <span className={`mt-2 inline-block rounded-md border px-2 py-1 text-[10px] font-bold sm:hidden ${stageTone[TASK_STAGE_META[task.status].tone]}`}>
+                    {c(TASK_STAGE_META[task.status].ar, TASK_STAGE_META[task.status].en)}
+                  </span>
                 </div>
                 <span className="hidden truncate text-xs text-slate-600 sm:block">
                   {task.assigneeIds.map(employeeName).join("، ")}

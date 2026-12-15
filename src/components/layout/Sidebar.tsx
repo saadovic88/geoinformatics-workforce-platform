@@ -168,7 +168,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       )}
 
       <aside
-        className={`fixed top-0 bottom-0 ${
+        className={`platform-sidebar fixed top-0 bottom-0 ${
           isRtl ? 'right-0' : 'left-0'
         } z-50 w-[min(22rem,calc(100vw-1rem))] bg-slate-900 text-slate-300 flex flex-col shadow-2xl transition-transform duration-300 ease-out border-slate-800 lg:w-64 lg:shadow-none ${
           isRtl ? 'border-l' : 'border-r'
@@ -177,7 +177,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         }`}
       >
         {/* Sidebar Header */}
-        <div className="min-h-16 p-4 border-b border-slate-800 flex items-center justify-between">
+        <div className="platform-sidebar-brand min-h-16 p-4 border-b border-slate-800 flex items-center justify-between">
           <CompanyLogo size="sm" showText={true} textClassName="text-white [&_span.font-black]:text-white [&_span.text-blue-600]:text-blue-400" />
           {isOpenMobile && (
             <button onClick={onCloseMobile} className="grid h-11 w-11 place-items-center rounded-xl text-[0px] text-slate-300 hover:bg-slate-800 hover:text-white focus:outline-none focus:ring-2 focus:ring-blue-400 lg:hidden" aria-label={isRtl ? 'إغلاق القائمة' : 'Close navigation'}>
@@ -188,7 +188,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* Scrollable Nav Groups */}
-        <nav aria-label={isRtl ? 'التنقل الرئيسي' : 'Main navigation'} className="flex-1 overflow-y-auto overscroll-contain p-3 pb-5 space-y-4">
+        <nav aria-label={isRtl ? 'التنقل الرئيسي' : 'Main navigation'} className="platform-sidebar-nav flex-1 overflow-y-auto overscroll-contain p-3 pb-5 space-y-4">
           {navGroups.map((group, idx) => {
             const visibleItems = group.items.filter((item) => item.show);
             if (visibleItems.length === 0) return null;
@@ -200,7 +200,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   type="button"
                   onClick={() => setExpandedGroups((previous) => ({ ...previous, [group.titleEn]: !isExpanded }))}
                   aria-expanded={isExpanded}
-                  className="w-full min-h-8 px-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 flex items-center justify-between rounded-lg hover:bg-slate-800 hover:text-slate-200 transition focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-inset"
+                  className="w-full min-h-9 px-3 text-[11px] font-bold text-slate-400 tracking-wide mb-1 flex items-center justify-between rounded-lg hover:bg-slate-800 hover:text-slate-200 transition focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-inset"
                 >
                   <span>{isRtl ? group.titleAr : group.titleEn}</span>
                   <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isExpanded ? '' : '-rotate-90'}`} />
@@ -211,11 +211,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   return (
                     <button
                       key={item.id}
+                      aria-current={isActive ? 'page' : undefined}
                       onClick={() => {
                         onSelectPage(item.id);
                         if (onCloseMobile) onCloseMobile();
                       }}
-                      className={`min-h-10 w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition duration-150 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-inset ${
+                      className={`platform-nav-item min-h-11 w-full flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium transition duration-150 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-inset ${
                         isActive
                           ? 'bg-blue-600 text-white shadow-sm ring-1 ring-blue-400/70 font-semibold'
                           : 'text-slate-300 hover:bg-slate-800 hover:text-white'

@@ -200,7 +200,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 dark:bg-slate-900/95 border-b border-slate-200/80 dark:border-slate-800 shadow-xs backdrop-blur-md px-3 sm:px-6 py-2 transition-colors">
+    <header className="platform-topbar sticky top-0 z-40 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 px-3 sm:px-6 py-2 transition-colors">
       <div className="flex min-w-0 items-center justify-between gap-1.5 sm:gap-4">
         {/* Left: Mobile Toggle & Brand */}
         <div className="flex items-center gap-3">
@@ -488,9 +488,9 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
 
             {showUserMenu && (
               <div
-                className={`absolute ${
-                  isRtl ? 'left-0' : 'right-0'
-                } mt-2 w-64 bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200 dark:border-slate-800 py-2 z-50 animate-in fade-in`}
+                className={`fixed inset-x-3 top-16 max-h-[calc(100dvh-5rem)] overflow-y-auto sm:absolute sm:inset-x-auto sm:top-full sm:mt-2 sm:w-64 ${
+                  isRtl ? 'sm:left-0' : 'sm:right-0'
+                } bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200 dark:border-slate-800 py-2 z-50 animate-in fade-in`}
               >
                 <div className="px-4 py-2 border-b border-slate-100 dark:border-slate-800">
                   <div className="flex items-center gap-3">
