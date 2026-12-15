@@ -1,3 +1,5 @@
+import type { AttendanceRecord, LeaveRequest } from '../types';
+
 export function calculateAttendanceHours(durationMinutes: number, inMinutes: number, outMinutes: number, requiredHours = 8) {
   const actualMinutes = Math.max(0, Math.floor(durationMinutes));
   const fullDay = inMinutes <= 570 && outMinutes >= 1020;
@@ -6,4 +8,54 @@ export function calculateAttendanceHours(durationMinutes: number, inMinutes: num
   const overtimeHours = fullDay ? Math.max(0, outMinutes - 1020) / 60 : Math.max(0, actualHours - requiredHours);
   const round = (value: number) => Number(value.toFixed(2));
   return { breakDurationMinutes: 0, regularHours: round(regularHours), overtimeHours: round(overtimeHours), netWorkedHours: round(fullDay ? regularHours + overtimeHours : actualHours) };
+}
+
+// Keep punches immutable: approvals are applied to the view, so changing or
+// cancelling an approval immediately restores the original attendance.
+export function applyApprovedPermissions(record: AttendanceRecord, requests: LeaveRequest[]): AttendanceRecord {
+  const approvedRemote = requests.find((request) => request.employeeId === record.employeeId && request.status === 'approved' &&
+    (request.leaveType === 'wfh' || request.leaveType === 'external_site') && request.startDate <= record.date && request.endDate >= record.date);
+  const originalRecord = record;
+  if (approvedRemote && record.status === 'outside_review' && (!record.reviewStatus || record.reviewStatus === 'pending')) {
+    record = { ...record, status: approvedRemote.leaveType === 'wfh' ? 'remote_approved' : 'external_approved', statusNotes: 'Approved work arrangement.', reviewStatus: undefined };
+  }
+  const approved = requests.filter((request) => request.employeeId === record.employeeId && request.status === 'approved' &&
+    request.startDate === record.date && request.endDate === record.date && request.unit === 'hours' &&
+    Number.isFinite(request.durationUnits) && request.durationUnits > 0);
+  const allowance = (type: LeaveRequest['leaveType']) => Math.max(0, ...approved.filter((request) => request.leaveType === type).map((request) => Math.round(request.durationUnits * 60)));
+  const lateAllowance = allowance('late_arrival');
+  const earlyAllowance = allowance('early_leave');
+  const hourlyAllowance = allowance('short_hourly');
+  if (!lateAllowance && !earlyAllowance && !hourlyAllowance) return record;
+  const parseTime = (time?: string) => {
+    if (!time || !/^\d{2}:\d{2}(?::\d{2})?$/.test(time)) return undefined;
+    const [hours, minutes] = time.split(':').map(Number);
+    return hours < 24 && minutes < 60 ? hours * 60 + minutes : undefined;
+  };
+  const start = parseTime(record.checkInTime);
+  if (start === undefined) return approvedRemote ? record : originalRecord;
+  const lateMinutes = Math.max(0, start - 570 - lateAllowance);
+  const lateCredit = Math.min(lateAllowance, Math.max(0, start - 540));
+  const end = parseTime(record.checkOutTime);
+  const earlyCredit = end === undefined ? 0 : Math.min(earlyAllowance, Math.max(0, 1020 - end));
+  const result: AttendanceRecord = {
+    ...record,
+    lateMinutes,
+    earlyLeaveMinutes: end === undefined ? record.earlyLeaveMinutes : Math.max(0, 1020 - end - earlyAllowance),
+    status: record.status === 'late' && lateMinutes === 0 ? 'present_inside' : record.status,
+    statusNotes: record.status === 'late' && lateMinutes === 0 ? 'Approved late arrival permission.' : record.statusNotes,
+    approvedPermissionMinutes: lateCredit + earlyCredit,
+  };
+  if (end !== undefined && Number.isFinite(record.totalDurationMinutes)) {
+    const calculated = calculateAttendanceHours(record.totalDurationMinutes + lateCredit + earlyCredit, start - lateCredit, end + earlyCredit, record.requiredDailyHours || 8);
+    Object.assign(result, calculated);
+    // The application does not record exit and return punches for hourly
+    // permissions. Credit only an existing shortfall, never overtime or hours
+    // already counted by the continuously running attendance clock.
+    const hourlyCredit = Math.min(hourlyAllowance, Math.max(0, Math.round(((record.requiredDailyHours || 8) - calculated.regularHours) * 60)));
+    result.regularHours = Number((calculated.regularHours + hourlyCredit / 60).toFixed(2));
+    result.netWorkedHours = Number((calculated.netWorkedHours + hourlyCredit / 60).toFixed(2));
+    result.approvedPermissionMinutes = lateCredit + earlyCredit + hourlyCredit;
+  }
+  return result;
 }

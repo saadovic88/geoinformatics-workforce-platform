@@ -127,6 +127,8 @@ export interface AttendanceRecord {
   overtimeHours: number;
   lateMinutes: number;
   earlyLeaveMinutes: number;
+  /** Minutes credited by fully approved permissions; derived, never stored as a punch. */
+  approvedPermissionMinutes?: number;
   source: 'auto_login' | 'manual' | 'mobile' | 'system_close';
   evidenceUrl?: string;
   reviewStatus?: 'pending' | 'approved' | 'rejected';

@@ -1,0 +1,55 @@
+import { test } from 'node:test';
+import { strict as assert } from 'node:assert';
+import { applyApprovedPermissions } from '../src/utils/attendanceHours';
+import type { AttendanceRecord, LeaveRequest } from '../src/types';
+
+const record: AttendanceRecord = { id: 'a', employeeId: 'e', date: '2026-12-15', checkInTime: '12:00:00', checkOutTime: '17:00:00', status: 'late', totalDurationMinutes: 300, breakDurationMinutes: 0, netWorkedHours: 5, regularHours: 5, requiredDailyHours: 8, overtimeHours: 0, lateMinutes: 150, earlyLeaveMinutes: 0, source: 'manual' };
+const permission = (leaveType: LeaveRequest['leaveType'], hours: number, status: LeaveRequest['status'] = 'approved'): LeaveRequest => ({ id: 'p', employeeId: 'e', leaveType, startDate: record.date, endDate: record.date, durationUnits: hours, unit: 'hours', reason: '', status, createdAt: '', approvalSteps: [] });
+
+test('approved late permission excuses only its duration and credits time', () => {
+  const result = applyApprovedPermissions(record, [permission('late_arrival', 2)]);
+  assert.equal(result.lateMinutes, 30);
+  assert.equal(result.regularHours, 7);
+  assert.equal(result.approvedPermissionMinutes, 120);
+  assert.equal(record.lateMinutes, 150);
+});
+
+test('full approval covers lateness and the existing grace period', () => {
+  const result = applyApprovedPermissions({ ...record, checkInTime: '11:30:00', totalDurationMinutes: 330 }, [permission('late_arrival', 2)]);
+  assert.equal(result.lateMinutes, 0);
+  assert.equal(result.status, 'present_inside');
+  assert.equal(result.regularHours, 8);
+});
+
+test('pending, rejected and cancelled permissions do not affect attendance', () => {
+  for (const status of ['pending_approval', 'partially_approved', 'rejected', 'cancelled'] as const) assert.deepEqual(applyApprovedPermissions(record, [permission('late_arrival', 2, status)]), record);
+});
+
+test('early departure permission credits only actual time missing', () => {
+  const result = applyApprovedPermissions({ ...record, checkInTime: '09:00:00', checkOutTime: '16:00:00', totalDurationMinutes: 420, status: 'present_inside' }, [permission('early_leave', 2)]);
+  assert.equal(result.earlyLeaveMinutes, 0);
+  assert.equal(result.regularHours, 8);
+  assert.equal(result.approvedPermissionMinutes, 60);
+  assert.equal(result.overtimeHours, 0);
+});
+
+test('hourly permissions fill a shortfall without doubling counted time or creating overtime', () => {
+  assert.equal(applyApprovedPermissions(record, [permission('short_hourly', 2)]).regularHours, 7);
+  const full = { ...record, checkInTime: '09:00:00', totalDurationMinutes: 480, regularHours: 8, netWorkedHours: 8 };
+  const result = applyApprovedPermissions(full, [permission('short_hourly', 2)]);
+  assert.equal(result.netWorkedHours, 8);
+  assert.equal(result.approvedPermissionMinutes, 0);
+});
+
+test('duplicate same-type permissions are not added together', () => {
+  assert.equal(applyApprovedPermissions(record, [permission('late_arrival', 2), permission('late_arrival', 2)]).lateMinutes, 30);
+});
+
+test('remote approval updates pending location review without changing saved attendance', () => {
+  const outside = { ...record, status: 'outside_review' as const, reviewStatus: 'pending' as const };
+  const remote = { ...permission('wfh', 1), unit: 'days' as const };
+  assert.equal(applyApprovedPermissions(outside, [remote]).status, 'remote_approved');
+  assert.equal(outside.status, 'outside_review');
+  assert.equal(applyApprovedPermissions(outside, [{ ...remote, status: 'cancelled' }]).status, 'outside_review');
+  assert.equal(applyApprovedPermissions({ ...outside, status: 'absent', reviewStatus: 'rejected' }, [remote]).status, 'absent');
+});

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useMemo } from 'react';
 import {
   AttendanceRecord,
   AttendanceStatus,
@@ -28,7 +28,7 @@ import { useAuth } from './AuthContext';
 import { supabase } from '../lib/supabase';
 import { formatTaskAttachmentSize, safeTaskAttachmentName, taskAttachmentKind, validateTaskAttachment } from '../utils/taskAttachments';
 import { companyDate, companyDateTimeToEpoch, isCompanyDateRange } from '../utils/companyDate';
-import { calculateAttendanceHours } from '../utils/attendanceHours';
+import { applyApprovedPermissions, calculateAttendanceHours } from '../utils/attendanceHours';
 
 interface DataContextType {
   // Attendance
@@ -505,6 +505,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const todayAttendance = attendanceRecords.find(
     (r) => r.employeeId === currentUser?.id && r.date === todayStr
   );
+  const calculatedAttendanceRecords = useMemo(() => attendanceRecords.map((record) => applyApprovedPermissions(record, leaveRequests)), [attendanceRecords, leaveRequests]);
+  const calculatedTodayAttendance = calculatedAttendanceRecords.find((record) => record.employeeId === currentUser?.id && record.date === todayStr);
 
   // If check-in was saved without a fix, retain it unchanged and record a
   // separately timestamped position when the employee next opens the app.
@@ -787,7 +789,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       `${currentUser.nameEn} checked out. Worked: ${netWorkedHours}h, Regular: ${regularHours}h, Overtime: ${overtimeHours}h`
     );
 
-    return updated;
+    return applyApprovedPermissions(updated, leaveRequests);
   };
 
   const resolveAttendanceException = (recordId: string, decision: 'approved' | 'rejected', notes?: string) => {
@@ -1622,8 +1624,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   return (
     <DataContext.Provider
       value={{
-        attendanceRecords,
-        todayAttendance,
+        attendanceRecords: calculatedAttendanceRecords,
+        todayAttendance: calculatedTodayAttendance,
         saveDailyNote,
         checkIn,
         checkOut,
