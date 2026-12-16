@@ -1103,6 +1103,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const cancelLeaveRequest = async (requestId: string) => {
     const target = leaveRequests.find((r) => r.id === requestId);
     if (!target || !currentUser || target.employeeId !== currentUser.id) return { ok: false, message: 'Request not found or not authorised.' };
+    if (target.status === 'approved') return { ok: false, message: 'Fully approved requests cannot be cancelled.' };
     if (supabase) {
       const { data, error } = await supabase.rpc('cancel_company_leave', { request_document_id: requestId });
       if (error || !data) return { ok: false, message: error?.message || 'Could not cancel request.' };
@@ -1115,21 +1116,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const affectsLeaveBalance = !['wfh', 'external_site', 'late_arrival', 'early_leave', 'short_hourly'].includes(target.leaveType);
-    if (affectsLeaveBalance && target.status === 'approved') {
-      // Restore balance
-      setLeaveBalances((prev) =>
-        prev.map((bal) => {
-          if (bal.employeeId === target.employeeId && bal.leaveType === target.leaveType) {
-            return {
-              ...bal,
-              used: Math.max(0, bal.used - target.durationUnits),
-              remaining: bal.remaining + target.durationUnits,
-            };
-          }
-          return bal;
-        })
-      );
-    } else if (affectsLeaveBalance && (target.status === 'pending_approval' || target.status === 'partially_approved')) {
+    if (affectsLeaveBalance && (target.status === 'pending_approval' || target.status === 'partially_approved')) {
       setLeaveBalances((prev) =>
         prev.map((bal) => {
           if (bal.employeeId === target.employeeId && bal.leaveType === target.leaveType) {

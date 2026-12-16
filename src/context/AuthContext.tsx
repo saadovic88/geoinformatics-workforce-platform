@@ -80,9 +80,9 @@ type ProfileRow = {
 
 const fromProfile = (profile: ProfileRow): User => ({
   id: profile.id, employeeCode: profile.employee_code, username: profile.username,
-  nameEn: profile.name_en,
-  nameAr: profile.name_ar, email: profile.email, phone: profile.phone || '',
-  jobTitleEn: profile.job_title_en, jobTitleAr: profile.job_title_ar, roleId: profile.role_id,
+  nameEn: profile.email?.toLowerCase() === 'platform.admin@geoinformatics.invalid' ? 'Admin' : profile.name_en,
+  nameAr: profile.email?.toLowerCase() === 'platform.admin@geoinformatics.invalid' ? 'الأدمن' : profile.name_ar, email: profile.email, phone: profile.phone || '',
+  jobTitleEn: profile.email?.toLowerCase() === 'platform.admin@geoinformatics.invalid' ? 'Admin' : profile.job_title_en, jobTitleAr: profile.email?.toLowerCase() === 'platform.admin@geoinformatics.invalid' ? 'الأدمن' : profile.job_title_ar, roleId: profile.role_id,
   departmentId: profile.department_id, managerId: profile.manager_id || undefined, status: profile.status,
   avatarUrl: profile.avatar_url || '', joiningDate: profile.joining_date || '',
   workScheduleId: profile.work_schedule_id || '', emergencyContact: profile.emergency_contact || { name: '', relationship: '', phone: '' },

@@ -26,7 +26,7 @@ export const RolesPermissionsView: React.FC = () => {
     { id: 'rs_specialist', nameEn: '10. Remote Sensing Specialist (Eng. Ahmed Badr El Din)', nameAr: '10. أخصائي استشعار عن بعد (Eng. Ahmed Badr El Din)' },
     { id: 'admin_specialist', nameEn: '11. Administrative Specialist', nameAr: '11. أخصائي إداري' },
     { id: 'hr_officer', nameEn: '12. HR / Attendance Officer', nameAr: '12. مسؤول الموارد البشرية والحضور' },
-    { id: 'sys_admin', nameEn: '13. System Administrator', nameAr: '13. مدير النظام' },
+    { id: 'sys_admin', nameEn: '13. Admin', nameAr: '13. الأدمن' },
   ];
 
   const modules = [
@@ -154,7 +154,7 @@ export const RolesPermissionsView: React.FC = () => {
               {modules.map((mod) => {
                 // The three named leaders have broad application access. Their
                 // workflow authority remains scoped by the server policies.
-                const isLeaderRole = ['ceo', 'admin_manager', 'tech_manager'].includes(selectedRole);
+                const isLeaderRole = ['ceo', 'admin_manager', 'tech_manager', 'sys_admin'].includes(selectedRole);
                 const roleObj = isLeaderRole ? matrix.admin_manager : (matrix[selectedRole] || {});
                 const modPerms = roleObj[mod.id] || {
                   view: false,
