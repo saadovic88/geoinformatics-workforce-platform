@@ -769,6 +769,55 @@ html.dark .platform-view :is(input, select, textarea):focus-visible { box-shadow
 }
 html.dark .platform-shell main { scrollbar-color: #51657d transparent; }
 
+/* Daylight workspace: a neutral blue-grey canvas separates the white paper
+   surfaces without tinting every field or turning status colours into decor. */
+html:not(.dark) .platform-shell {
+  --workspace-surface-shadow: 0 1px 2px rgb(24 46 77 / .035), 0 4px 16px rgb(24 46 77 / .025);
+  background-color: #f4f6f9;
+}
+html:not(.dark) .platform-shell > div.flex-1 { background-color: #f4f6f9; }
+html:not(.dark) .platform-topbar {
+  background-color: #fff;
+  border-color: #dce3ed;
+  box-shadow: 0 1px 4px rgb(20 43 73 / .035);
+}
+html:not(.dark) .platform-view :is(section, article, div).bg-white:is(.rounded-xl, .rounded-2xl, .rounded-3xl) {
+  border-color: #dce3ed;
+  box-shadow: var(--workspace-surface-shadow);
+}
+html:not(.dark) .platform-view :is(h1, h2).text-slate-900 { color: #152b47; }
+html:not(.dark) .platform-view :is(.bg-slate-50, .bg-slate-50\/50, .bg-slate-50\/60, .bg-slate-50\/70, .bg-slate-50\/80) {
+  background-color: #f7f9fc;
+}
+html:not(.dark) .platform-view :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  background-color: #fff;
+  border-color: #cbd5e1;
+  color: #20334d;
+  caret-color: #1d5fbc;
+}
+html:not(.dark) .platform-view :is(input, select, textarea)::placeholder { color: #687b93; opacity: 1; }
+html:not(.dark) .platform-view :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus {
+  border-color: #3379cd;
+}
+html:not(.dark) .platform-view :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):disabled {
+  background-color: #f0f3f7;
+  color: #65758b;
+  border-color: #dce3ed;
+}
+html:not(.dark) .platform-view table thead:is(.bg-slate-50, .bg-slate-100, .bg-slate-50\/80) {
+  background-color: #f2f5f9;
+  color: #435873;
+}
+html:not(.dark) .platform-view table thead th { border-color: #dce3ed; font-weight: 600; }
+html:not(.dark) .platform-view table tbody { color: #33465f; }
+html:not(.dark) .platform-view table :is(th, td) { border-color: #e4e9f1; }
+html:not(.dark) .platform-view table tbody tr:is(.hover\:bg-slate-50, .hover\:bg-slate-50\/70, .hover\:bg-slate-50\/80):hover {
+  background-color: #eef4fb;
+}
+html:not(.dark) .platform-view table tbody tr:focus-within { background-color: #eef4fb; }
+html:not(.dark) .platform-view :is(button, a).hover\:bg-slate-100:hover,
+html:not(.dark) .platform-view :is(button, a).hover\:bg-slate-200:hover { background-color: #e8eef6; }
+
 /* Geoinformatics workspace: a quiet midnight-blue canvas and a restrained
    cyan navigation accent make the company chrome recognizable in dark mode. */
 html.dark .platform-shell {

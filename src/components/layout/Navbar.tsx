@@ -86,6 +86,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
   const knownUnreadIds = useRef<Set<string> | null>(null);
   const notificationAudioContext = useRef<AudioContext | null>(null);
   const notificationAudioUnlocked = useRef(false);
+  const lastNotificationToneAt = useRef(-Infinity);
 
   const handleAvatarSelection = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -147,17 +148,34 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
       const context = getNotificationAudioContext();
       if (context.state !== 'running') return;
       const now = context.currentTime;
-      [880, 1174].forEach((frequency, index) => {
+      if (now - lastNotificationToneAt.current < 1.2) return;
+      lastNotificationToneAt.current = now;
+      // A short rising bell chord with a soft attack and warm harmonic tail.
+      // Keep the peak modest and group bursts into a single audible cue.
+      [659.25, 783.99, 1046.5].forEach((frequency, index) => {
+        const start = now + index * 0.145;
         const oscillator = context.createOscillator();
+        const shimmer = context.createOscillator();
         const gain = context.createGain();
+        const shimmerGain = context.createGain();
         oscillator.type = 'sine';
-        oscillator.frequency.setValueAtTime(frequency, now + index * 0.12);
-        gain.gain.setValueAtTime(0.0001, now + index * 0.12);
-        gain.gain.exponentialRampToValueAtTime(0.075, now + index * 0.12 + 0.018);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + index * 0.12 + 0.35);
+        shimmer.type = 'sine';
+        oscillator.frequency.setValueAtTime(frequency, start);
+        shimmer.frequency.setValueAtTime(frequency * 2, start);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(0.058 - index * 0.009, start + 0.014);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.50);
+        shimmerGain.gain.setValueAtTime(0.0001, start);
+        shimmerGain.gain.exponentialRampToValueAtTime(0.009, start + 0.009);
+        shimmerGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.20);
         oscillator.connect(gain).connect(context.destination);
-        oscillator.start(now + index * 0.12);
-        oscillator.stop(now + index * 0.12 + 0.37);
+        shimmer.connect(shimmerGain).connect(context.destination);
+        oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
+        shimmer.onended = () => { shimmer.disconnect(); shimmerGain.disconnect(); };
+        oscillator.start(start);
+        shimmer.start(start);
+        oscillator.stop(start + 0.52);
+        shimmer.stop(start + 0.22);
       });
     } catch {
       // Browsers may defer audio until an interaction; notifications still work normally.
