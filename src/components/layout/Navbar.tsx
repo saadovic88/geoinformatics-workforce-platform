@@ -18,7 +18,6 @@ import {
   Moon,
   Volume2,
   VolumeX,
-  BellRing,
   RefreshCw,
   Camera,
   LoaderCircle,
@@ -26,7 +25,7 @@ import {
 import { useTheme } from '../../context/ThemeContext';
 import { CompanyLogo } from '../common/CompanyLogo';
 import { UserAvatar } from '../common/UserAvatar';
-import { enablePushNotifications, getPushPermission, isPushSupported, isDevicePushEnabled } from '../../lib/pushNotifications';
+import { enablePushNotifications, isPushSupported } from '../../lib/pushNotifications';
 import { ChangePasswordModal } from '../auth/ChangePasswordModal';
 import { companyDateTimeToEpoch } from '../../utils/companyDate';
 
@@ -47,18 +46,37 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
   const [showNotifMenu, setShowNotifMenu] = useState(false);
   const [showSwitchMenu, setShowSwitchMenu] = useState(false);
   const [notificationSoundEnabled, setNotificationSoundEnabled] = useState(() => localStorage.getItem('geo_notification_sound') !== 'off');
-  const [pushPermission, setPushPermission] = useState(getPushPermission);
-  const [pushStatus, setPushStatus] = useState<string | null>(null);
-  const [devicePushEnabled, setDevicePushEnabled] = useState<boolean | null>(null);
-  const [enablingPush, setEnablingPush] = useState(false);
-  const enablingPushLock = useRef(false);
   useEffect(() => {
-    if (!showNotifMenu) return;
-    let active = true;
-    setDevicePushEnabled(null);
-    void isDevicePushEnabled(currentUser.id).then((enabled) => { if (active) setDevicePushEnabled(enabled); }).catch(() => { if (active) setDevicePushEnabled(false); });
-    return () => { active = false; };
-  }, [showNotifMenu, currentUser.id]);
+    if (!isPushSupported() || !currentUser.id) return;
+    let busy = false;
+    let registered = false;
+    let permissionAsked = false;
+    const register = async () => {
+      if (busy || registered || Notification.permission === 'denied') return;
+      if (Notification.permission === 'default') {
+        if (permissionAsked) return;
+        permissionAsked = true;
+      }
+      busy = true;
+      try { registered = (await enablePushNotifications(currentUser.id)).ok; }
+      finally { busy = false; }
+    };
+    // Granted devices register silently. The browser's first permission prompt
+    // is requested only during a real click/tap or keyboard interaction.
+    const interact = () => { void register(); };
+    const onReturn = () => {
+      if (document.visibilityState === 'visible' && Notification.permission === 'granted') void register();
+    };
+    if (Notification.permission === 'granted') void register();
+    document.addEventListener('pointerdown', interact);
+    document.addEventListener('keydown', interact);
+    document.addEventListener('visibilitychange', onReturn);
+    return () => {
+      document.removeEventListener('pointerdown', interact);
+      document.removeEventListener('keydown', interact);
+      document.removeEventListener('visibilitychange', onReturn);
+    };
+  }, [currentUser.id]);
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
   const [checkingIn, setCheckingIn] = useState(false);
   const [checkInError, setCheckInError] = useState('');
@@ -151,18 +169,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
     setNotificationSoundEnabled(nextValue);
     localStorage.setItem('geo_notification_sound', nextValue ? 'on' : 'off');
     if (nextValue) void unlockNotificationAudio().then(playNotificationTone);
-  };
-
-  const enableDeviceNotifications = async () => {
-    if (enablingPushLock.current) return;
-    enablingPushLock.current = true;
-    setEnablingPush(true);
-    try {
-    const result = await enablePushNotifications(currentUser.id);
-    setPushPermission(getPushPermission());
-    setDevicePushEnabled(result.ok);
-    setPushStatus(result.ok ? (isRtl ? 'تم تفعيل إشعارات هذا الجهاز.' : result.message) : (isRtl ? (result.message.includes('not configured') ? 'خدمة إشعارات الجهاز تحتاج إعدادًا من الإدارة.' : 'تعذر التفعيل. راجع إذن الإشعارات والاتصال ثم أعد المحاولة.') : result.message));
-    } finally { enablingPushLock.current = false; setEnablingPush(false); }
   };
 
   const syncNow = async () => {
@@ -390,18 +396,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
                     )}
                   </div>
                   <div className="flex items-center gap-1">
-                    {isPushSupported() && !devicePushEnabled && (
-                      <button
-                        type="button"
-                        onClick={() => { void enableDeviceNotifications(); }}
-                        disabled={enablingPush}
-                        className="grid h-7 w-7 place-items-center rounded-lg text-slate-500 hover:bg-blue-50 hover:text-blue-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-300 transition"
-                        title={isRtl ? 'تفعيل إشعارات الجهاز' : 'Enable device notifications'}
-                        aria-label="Enable device notifications"
-                      >
-                        <BellRing className="h-3.5 w-3.5" />
-                      </button>
-                    )}
                     <button
                       type="button"
                       onClick={toggleNotificationSound}
@@ -421,9 +415,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
                     )}
                   </div>
                 </div>
-
-                <div className="mx-4 my-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800"><p className="text-xs font-bold text-slate-900 dark:text-white">{isRtl ? 'إشعارات الموبايل والكمبيوتر' : 'Phone & desktop notifications'}</p><p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">{devicePushEnabled ? (isRtl ? 'مفعّلة على هذا الجهاز' : 'Enabled on this device') : !isPushSupported() ? (isRtl ? 'إشعارات الجهاز غير مدعومة في هذا المتصفح.' : 'Device notifications are unavailable in this browser.') : pushPermission === 'denied' ? (isRtl ? 'اسمح بالإشعارات من إعدادات الموقع في المتصفح، ثم أعد التفعيل.' : 'Allow notifications in browser site settings, then enable again.') : (isRtl ? 'فعّل الإشعارات مرة واحدة لكل جهاز.' : 'Enable notifications once on each device.')}</p>{isPushSupported() && <button type="button" disabled={enablingPush} onClick={() => void enableDeviceNotifications()} className="mt-2 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-50">{enablingPush ? (isRtl ? 'جارٍ التفعيل…' : 'Enabling…') : devicePushEnabled ? (isRtl ? 'تحديث ربط الجهاز' : 'Refresh device registration') : (isRtl ? 'تفعيل إشعارات الجهاز' : 'Enable device notifications')}</button>}</div>
-                {pushStatus && <p role="status" className="mx-4 mt-2 rounded-lg bg-blue-50 px-2.5 py-2 text-[11px] font-medium text-blue-800 dark:bg-blue-950/40 dark:text-blue-200">{pushStatus}</p>}
 
                 <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
                   {visibleNotifications.length === 0 ? (
