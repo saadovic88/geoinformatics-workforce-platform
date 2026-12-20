@@ -75,6 +75,7 @@ const MainAppContent: React.FC = () => {
       : kind === 'remote' ? 'leaves_wfh_field'
       : kind === 'attendance' ? 'attendance_my'
       : kind === 'kpi' ? 'kpi_my'
+      : kind === 'pm_room' ? 'pm_room'
       : 'dashboard';
     setNotificationTarget({ page, itemId });
     setActivePage(page);
@@ -161,7 +162,7 @@ const MainAppContent: React.FC = () => {
       case 'task_insights':
         return isFullAccessUser ? <TaskPerformanceInsights allowExport /> : adminFallback();
       case 'pm_room':
-        return canAccessPM(currentUser.email) ? <PMRoom /> : adminFallback();
+        return canAccessPM(currentUser.email) ? <PMRoom initialProjectId={notificationTarget?.page === 'pm_room' ? notificationTarget.itemId : undefined} /> : adminFallback();
       case 'leaves_requests':
         return <LeaveManagement key={activePage} initialTab="requests" />;
       case 'permissions_requests':

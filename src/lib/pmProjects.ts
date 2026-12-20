@@ -9,6 +9,7 @@ export interface PMProject {
   client_name: string | null; project_reference: string | null;
   next_steps: string | null; risks: string | null;
   created_at: string; updated_at: string;
+  archived_at: string | null; archived_by: string | null;
 }
 export interface PMUpdate { id: string; project_id: string; author_id: string; body: string; created_at: string }
 export interface PMAttachment { id: string; project_id: string; uploaded_by: string; file_name: string; storage_path: string; size_bytes: number; created_at: string }
@@ -38,6 +39,14 @@ export async function updatePMProject(id: string, input: Partial<PMProjectInput>
   const { data, error } = await query.select().maybeSingle();
   if (error) throw error;
   if (!data) throw new Error('تغيّر المشروع بواسطة عضو آخر. حدّث الصفحة وراجع التغييرات قبل المحاولة مرة أخرى.');
+  return data as PMProject;
+}
+export async function setPMProjectArchived(project: PMProject, archived: boolean): Promise<PMProject> {
+  const { data, error } = await requireSupabase().rpc('set_pm_project_archived', {
+    project_id: project.id, archive_project: archived, expected_updated_at: project.updated_at,
+  }).single();
+  if (error) throw error;
+  if (!data) throw new Error('Project not found. Refresh and try again.');
   return data as PMProject;
 }
 export async function listPMUpdates(projectId: string): Promise<PMUpdate[]> {
