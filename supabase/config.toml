@@ -1,0 +1,4 @@
+[functions.dispatch-push]
+# The handler validates an unguessable per-job outbox token for server delivery.
+# Old browser clients still require a verified Supabase Auth user in the handler.
+verify_jwt = false
