@@ -32,16 +32,14 @@ self.addEventListener('push', (event) => {
   const body = (useArabic && payload.bodyAr) || payload.body || '';
   const actionUrl = payload.actionUrl || '/';
   event.waitUntil((async () => {
-    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    // The platform already plays its in-app sound/banner while visible; avoid
-    // duplicate system popups in that case while still notifying in background.
-    if (windows.some((client) => client.visibilityState === 'visible')) return;
+    // Deliver to the device notification centre even when a tab is visible.
     await self.registration.showNotification(title, {
       body,
       icon: '/assets/logo.jpg',
       badge: '/assets/logo.jpg',
       tag: payload.notificationId || `geoinformatics-${Date.now()}`,
       renotify: true,
+      silent: false,
       data: { actionUrl },
     });
   })());

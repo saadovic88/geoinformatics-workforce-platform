@@ -746,8 +746,19 @@ html.dark .platform-shell { --workspace-surface-shadow: 0 1px 2px rgb(0 0 0 / .1
 html.dark .platform-shell > div.flex-1 { background-color: var(--console-canvas); }
 html.dark .platform-view :is(input, select, textarea):focus-visible { box-shadow: 0 0 0 3px rgb(56 189 248 / .18); }
 @media (prefers-reduced-motion: no-preference) {
-  .platform-view { animation: workspace-enter .28s ease-out both; }
-  @keyframes workspace-enter { from { opacity: 0; } to { opacity: 1; } }
+  .platform-view { position: relative; animation: workspace-enter .32s cubic-bezier(.22, 1, .36, 1) both; }
+  .platform-view::before {
+    content: ''; position: absolute; inset-inline: 0; top: -10px; height: 2px;
+    background: linear-gradient(90deg, transparent, #2563eb, #38bdf8, transparent);
+    border-radius: 2px; pointer-events: none; transform-origin: center;
+    animation: workspace-route-accent .55s cubic-bezier(.22, 1, .36, 1) both;
+  }
+  @keyframes workspace-enter { from { opacity: .28; } to { opacity: 1; } }
+  @keyframes workspace-route-accent {
+    0% { transform: scaleX(.12); opacity: 0; }
+    30% { opacity: .85; }
+    100% { transform: scaleX(1); opacity: 0; }
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .platform-view, .platform-view :is(button, a, input, select, textarea), .platform-nav-item { animation: none; transition-duration: 0s; }

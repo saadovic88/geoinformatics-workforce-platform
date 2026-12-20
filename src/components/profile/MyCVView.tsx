@@ -152,11 +152,11 @@ export const MyCVView: React.FC = () => {
   if (loading) return <div className="grid min-h-64 place-items-center text-sm font-semibold text-slate-500 dark:text-slate-400">{t.loading}</div>;
 
   return <section dir={isRtl ? 'rtl' : 'ltr'} className="space-y-5">
-    <header className="overflow-hidden rounded-2xl border border-blue-100 bg-gradient-to-br from-white via-blue-50/70 to-slate-50 shadow-sm dark:border-slate-700 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800">
-      <div className="border-b border-blue-100 px-5 py-3 text-xs font-bold text-blue-700 dark:border-slate-700 dark:text-blue-300"><span className="inline-flex items-center gap-2"><LockKeyhole className="h-4 w-4" />{t.private}</span></div>
+    <header className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+      <div className="flex justify-end px-5 pt-4 text-xs font-medium text-slate-500 dark:text-slate-400"><span className="inline-flex items-center gap-2"><LockKeyhole className="h-3.5 w-3.5" />{t.private}</span></div>
       <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-7">
         <div className="flex min-w-0 items-center gap-4">
-          <img src={selected.avatarUrl} alt="" className="h-14 w-14 shrink-0 rounded-2xl border-2 border-white object-cover shadow-sm dark:border-slate-700" />
+          <img src={selected.avatarUrl} alt="" className="h-20 w-20 shrink-0 rounded-xl border border-slate-200 object-cover dark:border-slate-700" />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2"><h1 className="text-2xl font-black text-slate-900 dark:text-white">{viewingOther ? selected.nameEn : t.title}</h1>{viewingOther && <span className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-extrabold ${canEditSelected ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-100' : 'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-100'}`}><LockKeyhole className="h-3.5 w-3.5" />{canEditSelected ? t.editable : t.readonly}</span>}</div>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{selected.jobTitleEn} · {selected.employeeCode}</p>

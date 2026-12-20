@@ -26,7 +26,7 @@ import {
 import { useTheme } from '../../context/ThemeContext';
 import { CompanyLogo } from '../common/CompanyLogo';
 import { UserAvatar } from '../common/UserAvatar';
-import { enablePushNotifications, getPushPermission, isPushSupported } from '../../lib/pushNotifications';
+import { enablePushNotifications, getPushPermission, isPushSupported, isDevicePushEnabled } from '../../lib/pushNotifications';
 import { ChangePasswordModal } from '../auth/ChangePasswordModal';
 import { companyDateTimeToEpoch } from '../../utils/companyDate';
 
@@ -38,7 +38,7 @@ interface NavbarProps {
 
 export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutModal, onNotificationAction }) => {
   const { currentUser, users, logout, uploadAvatar, isPasswordRecovery, finishPasswordRecovery, isFullAccessUser } = useAuth();
-  const { todayAttendance, checkIn, notifications, markNotificationRead, markAllNotificationsRead, refreshCompanyData, isSyncing, lastSyncedAt, geofenceZones } = useData();
+  const { todayAttendance, checkIn, notifications, markNotificationRead, markAllNotificationsRead, refreshCompanyData, isSyncing, lastSyncedAt, geofenceZones, saveError, exportUnsavedAndReload } = useData();
   const { language, setLanguage, t, isRtl } = useLanguage();
   const { isDark, toggleTheme } = useTheme();
 
@@ -49,6 +49,16 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
   const [notificationSoundEnabled, setNotificationSoundEnabled] = useState(() => localStorage.getItem('geo_notification_sound') !== 'off');
   const [pushPermission, setPushPermission] = useState(getPushPermission);
   const [pushStatus, setPushStatus] = useState<string | null>(null);
+  const [devicePushEnabled, setDevicePushEnabled] = useState<boolean | null>(null);
+  const [enablingPush, setEnablingPush] = useState(false);
+  const enablingPushLock = useRef(false);
+  useEffect(() => {
+    if (!showNotifMenu) return;
+    let active = true;
+    setDevicePushEnabled(null);
+    void isDevicePushEnabled(currentUser.id).then((enabled) => { if (active) setDevicePushEnabled(enabled); }).catch(() => { if (active) setDevicePushEnabled(false); });
+    return () => { active = false; };
+  }, [showNotifMenu, currentUser.id]);
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
   const [checkingIn, setCheckingIn] = useState(false);
   const [checkInError, setCheckInError] = useState('');
@@ -144,10 +154,15 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
   };
 
   const enableDeviceNotifications = async () => {
+    if (enablingPushLock.current) return;
+    enablingPushLock.current = true;
+    setEnablingPush(true);
+    try {
     const result = await enablePushNotifications(currentUser.id);
     setPushPermission(getPushPermission());
-    setPushStatus(result.message);
-    window.setTimeout(() => setPushStatus(null), 3500);
+    setDevicePushEnabled(result.ok);
+    setPushStatus(result.ok ? (isRtl ? 'تم تفعيل إشعارات هذا الجهاز.' : result.message) : (isRtl ? (result.message.includes('not configured') ? 'خدمة إشعارات الجهاز تحتاج إعدادًا من الإدارة.' : 'تعذر التفعيل. راجع إذن الإشعارات والاتصال ثم أعد المحاولة.') : result.message));
+    } finally { enablingPushLock.current = false; setEnablingPush(false); }
   };
 
   const syncNow = async () => {
@@ -203,7 +218,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
     <header className="platform-topbar sticky top-0 z-40 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 px-3 sm:px-6 py-2 transition-colors">
       <div className="flex min-w-0 items-center justify-between gap-1.5 sm:gap-4">
         {/* Left: Mobile Toggle & Brand */}
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-3">
           <button
             onClick={onToggleSidebar}
             className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 lg:hidden"
@@ -212,7 +227,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
             <Menu className="w-5 h-5" />
           </button>
 
-          <div className="hidden sm:block"><CompanyLogo size="md" showText={true} /></div>
+          <div className="hidden whitespace-nowrap sm:block"><CompanyLogo size="md" showText={true} /></div>
           <div className="sm:hidden"><CompanyLogo size="sm" showText={false} /></div>
         </div>
 
@@ -255,7 +270,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
           ))}
 
           {/* Office Geofence Status Pill */}
-          {canViewGeofenceTelemetry && <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium border border-slate-200">
+          {canViewGeofenceTelemetry && <div className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium border border-slate-200 lg:flex">
             <MapPin className="w-3 h-3 text-blue-600" />
             <span>{isRtl ? `نطاق ${geofenceZones.find(zone => zone.isPrimary && zone.isActive)?.radiusMeters ?? 300}م نشط` : `${geofenceZones.find(zone => zone.isPrimary && zone.isActive)?.radiusMeters ?? 300}m Geofence Active`}</span>
           </div>}
@@ -375,10 +390,11 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
                     )}
                   </div>
                   <div className="flex items-center gap-1">
-                    {isPushSupported() && pushPermission !== 'granted' && (
+                    {isPushSupported() && !devicePushEnabled && (
                       <button
                         type="button"
                         onClick={() => { void enableDeviceNotifications(); }}
+                        disabled={enablingPush}
                         className="grid h-7 w-7 place-items-center rounded-lg text-slate-500 hover:bg-blue-50 hover:text-blue-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-300 transition"
                         title={isRtl ? 'تفعيل إشعارات الجهاز' : 'Enable device notifications'}
                         aria-label="Enable device notifications"
@@ -406,7 +422,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
                   </div>
                 </div>
 
-                {pushStatus && <p className="mx-4 mt-2 rounded-lg bg-blue-50 px-2.5 py-2 text-[11px] font-medium text-blue-800 dark:bg-blue-950/40 dark:text-blue-200">{pushStatus}</p>}
+                <div className="mx-4 my-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800"><p className="text-xs font-bold text-slate-900 dark:text-white">{isRtl ? 'إشعارات الموبايل والكمبيوتر' : 'Phone & desktop notifications'}</p><p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">{devicePushEnabled ? (isRtl ? 'مفعّلة على هذا الجهاز' : 'Enabled on this device') : !isPushSupported() ? (isRtl ? 'إشعارات الجهاز غير مدعومة في هذا المتصفح.' : 'Device notifications are unavailable in this browser.') : pushPermission === 'denied' ? (isRtl ? 'اسمح بالإشعارات من إعدادات الموقع في المتصفح، ثم أعد التفعيل.' : 'Allow notifications in browser site settings, then enable again.') : (isRtl ? 'فعّل الإشعارات مرة واحدة لكل جهاز.' : 'Enable notifications once on each device.')}</p>{isPushSupported() && <button type="button" disabled={enablingPush} onClick={() => void enableDeviceNotifications()} className="mt-2 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-50">{enablingPush ? (isRtl ? 'جارٍ التفعيل…' : 'Enabling…') : devicePushEnabled ? (isRtl ? 'تحديث ربط الجهاز' : 'Refresh device registration') : (isRtl ? 'تفعيل إشعارات الجهاز' : 'Enable device notifications')}</button>}</div>
+                {pushStatus && <p role="status" className="mx-4 mt-2 rounded-lg bg-blue-50 px-2.5 py-2 text-[11px] font-medium text-blue-800 dark:bg-blue-950/40 dark:text-blue-200">{pushStatus}</p>}
 
                 <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
                   {visibleNotifications.length === 0 ? (
@@ -462,9 +479,10 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
               title={isRtl ? 'تحديث البيانات الآن' : 'Sync latest data'}
               aria-label={isRtl ? 'تحديث البيانات الآن' : 'Sync latest data'}
             >
-              <RefreshCw className={`h-4 w-4 ${isSyncing ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-4 w-4 ${isSyncing ? 'animate-spin' : ''} ${saveError ? 'text-rose-600 dark:text-rose-300' : ''}`} />
             </button>
-            {syncStatus && <div className={`absolute top-12 z-[60] w-56 rounded-xl border px-3 py-2 text-[11px] font-medium shadow-lg ${isRtl ? 'left-0 text-right' : 'right-0 text-left'} ${syncStatus.startsWith('Sync failed') || syncStatus.startsWith('تعذر') ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>{syncStatus}{lastSyncedAt && !isSyncing && <span className="mt-0.5 block text-[10px] opacity-70">{new Date(lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}</div>}
+            {saveError && <div role="alert" className={`absolute top-12 z-[61] w-64 rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs leading-6 text-rose-900 shadow-lg dark:border-rose-800 dark:bg-rose-950 dark:text-rose-100 ${isRtl ? 'left-0 text-right' : 'right-0 text-left'}`}><strong>{isRtl ? 'تغييرات لم تُحفظ بعد' : 'Unsaved changes'}</strong><p>{isRtl ? 'احتفظ بالصفحة مفتوحة واضغط إعادة المحاولة لحفظ التعديلات.' : 'Keep this page open and retry saving your changes.'}</p><button type="button" onClick={() => void syncNow()} disabled={isSyncing} className="mt-2 rounded-lg bg-rose-700 px-3 py-1 font-bold text-white disabled:opacity-50">{isRtl ? 'إعادة المحاولة' : 'Retry'}</button><button type="button" onClick={() => void exportUnsavedAndReload()} className="mt-2 block underline underline-offset-4">{isRtl ? 'تنزيل التعديلات وتحميل النسخة المحفوظة' : 'Download drafts and reload saved version'}</button></div>}
+            {!saveError && syncStatus && <div className={`absolute top-12 z-[60] w-56 rounded-xl border px-3 py-2 text-[11px] font-medium shadow-lg ${isRtl ? 'left-0 text-right' : 'right-0 text-left'} ${syncStatus.startsWith('Sync failed') || syncStatus.startsWith('تعذر') ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>{syncStatus}{lastSyncedAt && !isSyncing && <span className="mt-0.5 block text-[10px] opacity-70">{new Date(lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}</div>}
           </div>
 
           {/* User Profile Pill & Signout */}

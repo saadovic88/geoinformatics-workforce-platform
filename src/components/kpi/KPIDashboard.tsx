@@ -225,23 +225,19 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
   const canViewCompanyReporting = hasKpiAuthority;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5" dir={isRtl ? 'rtl' : 'ltr'}>
       {/* Header */}
-      <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+      <div className="flex flex-col gap-4 border-b border-slate-200 pb-5 dark:border-slate-700 xl:flex-row xl:items-end xl:justify-between">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <Award className="w-5 h-5 text-amber-500" />
-            <h1 className="text-xl font-bold text-slate-900">{t('kpiTitle')}</h1>
-            <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-xs font-bold border border-amber-200">
-              100% Standardized Model
-            </span>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">{t('kpiTitle')}</h1>
           </div>
-          <p className="text-xs text-slate-500">
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600 dark:text-slate-300">
             {t('kpiWeightNote')}
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <div hidden className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-semibold">
             <button
               onClick={() => {
@@ -276,7 +272,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
 
           {hasKpiAuthority && <button
             onClick={() => setIsRawDataModalOpen(true)}
-            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs hover:shadow-md transition flex items-center gap-1.5"
+            className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:border-blue-400 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 flex items-center gap-2"
             title={isRtl ? 'تصدير بيانات الأداء الخام للتحليل الربع سنوي' : 'Export Raw Performance Data for Quarterly Review Analysis'}
           >
             <Database className="w-3.5 h-3.5" />
@@ -285,7 +281,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
 
           {hasKpiAuthority && <button
             onClick={() => setIsQuarterlyModalOpen(true)}
-            className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs hover:shadow-md transition flex items-center gap-1.5"
+            className="min-h-10 rounded-lg bg-blue-600 px-3 text-xs font-bold text-white transition-colors hover:bg-blue-700 flex items-center gap-2"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
             <span>{isRtl ? 'تقرير الربع (PDF / CSV)' : 'Quarterly Report (PDF / CSV)'}</span>
@@ -303,51 +299,51 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
       </div>
 
       {/* 4-Pill Weight Breakdown Formula Banner */}
-      <div className="grid grid-cols-1 min-[380px]:grid-cols-2 md:grid-cols-4 gap-3">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
+      <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900 min-[380px]:grid-cols-2 md:grid-cols-4">
+        <div className="p-3 sm:p-4 space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="font-bold text-slate-700 flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5 text-blue-600" /> {isRtl ? 'الالتزام بالحضور' : 'Attendance'}
             </span>
             <span className="font-black text-blue-700">{isRtl ? 'وزن 20%' : '20% Weight'}</span>
           </div>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">
             {isRtl ? 'الانضباط، السياج الجغرافي، وساعات العمل' : 'Punctuality, geofence, work hours'}
           </p>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
+        <div className="p-3 sm:p-4 space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="font-bold text-slate-700 flex items-center gap-1.5">
               <CheckSquare className="w-3.5 h-3.5 text-emerald-600" /> {isRtl ? 'إنجاز المهام' : 'Work Delivery'}
             </span>
             <span className="font-black text-emerald-700">{isRtl ? 'وزن 40%' : '40% Weight'}</span>
           </div>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">
             {isRtl ? 'تسليم مشاريع GIS بدقة وفي الموعد' : 'Completed GIS tasks, quality & deadline'}
           </p>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
+        <div className="p-3 sm:p-4 space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="font-bold text-slate-700 flex items-center gap-1.5">
               <HeartHandshake className="w-3.5 h-3.5 text-purple-600" /> {isRtl ? 'السلوك المهني' : 'Behavior'}
             </span>
             <span className="font-black text-purple-700">{isRtl ? 'وزن 20%' : '20% Weight'}</span>
           </div>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">
             {isRtl ? 'الاحترافية، العمل الجماعي، والمسؤولية' : 'Professionalism, teamwork & commitment'}
           </p>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
+        <div className="p-3 sm:p-4 space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="font-bold text-slate-700 flex items-center gap-1.5">
               <GraduationCap className="w-3.5 h-3.5 text-amber-600" /> {isRtl ? 'التطوير الذاتي' : 'Self-Development'}
             </span>
             <span className="font-black text-amber-700">{isRtl ? 'وزن 20%' : '20% Weight'}</span>
           </div>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">
             {isRtl ? 'الشهادات والمهارات ونقل المعرفة' : 'Certificates, skills & knowledge sharing'}
           </p>
         </div>
@@ -357,7 +353,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
       {mode === 'my' && (
         <div className="space-y-6">
           {/* Main KPI Card */}
-          <div className="bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 rounded-2xl p-4 sm:p-6 text-white shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sm:gap-6">
+          <div className="rounded-xl border border-slate-700 bg-slate-900 p-5 text-white sm:p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sm:gap-6">
             <div className="space-y-2">
               <div className="flex items-center gap-2">
                 <span className="px-2.5 py-0.5 rounded-full bg-blue-500/20 text-blue-300 text-xs font-mono font-bold border border-blue-400/30">
@@ -371,7 +367,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
                 {isRtl ? targetEmployee.nameAr : targetEmployee.nameEn}
               </h2>
               <p className="text-xs text-slate-300">
-                {isRtl ? 'فترة تقييم الأداء: ' : 'Performance Evaluation Period: '}<b>{isRtl ? 'سبتمبر 2026' : 'September 2026'}</b>
+                {isRtl ? 'فترة تقييم الأداء: ' : 'Performance Evaluation Period: '}<b>{months.find((month) => month.num === selectedMonth)?.name} 2026</b>
               </p>
             </div>
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../i18n/LanguageContext';
@@ -69,6 +69,8 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
 
   // Rejection/Approval comment input
   const [approvalNotes, setApprovalNotes] = useState<Record<string, string>>({});
+  const [approvingRequestIds, setApprovingRequestIds] = useState<string[]>([]);
+  const approvalLocks = useRef(new Set<string>());
 
   const canRequestLeave = canSubmitOwnLeave(currentUser);
 
@@ -191,9 +193,38 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
   };
 
   const actOnLeave = async (requestId: string, approverId: string, decision: 'approved' | 'rejected', notes?: string) => {
+    if (approvalLocks.current.has(requestId)) return;
     setApprovalError('');
-    const result = await handleLeaveApproval(requestId, approverId, decision, notes);
-    if (!result.ok) setApprovalError(result.message || (isRtl ? 'تعذر حفظ قرار الاعتماد.' : 'The approval decision could not be saved.'));
+    const comment = notes?.trim() || '';
+    if (decision === 'rejected' && !comment) {
+      setApprovalError(isRtl ? 'اكتب سبب الرفض ليظهر للموظف مع القرار.' : 'Add a rejection reason to share with the employee.');
+      document.getElementById(`approval-note-${requestId}`)?.focus();
+      return;
+    }
+    approvalLocks.current.add(requestId);
+    setApprovingRequestIds((previous) => [...previous, requestId]);
+    try {
+      const result = await handleLeaveApproval(requestId, approverId, decision, comment);
+      if (!result.ok) {
+        setApprovalError(result.message || (isRtl ? 'تعذر حفظ قرار الاعتماد.' : 'The approval decision could not be saved.'));
+        return;
+      }
+      setApprovalNotes((previous) => { const next = { ...previous }; delete next[requestId]; return next; });
+    } catch {
+      setApprovalError(isRtl ? 'تعذر حفظ القرار. تعليقك محفوظ هنا؛ حاول مرة أخرى.' : 'Could not save the decision. Your comment is kept here; please try again.');
+    } finally {
+      approvalLocks.current.delete(requestId);
+      setApprovingRequestIds((previous) => previous.filter((id) => id !== requestId));
+    }
+  };
+
+  const renderRejectionNotes = (request: LeaveRequest) => {
+    const rejections = request.approvalSteps.filter((step) => step.status === 'rejected' && step.notes?.trim());
+    if (!rejections.length) return null;
+    return <div className="mt-3 space-y-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-start dark:border-rose-900 dark:bg-rose-950/40">
+      <p className="text-xs font-bold text-rose-800 dark:text-rose-200">{isRtl ? 'سبب الرفض' : 'Rejection reason'}</p>
+      {rejections.map((step) => { const approver = users.find((user) => user.id === step.approverId); return <div key={step.approverId} className="text-xs leading-5"><p className="font-semibold text-rose-900 dark:text-rose-100">{approver ? (isRtl ? approver.nameAr : approver.nameEn) : step.approverName}</p><p className="whitespace-pre-wrap break-words text-slate-700 dark:text-slate-200">{step.notes}</p></div>; })}
+    </div>;
   };
 
   // Every routed decision remains available to its owner for amendment.
@@ -231,13 +262,13 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className={`relative overflow-hidden rounded-2xl p-5 sm:p-7 border flex flex-col md:flex-row items-stretch md:items-center justify-between gap-5 shadow-sm ${activeTab === 'permissions' ? 'bg-amber-50/70 border-amber-200 dark:bg-amber-950/30 dark:border-amber-900' : activeTab === 'balances' ? 'bg-emerald-50/70 border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-900' : activeTab === 'dual_approval' ? 'bg-slate-900 border-slate-800 text-white' : activeTab === 'wfh_field' ? 'bg-cyan-50/70 border-cyan-200 dark:bg-cyan-950/30 dark:border-cyan-900' : 'bg-blue-50/60 border-blue-100 dark:bg-blue-950/30 dark:border-blue-900'}`}>
+      <header className={`flex flex-col items-stretch justify-between gap-5 border-b pb-5 md:flex-row md:items-center ${activeTab === 'permissions' ? 'border-amber-200 dark:border-amber-900' : activeTab === 'balances' ? 'border-emerald-200 dark:border-emerald-900' : activeTab === 'wfh_field' ? 'border-cyan-200 dark:border-cyan-900' : 'border-slate-200 dark:border-slate-700'}`}>
         <div>
           <div className="flex items-center gap-3 mb-1">
-            {activeTab === 'permissions' ? <Clock className="h-5 w-5 text-amber-600" /> : activeTab === 'balances' ? <Wallet className="h-5 w-5 text-emerald-600" /> : activeTab === 'dual_approval' ? <ShieldCheck className="h-5 w-5 text-cyan-300" /> : activeTab === 'wfh_field' ? <Building className="h-5 w-5 text-cyan-600" /> : <Calendar className="h-5 w-5 text-blue-600" />}
-            <h1 className={`text-xl sm:text-2xl font-bold tracking-tight ${activeTab === 'dual_approval' ? 'text-white' : 'text-slate-900 dark:text-white'}`}>{activeTab === 'permissions' ? (isRtl ? 'الأذونات' : 'Permissions') : activeTab === 'balances' ? t('navLeaveBalances') : activeTab === 'dual_approval' ? t('navDualApproval') : activeTab === 'wfh_field' ? (isRtl ? 'العمل عن بُعد' : 'Remote work') : t('navLeaveRequests')}</h1>
+            {activeTab === 'permissions' ? <Clock className="h-6 w-6 text-amber-700 dark:text-amber-300" /> : activeTab === 'balances' ? <Wallet className="h-6 w-6 text-emerald-700 dark:text-emerald-300" /> : activeTab === 'dual_approval' ? <ShieldCheck className="h-6 w-6 text-blue-700 dark:text-blue-300" /> : activeTab === 'wfh_field' ? <Building className="h-6 w-6 text-cyan-700 dark:text-cyan-300" /> : <Calendar className="h-6 w-6 text-blue-700 dark:text-blue-300" />}
+            <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-white">{activeTab === 'permissions' ? (isRtl ? 'الأذونات' : 'Permissions') : activeTab === 'balances' ? t('navLeaveBalances') : activeTab === 'dual_approval' ? t('navDualApproval') : activeTab === 'wfh_field' ? (isRtl ? 'العمل عن بُعد' : 'Remote work') : t('navLeaveRequests')}</h1>
           </div>
-          <p className={`mt-2 text-sm leading-6 ${activeTab === 'dual_approval' ? 'text-slate-300' : 'text-slate-600 dark:text-slate-300'}`}>
+          <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">
             {isRtl
               ? (activeTab === 'permissions' ? 'تابع أذونات العمل.' : activeTab === 'balances' ? 'تابع رصيد إجازاتك.' : activeTab === 'dual_approval' ? 'راجع الطلبات المرسلة لاعتمادك.' : activeTab === 'wfh_field' ? 'تابع طلبات العمل عن بُعد.' : 'تابع طلبات إجازاتك.')
               : (activeTab === 'permissions' ? 'View your work permissions.' : activeTab === 'balances' ? 'View your vacation balances.' : activeTab === 'dual_approval' ? 'Review requests assigned to you.' : activeTab === 'wfh_field' ? 'View your remote work requests.' : 'View your vacation requests.')}
@@ -245,7 +276,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <span className={`inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 text-xs font-semibold ${activeTab === 'dual_approval' ? 'border-white/15 bg-white/10 text-slate-100' : 'border-slate-200/80 bg-white/80 text-slate-700 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200'}`}><b className="text-base tabular-nums">{sectionCount}</b>{activeTab === 'balances' ? (isRtl ? 'أنواع' : 'types') : activeTab === 'dual_approval' ? (isRtl ? 'بانتظارك' : 'awaiting you') : (isRtl ? 'طلب' : 'requests')}</span>
+          <span className="inline-flex min-h-10 items-center gap-2 px-2 text-xs font-semibold text-slate-600 dark:text-slate-300"><b className="text-2xl tabular-nums text-slate-900 dark:text-white">{sectionCount}</b>{activeTab === 'balances' ? (isRtl ? 'أنواع' : 'types') : activeTab === 'dual_approval' ? (isRtl ? 'بانتظارك' : 'awaiting you') : (isRtl ? 'طلب' : 'requests')}</span>
           {canRequestLeave && (activeTab === 'requests' || activeTab === 'permissions') && <button
               onClick={() => { setSubmissionError(''); setDurationUnits(0); setLeaveType(activeTab === 'permissions' ? 'late_arrival' : 'annual'); setShowNewModal(true); }}
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
@@ -254,7 +285,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
               <span>{activeTab === 'permissions' ? (isRtl ? 'طلب إذن' : 'Request permission') : (isRtl ? 'طلب إجازة' : 'Request vacation')}</span>
             </button>}
         </div>
-      </div>
+      </header>
 
       {!canRequestLeave && (
         <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-800">
@@ -318,9 +349,10 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
 
       {activeTab === 'permissions' && <section aria-label={isRtl ? 'أذوناتي' : 'My permissions'} className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-base font-bold text-slate-900">{isRtl ? 'أذوناتي' : 'My permissions'}</h2><p className="mt-1 text-xs text-slate-500">{isRtl ? 'تابع حالة الأذونات بالساعات.' : 'Track your hourly permission requests.'}</p></div><span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">{myPermissions.length} {isRtl ? 'طلب' : 'requests'}</span></div>
-        {myPermissions.length ? <div className="grid gap-3 lg:grid-cols-2">{myPermissions.map((req) => <article key={req.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        {myPermissions.length ? <div className="grid gap-4 lg:grid-cols-2">{myPermissions.map((req) => <article key={req.id} className="rounded-xl border border-slate-200 border-s-4 border-s-amber-500 bg-white p-5 dark:border-slate-700 dark:border-s-amber-500 dark:bg-slate-900">
           <div className="flex flex-wrap items-start justify-between gap-2"><div className="flex gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-700"><Clock className="h-5 w-5" /></span><div><h3 className="text-sm font-bold text-slate-900">{permissionTypes[req.leaveType][isRtl ? 0 : 1]}</h3><p className="mt-1 text-xs text-slate-500" dir="ltr">{req.startDate}</p></div></div><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${req.status === 'approved' ? 'bg-emerald-50 text-emerald-700' : req.status === 'rejected' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-700'}`}>{requestStatus(req.status)}</span></div>
           <div className="mt-4 flex items-baseline gap-1 rounded-xl bg-slate-50 px-4 py-3"><span className="text-xl font-bold text-slate-900">{req.durationUnits}</span><span className="text-xs text-slate-500">{isRtl ? 'ساعة' : 'hours'}</span></div><p className="mt-3 whitespace-pre-wrap break-words text-sm text-slate-600">{req.reason}</p><div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3"><span className="text-xs text-slate-500">{req.approvalSteps.filter((s) => s.status === 'approved').length}/{req.approvalSteps.length} {isRtl ? 'موافقات' : 'approved'}</span>{req.status !== 'cancelled' && req.status !== 'approved' && <button type="button" onClick={() => void cancelRequest(req.id)} className="rounded-lg px-2 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50">{t('cancel')}</button>}</div>
+          {renderRejectionNotes(req)}
         </article>)}</div> : <div className="rounded-2xl border border-dashed border-amber-200 bg-white px-5 py-12 text-center"><Clock className="mx-auto h-7 w-7 text-amber-400" /><p className="mt-3 text-sm font-semibold text-slate-700">{isRtl ? 'لا توجد أذونات حتى الآن' : 'No permissions yet'}</p></div>}
       </section>}
 
@@ -411,6 +443,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                               </div>
                             ))}
                           </div>
+                          {renderRejectionNotes(req)}
                         </td>
                         <td className="p-3 whitespace-nowrap">
                           <span
@@ -484,6 +517,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                 const currentApprovalStep = req.approvalSteps.find((step) => step.approverId === currentUser.id);
 
                 const notes = approvalNotes[req.id] || '';
+                const savingDecision = approvingRequestIds.includes(req.id);
                 const approvedCount = req.approvalSteps.filter((step) => step.status === 'approved').length;
                 const rejectedCount = req.approvalSteps.filter((step) => step.status === 'rejected').length;
                 const pendingCount = req.approvalSteps.length - approvedCount - rejectedCount;
@@ -549,23 +583,27 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                     {/* Action Controls for Approvers */}
                     {!isRequester && currentApprovalStep ? (
                       <div className="space-y-2 pt-2 border-t border-slate-100">
-                        <input
-                          type="text"
-                          placeholder={isRtl ? 'ملاحظات الموافقة أو الرفض...' : 'Signatory remarks or reason...'}
+                        <label htmlFor={`approval-note-${req.id}`} className="block text-xs font-semibold text-slate-700 dark:text-slate-200">{isRtl ? 'تعليق للموظف — مطلوب عند الرفض' : 'Comment for the employee — required when rejecting'}</label>
+                        <textarea
+                          id={`approval-note-${req.id}`}
+                          rows={3}
+                          maxLength={1000}
+                          disabled={savingDecision}
+                          placeholder={isRtl ? 'اكتب سبب الرفض أو ملاحظتك على الطلب…' : 'Add the rejection reason or your comments…'}
                           value={notes}
                           onChange={(e) =>
                             setApprovalNotes({ ...approvalNotes, [req.id]: e.target.value })
                           }
-                          className="w-full p-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
+                          className="w-full resize-y p-3 rounded-xl bg-slate-50 border border-slate-200 text-sm leading-6 text-slate-900 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                         />
 
                         <div className="flex gap-2 mb-2">
-                          <button onClick={() => void actOnLeave(req.id, currentApprovalStep.approverId, 'approved', notes)} className="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shadow-xs">
-                            {currentApprovalStep.status === 'rejected'
+                          <button disabled={savingDecision} onClick={() => void actOnLeave(req.id, currentApprovalStep.approverId, 'approved', notes)} className="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shadow-xs disabled:cursor-wait disabled:opacity-60">
+                            {savingDecision ? (isRtl ? 'جارٍ حفظ القرار…' : 'Saving decision…') : currentApprovalStep.status === 'rejected'
                               ? (isRtl ? 'إلغاء الرفض والموافقة' : 'Reverse rejection and approve')
                               : (isRtl ? `اعتماد بصفتي ${users.find((user) => user.id === currentApprovalStep.approverId)?.nameEn || currentApprovalStep.approverName}` : `Approve as ${users.find((user) => user.id === currentApprovalStep.approverId)?.nameEn || currentApprovalStep.approverName}`)}
                           </button>
-                          <button onClick={() => void actOnLeave(req.id, currentApprovalStep.approverId, 'rejected', notes)} className="px-3 py-2 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold text-[11px]">
+                          <button disabled={savingDecision} onClick={() => void actOnLeave(req.id, currentApprovalStep.approverId, 'rejected', notes)} className="px-3 py-2 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold text-[11px] disabled:cursor-wait disabled:opacity-60">
                             {currentApprovalStep.status === 'approved' ? (isRtl ? 'سحب الموافقة ورفض' : 'Withdraw approval') : (isRtl ? 'رفض' : 'Reject')}
                           </button>
                         </div>
@@ -592,15 +630,15 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
           {!myBalances.length && <div className="rounded-2xl border border-dashed border-emerald-200 bg-white px-5 py-12 text-center dark:border-emerald-900 dark:bg-slate-900"><Wallet className="mx-auto h-8 w-8 text-emerald-600" /><p className="mt-3 text-sm font-semibold text-slate-700 dark:text-slate-200">{isRtl ? 'لا توجد أرصدة متاحة للعرض حاليًا.' : 'No balances are currently available.'}</p></div>}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {myBalances.map((bal, i) => (
-              <div key={i} className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-2">
-                <span className="text-xs text-slate-500 font-bold uppercase tracking-wider block">
-                  {bal.leaveType} Leave
+              <div key={i} className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
+                <span className="block text-sm font-semibold text-slate-600 dark:text-slate-300">
+                  {t(`leave_${bal.leaveType}` as any)}
                 </span>
                 <div className="flex items-baseline gap-2">
-                  <span className="text-3xl font-black text-slate-900">{bal.remaining}</span>
+                  <span className="text-4xl font-bold tabular-nums text-slate-900 dark:text-white">{bal.remaining}</span>
                   <span className="text-xs text-slate-400">/ {bal.entitlement} {bal.unit}</span>
                 </div>
-                <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                   <div
                     className="bg-blue-600 h-full rounded-full"
                     style={{ width: `${bal.entitlement > 0 ? Math.min(100, Math.max(0, (bal.remaining / bal.entitlement) * 100)) : 0}%` }}
@@ -618,7 +656,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
 
       {/* TAB 4: WFH & FIELD PERMITS */}
       {activeTab === 'wfh_field' && (
-        <div className="rounded-2xl border border-cyan-100 bg-white p-5 sm:p-6 shadow-sm space-y-4 text-xs dark:border-slate-700 dark:bg-slate-900">
+        <div className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 text-xs sm:p-6 dark:border-slate-700 dark:bg-slate-900">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>
               <h3 className="font-bold text-slate-900 text-sm">
@@ -642,7 +680,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
               .map((permit) => {
                 const requester = users.find((u) => u.id === permit.employeeId);
                 return (
-                  <div key={permit.id} className="p-5 rounded-xl border border-cyan-100 bg-cyan-50/40 space-y-3 dark:border-slate-700 dark:bg-slate-800">
+                  <div key={permit.id} className="space-y-4 rounded-lg border border-slate-200 bg-slate-50/50 p-5 dark:border-slate-700 dark:bg-slate-800/50">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-slate-900 dark:text-white">
                         {requester ? (isRtl ? requester.nameAr : requester.nameEn) : permit.employeeId}
@@ -659,6 +697,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                     </div>
                     <p className="text-slate-600 dark:text-slate-300" dir="ltr">{permit.startDate} {permit.endDate !== permit.startDate ? `→ ${permit.endDate}` : ''}</p>
                     <p className="text-slate-700 dark:text-slate-200 text-xs leading-5">{permit.reason}</p>
+                    {renderRejectionNotes(permit)}
                     {permit.externalSiteDetails && (
                       <div className="p-2 bg-white rounded-lg border border-slate-200 text-[11px] space-y-0.5">
                         <p><b>Client:</b> {permit.externalSiteDetails.clientName}</p>

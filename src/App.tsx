@@ -65,10 +65,14 @@ const MainAppContent: React.FC = () => {
     const [kind, itemId] = action.split(':');
     const page: ActivePage = action === 'tasks_my' || action === 'tasks_kanban' ? 'tasks_my'
       : action === 'leaves_requests' ? 'leaves_requests'
+      : action === 'permissions_requests' ? 'permissions_requests'
+      : action === 'leaves_wfh_field' ? 'leaves_wfh_field'
       : action === 'attendance_my' ? 'attendance_my'
       : action === 'kpi_my' ? 'kpi_my'
       : kind === 'task' || kind === 'tasks' ? 'tasks_my'
       : kind === 'leave' || kind === 'leaves' ? 'leaves_requests'
+      : kind === 'permission' || kind === 'permissions' ? 'permissions_requests'
+      : kind === 'remote' ? 'leaves_wfh_field'
       : kind === 'attendance' ? 'attendance_my'
       : kind === 'kpi' ? 'kpi_my'
       : 'dashboard';
@@ -96,7 +100,7 @@ const MainAppContent: React.FC = () => {
   // an administrator who navigates while scrolled down can appear to remain on
   // the previous page even though React has rendered the destination.
   useEffect(() => {
-    mainViewportRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    mainViewportRef.current?.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }, [activePage]);
 
   if (!isAuthenticated) {
@@ -227,7 +231,7 @@ const MainAppContent: React.FC = () => {
 
         {/* Scrollable Viewport */}
         <main ref={mainViewportRef} className="flex-1 overflow-x-hidden overflow-y-auto p-3 sm:p-5 lg:p-8">
-          <div className="platform-view max-w-7xl mx-auto">
+          <div key={activePage} data-page={activePage} className="platform-view max-w-7xl mx-auto">
             <React.Suspense fallback={<div className="grid min-h-64 place-items-center text-sm font-semibold text-slate-500">Loading…</div>}>
               {renderActiveView()}
             </React.Suspense>

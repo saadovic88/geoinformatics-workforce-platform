@@ -305,30 +305,30 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
   return (
     <div className={`bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden ${className}`}>
       {/* Top Header & Controls */}
-      <div className="p-5 border-b border-slate-200/80 bg-gradient-to-r from-slate-900 via-slate-800 to-blue-950 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="border-b border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900 flex flex-col gap-4">
         <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <div className="p-2 rounded-xl bg-blue-500/20 border border-blue-400/30 text-blue-300">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="text-blue-600 dark:text-blue-300">
               <TrendingUp className="w-5 h-5" />
             </div>
-            <h2 className="text-base font-bold text-white">
-              {isRtl ? 'تحليل اتجاه أداء الفريق عبر الربع سنوي' : 'Team Performance Quarterly Trend Visualizer'}
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+              {isRtl ? 'أداء الفريق خلال الربع' : 'Quarterly team performance'}
             </h2>
-            <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-mono font-bold border border-emerald-400/30">
+            <span className="border-s border-slate-300 ps-3 text-xs font-mono text-slate-600 dark:border-slate-600 dark:text-slate-300">
               {quarter} 2026
             </span>
           </div>
-          <p className="text-xs text-slate-300">
+          <p className="text-xs leading-5 text-slate-600 dark:text-slate-300">
             {isRtl
-              ? 'مخطط بياني خطي تفاعلي يجمع البيانات الشهرية لمقارنة مسار أداء أعضاء الفريق ومعدلات التطور خلال أشهر الربع الحالي.'
-              : 'Interactive line chart aggregating monthly KPI trajectories to compare team performance across the current quarter.'}
+              ? 'قارن النتائج حسب الموظف أو القسم أو محور التقييم.'
+              : 'Compare results by employee, department, or performance pillar.'}
           </p>
         </div>
 
         {/* Toolbar Controls */}
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Quarter Selector */}
-          <div className="flex bg-slate-800/80 p-1 rounded-xl border border-slate-700 text-xs font-semibold">
+          <div className="flex bg-slate-100 p-1 rounded-lg border border-slate-200 dark:border-slate-700 dark:bg-slate-800 text-xs font-semibold">
             {(['Q1', 'Q2', 'Q3', 'Q4'] as QuarterType[]).map((q) => (
               <button
                 key={q}
@@ -336,7 +336,7 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
                 className={`px-2.5 py-1 rounded-lg transition ${
                   quarter === q
                     ? 'bg-blue-600 text-white shadow-xs font-bold'
-                    : 'text-slate-300 hover:text-white'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                 }`}
               >
                 {q}
@@ -345,13 +345,13 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
           </div>
 
           {/* Aggregation Mode Selector */}
-          <div className="flex bg-slate-800/80 p-1 rounded-xl border border-slate-700 text-xs font-semibold">
+          <div className="flex bg-slate-100 p-1 rounded-lg border border-slate-200 dark:border-slate-700 dark:bg-slate-800 text-xs font-semibold">
             <button
               onClick={() => setAggregationMode('members')}
               className={`px-3 py-1 rounded-lg transition flex items-center gap-1.5 ${
                 aggregationMode === 'members'
                   ? 'bg-blue-600 text-white shadow-xs font-bold'
-                  : 'text-slate-300 hover:text-white'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
               }`}
             >
               <Users className="w-3.5 h-3.5" />
@@ -362,7 +362,7 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
               className={`px-3 py-1 rounded-lg transition flex items-center gap-1.5 ${
                 aggregationMode === 'departments'
                   ? 'bg-blue-600 text-white shadow-xs font-bold'
-                  : 'text-slate-300 hover:text-white'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
               }`}
             >
               <Building className="w-3.5 h-3.5" />
@@ -373,7 +373,7 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
               className={`px-3 py-1 rounded-lg transition flex items-center gap-1.5 ${
                 aggregationMode === 'pillars'
                   ? 'bg-blue-600 text-white shadow-xs font-bold'
-                  : 'text-slate-300 hover:text-white'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
@@ -385,7 +385,7 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
           <select
             value={selectedDept}
             onChange={(e) => setSelectedDept(e.target.value)}
-            className="p-1.5 px-3 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white font-semibold focus:outline-hidden focus:border-blue-500"
+            className="min-h-10 px-3 rounded-lg bg-white border border-slate-300 text-xs text-slate-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 font-semibold focus:outline-hidden focus:border-blue-500"
           >
             <option value="all">{isRtl ? 'كافة الأقسام' : 'All Departments'}</option>
             <option value="gis">{isRtl ? 'نظم المعلومات الجغرافية' : 'GIS Department'}</option>

@@ -83,23 +83,20 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNaviga
   return (
     <div className="space-y-8">
       {/* Executive Header */}
-      <div className="bg-white rounded-xl p-6 sm:p-7 border border-slate-200/80 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
+      <div className="flex flex-col items-start justify-between gap-5 border-b border-slate-200 pb-6 dark:border-slate-700 md:flex-row md:items-center">
         <div className="space-y-1.5">
           <div className="flex items-center gap-2.5">
-            <span className="px-3 py-1 rounded-xl bg-slate-900 text-white text-[11px] font-bold uppercase tracking-wider">
+            <span className="text-xs font-semibold text-blue-700 dark:text-blue-300">
               {isRtl ? 'الإدارة العليا' : 'Executive Overview'}
             </span>
-            <span className="text-xs text-slate-500 font-medium">
-              {isRtl ? 'لوحة تحكم د. محمد بدوي والشركاء المؤسسين' : 'Dr. Mohamed Badawy & Co-Founders Dashboard'}
-            </span>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            {isRtl ? 'لوحة القيادة التنفيذية لمؤسسة الجيوانفورماتكس' : 'Executive Workforce & Operations Dashboard'}
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+            {isRtl ? 'نظرة على أعمال الشركة' : 'Company overview'}
           </h1>
           <p className="text-xs text-slate-500 max-w-2xl leading-relaxed">
             {isRtl
               ? 'تابع الحضور والمهام ومؤشرات الأداء.'
-              : 'Holistic workforce oversight: spatial geofence attendance, divisional KPIs, and department-owned leave approvals.'}
+              : 'Attendance, tasks and team performance.'}
           </p>
         </div>
 
@@ -123,58 +120,58 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNaviga
 
       {['badr.ibrahim@geoinformatics.com', 'amr.soghayar@geoinformatics.com'].includes(currentUser.email.toLowerCase()) && <DailyAttendanceCard onOpenCheckOutModal={onOpenCheckOutModal} />}
       {/* KPI Stats Grid */}
-      <div className="grid grid-cols-1 min-[380px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 dark:border-slate-700 dark:bg-slate-700 min-[380px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
         {/* Total Workforce */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all duration-200">
-          <span className="text-xs text-slate-500 font-semibold uppercase tracking-wider block mb-2">{isRtl ? 'إجمالي الموظفين' : 'Total Staff'}</span>
+        <div className="bg-white p-5 dark:bg-slate-900">
+          <span className="text-xs text-slate-500 font-medium block mb-2">{isRtl ? 'إجمالي الموظفين' : 'Total Staff'}</span>
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{totalEmployees}</span>
+            <span className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">{totalEmployees}</span>
             <span className="text-xs text-slate-400 font-medium">{isRtl ? 'نشط' : 'active'}</span>
           </div>
         </div>
 
         {/* Present Inside Geofence */}
-        <div className="bg-emerald-50/70 p-5 rounded-xl border border-emerald-200/80 shadow-xs hover:shadow-md transition-all duration-200">
-          <span className="text-xs text-emerald-800 font-semibold uppercase tracking-wider block mb-2">{isRtl ? 'داخل المقر' : 'Inside Zone'}</span>
+        <div className="bg-white p-5 dark:bg-slate-900">
+          <span className="text-xs text-emerald-800 font-medium block mb-2">{isRtl ? 'داخل المقر' : 'Inside Zone'}</span>
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-black text-emerald-700 tracking-tight">{presentInsideCount}</span>
+            <span className="text-2xl sm:text-3xl font-bold text-emerald-700 tracking-tight">{presentInsideCount}</span>
             <span className="text-xs text-emerald-600 font-medium">{isRtl ? 'موظفاً' : 'staff'}</span>
           </div>
         </div>
 
         {/* Remote / Field Approved */}
-        <div className="bg-blue-50/70 p-5 rounded-xl border border-blue-200/80 shadow-xs hover:shadow-md transition-all duration-200">
-          <span className="text-xs text-blue-800 font-semibold uppercase tracking-wider block mb-2">{isRtl ? 'عمل عن بُعد' : 'Remote / Field'}</span>
+        <div className="bg-white p-5 dark:bg-slate-900">
+          <span className="text-xs text-blue-800 font-medium block mb-2">{isRtl ? 'عمل عن بُعد' : 'Remote / Field'}</span>
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-black text-blue-700 tracking-tight">{remoteFieldCount}</span>
+            <span className="text-2xl sm:text-3xl font-bold text-blue-700 tracking-tight">{remoteFieldCount}</span>
             <span className="text-xs text-blue-600 font-medium">{isRtl ? 'معتمد' : 'approved'}</span>
           </div>
         </div>
 
         {/* Outside Zone Review */}
-        <div className="bg-amber-50/70 p-5 rounded-xl border border-amber-200/80 shadow-xs hover:shadow-md transition-all duration-200">
-          <span className="text-xs text-amber-800 font-semibold uppercase tracking-wider block mb-2">{isRtl ? 'خارج النطاق' : 'Outside Zone'}</span>
+        <div className="bg-white p-5 dark:bg-slate-900">
+          <span className="text-xs text-amber-800 font-medium block mb-2">{isRtl ? 'خارج النطاق' : 'Outside Zone'}</span>
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-black text-amber-700 tracking-tight">{outsideReviewCount}</span>
+            <span className="text-2xl sm:text-3xl font-bold text-amber-700 tracking-tight">{outsideReviewCount}</span>
             <span className="text-xs text-amber-600 font-medium">{isRtl ? 'مراجعة' : 'review'}</span>
           </div>
           {unknownLocationCount > 0 && <div className="mt-2 text-xs text-slate-600">{isRtl ? `الموقع غير متاح: ${unknownLocationCount}` : `Location unavailable: ${unknownLocationCount}`}</div>}
         </div>
 
         {/* On Leave */}
-        <div className="bg-purple-50/70 p-5 rounded-xl border border-purple-200/80 shadow-xs hover:shadow-md transition-all duration-200">
-          <span className="text-xs text-purple-800 font-semibold uppercase tracking-wider block mb-2">{isRtl ? 'في إجازة' : 'On Leave'}</span>
+        <div className="bg-white p-5 dark:bg-slate-900">
+          <span className="text-xs text-purple-800 font-medium block mb-2">{isRtl ? 'في إجازة' : 'On Leave'}</span>
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-black text-purple-700 tracking-tight">{onLeaveCount}</span>
+            <span className="text-2xl sm:text-3xl font-bold text-purple-700 tracking-tight">{onLeaveCount}</span>
             <span className="text-xs text-purple-600 font-medium">{isRtl ? 'إجازة' : 'vacation'}</span>
           </div>
         </div>
 
         {/* Overtime Total */}
-        <div className="bg-slate-900 text-white p-5 rounded-xl shadow-xs hover:shadow-md transition-all duration-200">
-          <span className="text-xs text-slate-300 font-semibold uppercase tracking-wider block mb-2">{isRtl ? 'ساعات إضافية' : 'Overtime'}</span>
+        <div className="bg-white p-5 dark:bg-slate-900">
+          <span className="mb-2 block text-xs font-semibold text-slate-500 dark:text-slate-400">{isRtl ? 'ساعات إضافية' : 'Overtime'}</span>
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-black text-white tracking-tight">{totalOvertime.toFixed(1)}</span>
+            <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">{totalOvertime.toFixed(1)}</span>
             <span className="text-xs text-slate-400 font-medium">{isRtl ? 'ساعة' : 'hours'}</span>
           </div>
         </div>
@@ -185,7 +182,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNaviga
         {/* Left 2 Cols: Department Health & Performance */}
         <div className={`${isFullAccessUser ? 'lg:col-span-2' : ''} space-y-6`}>
           {/* Department Breakdown */}
-          <div className="bg-white rounded-xl p-4 sm:p-6 border border-slate-200/80 shadow-xs hover:shadow-md transition-all duration-200 space-y-5">
+          <div className="bg-white rounded-xl p-4 sm:p-6 border border-slate-200/80 shadow-xs transition-colors space-y-5">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <h2 className="font-bold text-slate-900 text-base tracking-tight">
                 {isRtl ? 'مؤشرات الأداء والحضور حسب الأقسام' : 'Department Workforce & KPI Benchmarks'}
@@ -210,7 +207,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNaviga
                       </div>
                       <div className="flex items-center gap-3 text-xs">
                         <span className="text-slate-500 font-medium">{deptUsers.length} {isRtl ? 'أعضاء' : 'members'}</span>
-                        <span className="font-black text-blue-900 bg-blue-100 px-2.5 py-0.5 rounded-lg">
+                        <span className="font-bold text-blue-900 bg-blue-100 px-2.5 py-0.5 rounded-lg">
                           KPI: {avgKpi === null ? (isRtl ? 'غير متاح' : 'Not available') : `${avgKpi}%`}
                         </span>
                       </div>
@@ -227,7 +224,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNaviga
           </div>
 
           {/* Active Spatial Tasks Progress */}
-          <div className="bg-white rounded-xl p-4 sm:p-6 border border-slate-200/80 shadow-xs hover:shadow-md transition-all duration-200 space-y-5">
+          <div className="bg-white rounded-xl p-4 sm:p-6 border border-slate-200/80 shadow-xs transition-colors space-y-5">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <h2 className="font-bold text-slate-900 text-base tracking-tight">
                 {isRtl ? 'أبرز مشاريع ومهام الاستشعار و GIS' : 'High-Priority GIS & Earth Observation Projects'}
@@ -248,7 +245,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNaviga
                     <span className="text-slate-500 text-xs block">{task.projectName}</span>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="font-black text-blue-700 text-sm">{task.progressPercent}%</span>
+                    <span className="font-bold text-blue-700 text-sm">{task.progressPercent}%</span>
                     <span
                       className={`px-2.5 py-1 rounded-lg font-bold text-[11px] ${
                         task.status === 'completed'
@@ -269,7 +266,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNaviga
 
         {/* Right Col: Department-owned approvals queue */}
         {isFullAccessUser && <div className="space-y-6">
-          <div className="bg-white rounded-xl p-4 sm:p-6 border border-slate-200/80 shadow-xs hover:shadow-md transition-all duration-200 space-y-5">
+          <div className="bg-white rounded-xl p-4 sm:p-6 border border-slate-200/80 shadow-xs transition-colors space-y-5">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-5 h-5 text-emerald-600" />

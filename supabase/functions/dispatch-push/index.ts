@@ -59,9 +59,9 @@ Deno.serve(async (request) => {
   webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
   const payload = JSON.stringify({
     title: notification.titleEn || 'Geoinformatics',
-    body: notification.messageEn || '',
+    body: String(notification.messageEn || '').slice(0, 240),
     titleAr: notification.titleAr || '',
-    bodyAr: notification.messageAr || '',
+    bodyAr: String(notification.messageAr || '').slice(0, 240),
     actionUrl: notification.actionUrl || '/',
     notificationId,
   });

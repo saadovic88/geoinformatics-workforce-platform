@@ -84,16 +84,16 @@ export const GeofenceSettingsView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+      <div className="flex flex-col items-stretch justify-between gap-4 border-b border-slate-200 pb-5 dark:border-slate-700 md:flex-row md:items-center">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <MapPin className="w-5 h-5 text-emerald-600" />
-            <h1 className="text-xl font-bold text-slate-900">{t('navGeofenceSettings')}</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{t('navGeofenceSettings')}</h1>
           </div>
           <p className="text-xs text-slate-500">
             {isRtl
-              ? 'تحديد إحداثيات مقر الشركة ونصف قطر النطاق الجغرافي (500 متر افتراضياً) والتحكم بالمناطق المعتمدة.'
-              : 'Interactive GIS geofence configuration, 500-meter threshold validation, and multi-zone support.'}
+              ? 'مواقع الشركة وحدود نطاق الحضور لكل مقر.'
+              : 'Company locations and attendance boundaries for each office.'}
           </p>
         </div>
 
@@ -134,9 +134,9 @@ export const GeofenceSettingsView: React.FC = () => {
       </div>
 
       {/* Main Grid: Interactive Map + Configuration Form */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
         {/* Map View */}
-        <div className="lg:col-span-2 bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-3">
+        <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900 lg:col-span-2 sm:p-5">
           <div className="flex items-center justify-between">
             <h3 className="font-bold text-slate-800 text-xs">
               {t('dragOrClickMap')}

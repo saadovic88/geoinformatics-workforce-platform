@@ -457,7 +457,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
         type="button"
         key={task.id}
         onClick={() => openTask(task.id)}
-        className="group w-full rounded-xl border border-slate-200 bg-white p-4 text-start shadow-sm transition hover:border-blue-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+        className="group w-full rounded-lg border border-slate-200 bg-white p-4 text-start transition-colors hover:border-blue-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-blue-500"
       >
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <span
@@ -528,18 +528,18 @@ export const TasksView: React.FC<TasksViewProps> = ({
   ];
 
   return (
-    <section dir={isRtl ? "rtl" : "ltr"} className="space-y-4 text-slate-900">
-      <header className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-blue-900/60 bg-gradient-to-br from-slate-950 to-blue-950 px-5 py-5 text-white sm:px-6 sm:py-6">
+    <section dir={isRtl ? "rtl" : "ltr"} className="space-y-5 text-slate-900 dark:text-slate-100">
+      <header className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+        <div className="border-b border-slate-200 px-5 py-5 sm:px-6 dark:border-slate-700">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <div className="flex items-center gap-2">
-                <CheckSquare2 className="h-5 w-5 text-blue-400" />
-                <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
+                <span className="grid h-10 w-10 place-items-center rounded-lg bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300"><CheckSquare2 className="h-5 w-5" /></span>
+                <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
                   {initialViewMode === 'kanban' ? c('لوحة متابعة المهام', 'Task board') : filterScope === 'team' ? c('مهام الفريق', 'Team tasks') : c('مهامي المكلف بها', 'My assigned tasks')}
                 </h1>
               </div>
-              <p className="mt-1 text-xs text-slate-300">
+              <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">
                 {c(
                   "تابع مهامك وتقدم العمل من مكان واحد.",
                   "Follow tasks and progress in one place.",
@@ -554,7 +554,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                     setFeedback("");
                     setShowCreate(true);
                   }}
-                  className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:bg-blue-600 dark:hover:bg-blue-500"
                 >
                   <Plus className="h-4 w-4" />
                   {c("إنشاء مهمة", "Create task")}
@@ -563,7 +563,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
             </div>
           </div>
         </div>
-        <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="grid gap-3 border-b border-slate-100 bg-slate-50/60 p-4 sm:grid-cols-[minmax(0,1fr)_auto] dark:border-slate-700 dark:bg-slate-950/30">
           <label className="relative">
             <Search
               className={`absolute top-2.5 h-4 w-4 text-slate-400 ${isRtl ? "right-3" : "left-3"}`}
@@ -658,7 +658,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
         </div>
       </header>
       {viewMode !== "insights" && (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-slate-200 bg-white sm:grid-cols-4 dark:border-slate-700 dark:bg-slate-900">
           {[
             {
               label: c("قيد المتابعة", "Active"),
@@ -683,9 +683,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
           ].map((metric) => (
             <div
               key={metric.label}
-              className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm"
+              className="border-e border-slate-100 px-5 py-4 last:border-e-0 dark:border-slate-700"
             >
-              <p className="text-xs font-medium text-slate-500">{metric.label}</p>
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">{metric.label}</p>
               <p className={`mt-1 text-2xl font-bold tabular-nums ${metric.className}`}>
                 {metric.value}
               </p>
@@ -724,9 +724,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
             return (
               <section
                 key={column}
-                className="min-w-0 rounded-2xl border border-slate-200 bg-slate-100/70 p-2.5"
+                className="min-w-0 rounded-xl border border-slate-200 bg-slate-100/70 p-3 dark:border-slate-700 dark:bg-slate-950/40"
               >
-                <header className="mb-2 flex items-center justify-between px-1">
+                <header className="mb-3 flex items-center justify-between border-b border-slate-200 px-1 pb-3 dark:border-slate-700">
                   <span className="text-xs font-bold">
                     {c(meta.ar, meta.en)}
                   </span>
@@ -740,20 +740,20 @@ export const TasksView: React.FC<TasksViewProps> = ({
           })}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-b border-slate-100 bg-slate-50 px-3 py-2 text-[10px] font-bold text-slate-500 sm:grid-cols-[minmax(0,2fr)_minmax(130px,1fr)_110px_100px]">
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3 text-xs font-semibold text-slate-600 sm:grid-cols-[minmax(0,2fr)_minmax(130px,1fr)_110px_100px] dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300">
             <span>{c("المهمة", "Task")}</span>
             <span className="hidden sm:block">{c("المكلّف", "Assignee")}</span>
             <span className="hidden sm:block">{c("المرحلة", "Stage")}</span>
             <span>{c("الاستحقاق", "Due")}</span>
           </div>
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-slate-100 dark:divide-slate-700">
             {visibleTasks.map((task) => (
               <button
                 type="button"
                 key={task.id}
                 onClick={() => openTask(task.id)}
-                className="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-3 p-4 text-start transition hover:bg-blue-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-blue-500 sm:grid-cols-[minmax(0,2fr)_minmax(130px,1fr)_110px_100px]"
+                className="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-3 p-4 text-start transition-colors hover:bg-blue-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-blue-500 sm:grid-cols-[minmax(0,2fr)_minmax(130px,1fr)_110px_100px] dark:hover:bg-slate-800/70"
               >
                 <div>
                   <p className="truncate text-sm font-bold">{task.title}</p>

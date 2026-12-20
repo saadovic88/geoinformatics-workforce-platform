@@ -79,11 +79,11 @@ export const RolesPermissionsView: React.FC = () => {
     <div className="space-y-6">
       {isFullAccessUser && <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">{isRtl ? 'علامات الإدارة تبين صلاحيات واجهة النظام، وليست موافقة على كل إجراء: الاعتمادات والمهام والتقييمات تخضع لمسار كل موظف. حذف السجلات محظور.' : 'Administrator checks show interface access and do not grant every action: approvals, tasks and evaluations follow employee-specific rules. Record deletion is blocked.'}</div>}
       {/* Header */}
-      <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+      <div className="flex flex-col items-stretch justify-between gap-4 border-b border-slate-200 pb-5 dark:border-slate-700 md:flex-row md:items-center">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <Lock className="w-5 h-5 text-blue-600" />
-            <h1 className="text-xl font-bold text-slate-900">{t('roleMatrixTitle')}</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{t('roleMatrixTitle')}</h1>
           </div>
           <p className="text-xs text-slate-500">
             {isRtl
@@ -110,27 +110,18 @@ export const RolesPermissionsView: React.FC = () => {
       )}
 
       {/* Role Selection Dropdown / Pills */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {roles.map((r) => (
-          <button
-            key={r.id}
-            onClick={() => setSelectedRole(r.id)}
-            className={`px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition ${
-              selectedRole === r.id
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-            }`}
-          >
-            {isRtl ? r.nameAr : r.nameEn}
-          </button>
-        ))}
-      </div>
+      <label className="block max-w-xl text-sm font-semibold text-slate-700 dark:text-slate-300">
+        {isRtl ? 'اختر الدور الوظيفي' : 'Select a role'}
+        <select value={selectedRole} onChange={(event) => setSelectedRole(event.target.value as RoleId)} className="mt-2 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:border-slate-600 dark:bg-slate-900 dark:text-white dark:focus:ring-blue-900">
+          {roles.map((role) => <option key={role.id} value={role.id}>{isRtl ? role.nameAr : role.nameEn}</option>)}
+        </select>
+      </label>
 
       {/* Permissions Matrix Grid */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
         <div className="p-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
           <span className="font-bold text-slate-900 text-xs">
-            {isRtl ? 'تحديد الصلاحيات للدور: ' : 'Configuring Permissions for: '}
+            {isRtl ? 'صلاحيات الدور: ' : 'Role permissions: '}
             <b className="text-blue-700 uppercase font-mono">{selectedRole.replace('_', ' ')}</b>
           </span>
           <span className="text-[11px] text-slate-400">

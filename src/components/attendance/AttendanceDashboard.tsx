@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../i18n/LanguageContext';
@@ -42,6 +42,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
   const [searchEmployee, setSearchEmployee] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [employeeFilter, setEmployeeFilter] = useState('all');
+  const [selectedDay, setSelectedDay] = useState(companyDate);
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [selectedException, setSelectedException] = useState<AttendanceRecord | null>(null);
@@ -68,13 +69,6 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
     if (record.locationVerification && primaryZone) return Math.round(calculateHaversineDistanceMeters(record.locationVerification.latitude, record.locationVerification.longitude, primaryZone.latitude, primaryZone.longitude));
     return record.distanceMeters;
   };
-  const points = useMemo(() => scope !== 'team' || !canViewLocationTelemetry ? [] : attendanceRecords.filter((record) => record.date === companyDate() && ((record.checkInLatitude != null && record.checkInLongitude != null) || record.locationVerification)).map((record) => {
-    const employee = users.find((user) => user.id === record.employeeId);
-    const distance = recordDistance(record);
-    const later = record.checkInLatitude == null || record.checkInLongitude == null;
-    return { id: record.id, latitude: later ? record.locationVerification!.latitude : record.checkInLatitude!, longitude: later ? record.locationVerification!.longitude : record.checkInLongitude!, label: employee ? (isRtl ? employee.nameAr : employee.nameEn) : record.employeeId, detail: `${later ? `${isRtl ? 'تحقق لاحق' : 'Later verification'} ${new Date(record.locationVerification!.capturedAt).toLocaleString(isRtl ? 'ar-EG' : 'en-GB')}` : record.checkInTime} · ${distance == null ? (isRtl ? 'المسافة غير متاحة' : 'Distance unavailable') : `${distance} m`}` };
-  }), [attendanceRecords, users, geofenceZones, scope, canViewLocationTelemetry, isRtl]);
-
   const filteredRecords = visibleRecords.filter((rec) => {
     const emp = users.find((u) => u.id === rec.employeeId);
     const matchesSearch =
@@ -83,8 +77,20 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
       emp?.nameAr.includes(searchEmployee) ||
       emp?.employeeCode.toLowerCase().includes(searchEmployee.toLowerCase());
     const matchesStatus = statusFilter === 'all' || (statusFilter === 'location_unknown' ? isAttendanceLocationUnknown(rec) : !isAttendanceLocationUnknown(rec) && displayedAttendanceStatus(rec, geofenceZones) === statusFilter);
-    return matchesSearch && matchesStatus && (employeeFilter === 'all' || rec.employeeId === employeeFilter) && (!fromDate || rec.date >= fromDate) && (!toDate || rec.date <= toDate);
+    return matchesSearch && matchesStatus && (employeeFilter === 'all' || rec.employeeId === employeeFilter) && (!selectedDay || rec.date === selectedDay) && (!fromDate || rec.date >= fromDate) && (!toDate || rec.date <= toDate);
   });
+  const points = scope !== 'team' || !canViewLocationTelemetry ? [] : filteredRecords.filter((record) =>
+    (record.checkInLatitude != null && record.checkInLongitude != null) || record.locationVerification
+  ).map((record) => {
+    const employee = users.find((user) => user.id === record.employeeId);
+    const distance = recordDistance(record);
+    const later = record.checkInLatitude == null || record.checkInLongitude == null;
+    return { id: record.id, latitude: later ? record.locationVerification!.latitude : record.checkInLatitude!, longitude: later ? record.locationVerification!.longitude : record.checkInLongitude!, label: employee ? (isRtl ? employee.nameAr : employee.nameEn) : record.employeeId, detail: `${record.date} · ${later ? `${isRtl ? 'تحقق لاحق' : 'Later verification'} ${new Date(record.locationVerification!.capturedAt).toLocaleString(isRtl ? 'ar-EG' : 'en-GB')}` : record.checkInTime} · ${distance == null ? (isRtl ? 'المسافة غير متاحة' : 'Distance unavailable') : `${distance} m`}` };
+  });
+  const chooseDay = (day: string) => { setSelectedDay(day); setFromDate(''); setToDate(''); };
+  const previousDay = new Date(`${companyDate()}T12:00:00Z`);
+  previousDay.setUTCDate(previousDay.getUTCDate() - 1);
+  const yesterday = previousDay.toISOString().slice(0, 10);
 
   const handleExportAttendance = () => {
     const headers = [
@@ -129,12 +135,12 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+      <div className="flex flex-col items-stretch justify-between gap-4 border-b border-slate-200 pb-5 dark:border-slate-700 md:flex-row md:items-center">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <Clock className="w-5 h-5 text-blue-600" />
-            <h1 className="text-xl font-bold text-slate-900">{scope === 'team' ? (isRtl ? 'حضور الفريق' : 'Team attendance') : (isRtl ? 'حضوري وانصرافي' : 'My attendance')}</h1>
-            <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-bold">
+            <Clock className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{scope === 'team' ? (isRtl ? 'حضور الفريق' : 'Team attendance') : (isRtl ? 'حضوري وانصرافي' : 'My attendance')}</h1>
+            <span className="border-s border-slate-300 ps-3 text-xs font-semibold tabular-nums text-slate-500 dark:border-slate-600 dark:text-slate-400">
               {filteredRecords.length} {isRtl ? 'سجلاً' : 'Records'}
             </span>
           </div>
@@ -183,12 +189,12 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
 
         <LeafletMap
           zones={geofenceZones}
-          userLat={scope === 'my' ? todayAttendance?.checkInLatitude : undefined}
-          userLon={scope === 'my' ? todayAttendance?.checkInLongitude : undefined}
+          userLat={scope === 'my' ? filteredRecords[0]?.checkInLatitude ?? filteredRecords[0]?.locationVerification?.latitude : undefined}
+          userLon={scope === 'my' ? filteredRecords[0]?.checkInLongitude ?? filteredRecords[0]?.locationVerification?.longitude : undefined}
           attendancePoints={points}
           height="280px"
         />
-        {scope === 'team' && <p className="text-xs text-slate-500">{isRtl ? `النقاط تعرض موقع الحضور أو تحققًا لاحقًا موضحًا بوقته، وليست تتبعًا مباشرًا. المواقع المتاحة اليوم: ${points.length}.` : `Points show check-in locations or separately timed later verifications, not live tracking. Available today: ${points.length}.`}</p>}
+        {scope === 'team' && <p className="text-xs text-slate-500">{isRtl ? `مواقع السجلات المطابقة للفلاتر: ${points.length}. كل نقطة مرتبطة بتاريخ السجل ووقت تحديد الموقع.` : `Locations matching your filters: ${points.length}. Each point includes its record date and capture time.`}</p>}
       </div>}
 
       {/* Filter and Search Bar */}
@@ -224,10 +230,11 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
       </div>
 
       <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-end gap-2"><label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">{isRtl ? 'يوم محدد' : 'Specific day'}<input type="date" value={selectedDay} onChange={(e) => chooseDay(e.target.value)} className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm" /></label><button type="button" onClick={() => chooseDay(companyDate())} aria-pressed={selectedDay === companyDate()} className={`min-h-10 rounded-lg border px-3 text-xs font-semibold transition-colors ${selectedDay === companyDate() ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800'}`}>{isRtl ? 'اليوم' : 'Today'}</button><button type="button" onClick={() => chooseDay(yesterday)} aria-pressed={selectedDay === yesterday} className={`min-h-10 rounded-lg border px-3 text-xs font-semibold transition-colors ${selectedDay === yesterday ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800'}`}>{isRtl ? 'أمس' : 'Yesterday'}</button></div>
         {scope === 'team' && <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs font-semibold text-slate-700">{isRtl ? 'الموظف' : 'Employee'}<select value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)} className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm"><option value="all">{isRtl ? 'كل الموظفين' : 'All employees'}</option>{users.filter((user) => allowedEmployeeIds.has(user.id)).map((user) => <option key={user.id} value={user.id}>{isRtl ? user.nameAr : user.nameEn} — {user.employeeCode}</option>)}</select></label>}
-        <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">{isRtl ? 'من تاريخ' : 'From'}<input type="date" value={fromDate} max={toDate || undefined} onChange={(e) => setFromDate(e.target.value)} className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm" /></label>
-        <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">{isRtl ? 'إلى تاريخ' : 'To'}<input type="date" value={toDate} min={fromDate || undefined} onChange={(e) => setToDate(e.target.value)} className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm" /></label>
-        <button type="button" onClick={() => { setEmployeeFilter('all'); setFromDate(''); setToDate(''); setSearchEmployee(''); setStatusFilter('all'); }} className="rounded-lg px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50">{isRtl ? 'مسح الفلاتر' : 'Clear filters'}</button>
+        <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">{isRtl ? 'من تاريخ' : 'From'}<input type="date" value={fromDate} max={toDate || undefined} onChange={(e) => { setSelectedDay(''); setFromDate(e.target.value); }} className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm" /></label>
+        <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">{isRtl ? 'إلى تاريخ' : 'To'}<input type="date" value={toDate} min={fromDate || undefined} onChange={(e) => { setSelectedDay(''); setToDate(e.target.value); }} className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm" /></label>
+        <button type="button" onClick={() => { setEmployeeFilter('all'); setSelectedDay(''); setFromDate(''); setToDate(''); setSearchEmployee(''); setStatusFilter('all'); }} className="rounded-lg px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50">{isRtl ? 'مسح الفلاتر' : 'Clear filters'}</button>
       </div>
 
       {/* Attendance Records Table */}

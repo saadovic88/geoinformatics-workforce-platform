@@ -58,7 +58,7 @@ export const EmployeeDirectory: React.FC = () => {
   };
 
   const filteredUsers = users.filter((u) => {
-    if (u.status !== 'active') return false;
+    if (u.status !== 'active' || u.employeeCode === 'SYS-ADMIN' || u.email.toLowerCase() === 'platform.admin@geoinformatics.invalid') return false;
     const matchesSearch =
       u.nameEn.toLowerCase().includes(searchQuery.toLowerCase()) ||
       u.nameAr.includes(searchQuery) ||
@@ -94,25 +94,24 @@ export const EmployeeDirectory: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5" dir={isRtl ? 'rtl' : 'ltr'}>
       {/* Top Controls */}
-      <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+      <div className="flex flex-col gap-5 border-b border-slate-200 pb-5 dark:border-slate-700 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <Users className="w-5 h-5 text-blue-600" />
-            <h1 className="text-xl font-bold text-slate-900">{isRtl ? 'دليل الموظفين' : 'Employee directory'}</h1>
-            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-bold">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">{isRtl ? 'دليل الموظفين' : 'Employee directory'}</h1>
+            <span className="border-s border-slate-300 ps-3 text-sm tabular-nums text-slate-600 dark:border-slate-600 dark:text-slate-300">
               {filteredUsers.length} {isRtl ? 'موظفاً' : 'Employees'}
             </span>
           </div>
-          <p className="text-xs text-slate-500">
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
             {isRtl
-              ? 'دليل فريق العمل المتكامل لشركة جيوانفورماتكس مع بيانات الاتصال والملفات الوظيفية.'
-              : 'A controlled administrator workspace for selecting and reviewing complete workforce dossiers.'}
+              ? 'ابحث عن زميل، بيانات الاتصال، أو ملف الموظف.'
+              : 'Find a colleague, contact details, or an employee record.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 lg:w-auto">
           <div className="relative flex-1 md:w-64">
             <Search className={`w-4 h-4 text-slate-400 absolute top-2.5 ${isRtl ? 'right-3' : 'left-3'}`} />
             <input
@@ -120,15 +119,16 @@ export const EmployeeDirectory: React.FC = () => {
               placeholder={t('search')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className={`w-full py-2 ${
+              aria-label={isRtl ? 'البحث في دليل الموظفين' : 'Search employee directory'}
+              className={`min-h-11 w-full py-2 ${
                 isRtl ? 'pr-9 pl-3' : 'pl-9 pr-3'
-              } rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium focus:outline-hidden focus:ring-2 focus:ring-blue-500`}
+              } rounded-lg bg-white border border-slate-300 text-sm focus:outline-hidden focus:ring-2 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100`}
             />
           </div>
 
           <button
             onClick={handleExportDirectory}
-            className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-300 transition flex items-center gap-1.5"
+            className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition-colors hover:border-blue-400 hover:text-blue-700 focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:text-blue-300 flex items-center gap-2"
           >
             <Download className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">{t('exportCsv')}</span>
@@ -137,15 +137,16 @@ export const EmployeeDirectory: React.FC = () => {
       </div>
 
       {/* Department Tabs */}
-      <div className="flex items-center gap-1 overflow-x-auto pb-1">
+      <div className="flex items-center gap-1 overflow-x-auto border-b border-slate-200 pb-2 dark:border-slate-700" aria-label={isRtl ? 'الأقسام' : 'Departments'}>
         {departments.map((d) => (
           <button
             key={d.id}
             onClick={() => setSelectedDept(d.id)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition ${
+            aria-pressed={selectedDept === d.id}
+            className={`min-h-10 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
               selectedDept === d.id
-                ? 'bg-blue-600 text-white shadow-xs'
-                : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                ? 'bg-slate-900 text-white dark:bg-blue-600'
+                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
             }`}
           >
             {d.label}
@@ -164,7 +165,7 @@ export const EmployeeDirectory: React.FC = () => {
           return (
             <div
               key={employee.id}
-              className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:shadow-md transition flex flex-col justify-between space-y-4"
+              className="rounded-xl border border-slate-200 bg-white p-5 transition-colors hover:border-blue-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-blue-700 flex flex-col justify-between space-y-4"
             >
               <div className="flex items-start gap-3.5">
                 <div className="relative group shrink-0">
@@ -187,29 +188,26 @@ export const EmployeeDirectory: React.FC = () => {
                     <Camera className="w-2.5 h-2.5" />
                   </button>
                 </div>
-                <div className="flex-1 truncate">
+                <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-[11px] font-mono font-bold text-blue-700">
                       {employee.employeeCode}
                     </span>
-                    <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold">
-                      {isRtl ? employee.jobTitleAr.split(' ')[0] : employee.roleId.replace('_', ' ')}
-                    </span>
                   </div>
-                  <h3 className="font-bold text-slate-900 text-sm truncate">
+                  <h3 className="mt-1 break-words text-base font-bold leading-6 text-slate-900 dark:text-slate-50">
                     {isRtl ? employee.nameAr : employee.nameEn}
                   </h3>
-                  <p className="text-xs text-slate-500 truncate">
+                  <p className="mt-1 break-words text-sm leading-5 text-slate-600 dark:text-slate-300">
                     {isRtl ? employee.jobTitleAr : employee.jobTitleEn}
                   </p>
                 </div>
               </div>
 
               {/* Contact info mini */}
-              <div className="space-y-1.5 text-xs text-slate-600 pt-2 border-t border-slate-100">
+              <div className="space-y-2 text-xs text-slate-600 pt-3 border-t border-slate-100 dark:border-slate-700 dark:text-slate-300">
                 <div className="flex items-center gap-2 truncate">
                   <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span className="truncate">{employee.email}</span>
+                  <span className="truncate" dir="ltr" title={employee.email}>{employee.email}</span>
                 </div>
                 <div className="flex items-center gap-2 truncate">
                   <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -218,17 +216,17 @@ export const EmployeeDirectory: React.FC = () => {
               </div>
 
               {/* Metrics Pills */}
-              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 text-xs">
-                <div className="p-2 bg-slate-50 rounded-lg text-center">
-                  <span className="text-[10px] text-slate-400 block">{isRtl ? 'أحدث KPI' : 'Latest KPI'}</span>
+              <div className="grid grid-cols-[0.7fr_1.3fr] gap-3 border-t border-slate-100 pt-3 text-xs dark:border-slate-700">
+                <div>
+                  <span className="text-xs text-slate-500 dark:text-slate-400 block">{isRtl ? 'أحدث KPI' : 'Latest KPI'}</span>
                   <span className={kpi ? 'font-bold text-blue-900' : 'font-semibold text-slate-400'}>
                     {kpi ? `${kpi.totalScore}%` : (isRtl ? 'غير متاح' : 'No KPI')}
                   </span>
                   {kpi && <span className="block text-[9px] text-slate-400">{kpi.month}/{kpi.year}</span>}
                 </div>
-                <div className="p-2 bg-slate-50 rounded-lg text-center">
-                  <span className="text-[10px] text-slate-400 block">{isRtl ? 'القسم' : 'Department'}</span>
-                  <span className="font-semibold text-slate-700 uppercase text-[10px] truncate block">
+                <div className="border-s border-slate-200 ps-3 dark:border-slate-700">
+                  <span className="text-xs text-slate-500 dark:text-slate-400 block">{isRtl ? 'القسم' : 'Department'}</span>
+                  <span className="mt-1 block break-words text-xs font-semibold leading-5 text-slate-700 dark:text-slate-200">
                     {isRtl ? t(`dept_${employee.departmentId}` as any) : employee.departmentId}
                   </span>
                 </div>
@@ -238,7 +236,7 @@ export const EmployeeDirectory: React.FC = () => {
               <div className="flex items-center gap-1.5 pt-1">
                 <button
                   onClick={() => setSelectedUserForModal(employee)}
-                  className="flex-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition text-center"
+                  className="min-h-10 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 transition-colors hover:border-blue-400 hover:bg-blue-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
                 >
                   <span className="inline-flex items-center justify-center gap-1.5"><ScanSearch className="w-3.5 h-3.5" />{isRtl ? 'تفاصيل الموظف' : 'Employee details'}</span>
                 </button>
@@ -270,6 +268,8 @@ export const EmployeeDirectory: React.FC = () => {
           );
         })}
       </div>
+
+      {filteredUsers.length === 0 && <div className="rounded-xl border border-dashed border-slate-300 px-6 py-12 text-center dark:border-slate-600"><Search className="mx-auto h-7 w-7 text-slate-400" /><h2 className="mt-3 text-base font-semibold text-slate-900 dark:text-slate-100">{isRtl ? 'لا توجد نتائج' : 'No matching employees'}</h2><p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{isRtl ? 'جرّب اسمًا آخر أو اختر قسمًا مختلفًا.' : 'Try a different name or department.'}</p></div>}
 
       {/* Full Profile Modal */}
       <EmployeeProfileModal

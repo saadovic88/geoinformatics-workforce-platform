@@ -29,6 +29,8 @@ import { supabase } from '../lib/supabase';
 import { formatTaskAttachmentSize, safeTaskAttachmentName, taskAttachmentKind, validateTaskAttachment } from '../utils/taskAttachments';
 import { companyDate, companyDateTimeToEpoch, isCompanyDateRange } from '../utils/companyDate';
 import { applyApprovedPermissions, calculateAttendanceHours } from '../utils/attendanceHours';
+import { readCompanyDocuments } from '../lib/companyDocuments';
+import { cacheCompanyValue } from '../utils/browserCache';
 
 interface DataContextType {
   // Attendance
@@ -84,6 +86,8 @@ interface DataContextType {
   refreshCompanyData: () => Promise<{ ok: boolean; message?: string }>;
   isSyncing: boolean;
   lastSyncedAt?: string;
+  saveError?: string;
+  exportUnsavedAndReload: () => Promise<void>;
 }
 
 const DataContext = createContext<DataContextType | undefined>(undefined);
@@ -110,6 +114,21 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [cloudReady, setCloudReady] = useState(() => !supabase);
   const [isSyncing, setIsSyncing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | undefined>();
+  const [saveError, setSaveError] = useState<string | undefined>();
+  const backgroundSaveChain = useRef<Promise<void>>(Promise.resolve());
+  const pendingSaveCount = useRef(0);
+  const localWriteVersion = useRef(0);
+  const failedBackgroundSaves = useRef(new Map<string, () => void>());
+  const failedSaveDrafts = useRef(new Map<string, unknown>());
+  useEffect(() => {
+    const warnBeforeClosing = (event: BeforeUnloadEvent) => {
+      if (!pendingSaveCount.current && !failedBackgroundSaves.current.size) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnBeforeClosing);
+    return () => window.removeEventListener('beforeunload', warnBeforeClosing);
+  }, []);
 
   // Helper to migrate employee IDs from legacy seed data
   const mapLegacyId = (id: string): string => {
@@ -158,6 +177,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   type CloudDocument = { kind: CloudKind; document_id: string; owner_id: string | null; payload: unknown };
   const allCloudKinds: CloudKind[] = ['attendance', 'zone', 'schedule', 'holiday', 'leave_request', 'leave_balance', 'task', 'kpi', 'notification', 'audit'];
   const cloudSnapshots = useRef(new Map<CloudKind, Map<string, string>>());
+  const backgroundConfirmed = useRef(new Map<string, string>());
 
   const createCloudSnapshots = (documents: CloudDocument[]) => {
     const snapshots = new Map<CloudKind, Map<string, string>>();
@@ -174,37 +194,71 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
 
   const rememberCloudDocuments = (documents: CloudDocument[], replaceKinds = true) => {
+    localWriteVersion.current += 1;
     const kinds = new Set(documents.map((document) => document.kind));
     if (replaceKinds) kinds.forEach((kind) => cloudSnapshots.current.set(kind, new Map()));
     documents.forEach((document) => {
+      backgroundConfirmed.current.delete(`${document.kind}:${document.document_id}`);
       const byId = cloudSnapshots.current.get(document.kind) || new Map<string, string>();
       byId.set(document.document_id, JSON.stringify(document.payload));
       cloudSnapshots.current.set(document.kind, byId);
     });
   };
 
-  const persistDocuments = (kind: CloudKind, documents: Array<{ id: string; ownerId: string | null; payload: unknown }>) => {
+  const writeDocumentSafely = async (kind: CloudKind, document: { id: string; ownerId: string | null; payload: unknown }, expected?: string) => {
+    if (!supabase) return { ok: true };
+    const row = { kind, document_id: document.id, owner_id: document.ownerId, payload: document.payload };
+    // Compare the last observed payload atomically in PostgreSQL. A concurrent
+    // RPC or another device must never be overwritten by an older snapshot.
+    const result = expected === undefined
+      ? await supabase.from('company_data_documents').insert(row).select('document_id')
+      : await supabase.from('company_data_documents').update({ owner_id: document.ownerId, payload: document.payload })
+          .eq('kind', kind).eq('document_id', document.id).eq('payload', expected).select('document_id');
+    if (result.error || !result.data?.length) return { ok: false, message: result.error?.message || 'This record changed elsewhere. Your older version was not saved.' };
+    return { ok: true };
+  };
+
+  const persistDocuments = (kind: CloudKind, documents: Array<{ id: string; ownerId: string | null; payload: unknown }>, retrySnapshots?: Map<string, string>) => {
     if (!supabase || !cloudReady || !documents.length) return;
     const snapshot = cloudSnapshots.current.get(kind);
     const changed = documents.filter((document) => snapshot?.get(document.id) !== JSON.stringify(document.payload));
     if (!changed.length) return;
-    void supabase.from('company_data_documents').upsert(
-      changed.map((document) => ({ kind, document_id: document.id, owner_id: document.ownerId, payload: document.payload })),
-      { onConflict: 'kind,document_id' }
-    ).then(({ error }) => {
-      if (error) console.error(`Could not persist ${kind} documents to Supabase`, error.message);
-      else rememberCloudDocuments(changed.map((document) => ({ kind, document_id: document.id, owner_id: document.ownerId, payload: document.payload })), false);
+    const expectedSnapshots = new Map(retrySnapshots || snapshot);
+    pendingSaveCount.current += 1;
+    localWriteVersion.current += 1;
+    // Serial writes preserve the order of local edits. Refresh never replaces
+    // local state while a save is pending or has failed.
+    backgroundSaveChain.current = backgroundSaveChain.current.then(async () => {
+      try {
+        for (const document of changed) {
+          const currentSnapshot = cloudSnapshots.current.get(kind)?.get(document.id);
+          if (currentSnapshot === JSON.stringify(document.payload)) continue;
+          const key = `${kind}:${document.id}`;
+          const previousBackgroundSave = backgroundConfirmed.current.get(key);
+          if (currentSnapshot !== expectedSnapshots.get(document.id) && currentSnapshot !== previousBackgroundSave) throw new Error('A newer version exists; review unsaved changes before retrying.');
+          const result = await writeDocumentSafely(kind, document, currentSnapshot);
+          if (!result.ok) throw new Error(result.message);
+          rememberCloudDocuments([{ kind, document_id: document.id, owner_id: document.ownerId, payload: document.payload }], false);
+          backgroundConfirmed.current.set(key, JSON.stringify(document.payload));
+        }
+        failedBackgroundSaves.current.delete(kind);
+        failedSaveDrafts.current.delete(kind);
+        if (!failedBackgroundSaves.current.size) setSaveError(undefined);
+      } catch {
+        failedBackgroundSaves.current.set(kind, () => persistDocuments(kind, documents, expectedSnapshots));
+        failedSaveDrafts.current.set(kind, documents);
+        setSaveError('Some changes have not been saved. Keep this page open and retry syncing.');
+      } finally { pendingSaveCount.current -= 1; localWriteVersion.current += 1; }
     });
   };
 
   const persistDocumentNow = async (kind: CloudKind, document: { id: string; ownerId: string | null; payload: unknown }) => {
     if (!supabase) return { ok: true };
     if (!cloudReady) return { ok: false, message: 'Company data is still loading. Please try again in a moment.' };
-    const { error } = await supabase.from('company_data_documents').upsert(
-      { kind, document_id: document.id, owner_id: document.ownerId, payload: document.payload },
-      { onConflict: 'kind,document_id' }
-    );
-    if (error) return { ok: false, message: error.message };
+    localWriteVersion.current += 1;
+    const result = await writeDocumentSafely(kind, document, cloudSnapshots.current.get(kind)?.get(document.id));
+    localWriteVersion.current += 1;
+    if (!result.ok) return result;
     rememberCloudDocuments([{ kind, document_id: document.id, owner_id: document.ownerId, payload: document.payload }], false);
     return { ok: true };
   };
@@ -228,17 +282,22 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const refreshCompanyData = async (): Promise<{ ok: boolean; message?: string }> => {
     if (!supabase || !currentUser?.id) return { ok: true };
+    await backgroundSaveChain.current;
+    if (failedBackgroundSaves.current.size) {
+      [...failedBackgroundSaves.current.values()].forEach((retry) => retry());
+      await backgroundSaveChain.current;
+      if (failedBackgroundSaves.current.size) return { ok: false, message: 'Unsaved changes remain. Keep this page open and retry syncing.' };
+    }
     setIsSyncing(true);
-    const { data, error } = await supabase
-      .from('company_data_documents')
-      .select('kind, document_id, owner_id, payload')
-      .eq('is_archived', false);
+    const readVersion = localWriteVersion.current;
+    const { data, error } = await readCompanyDocuments(supabase);
+    const calculated = !error ? await supabase.rpc('get_calculated_leave_balances') : null;
     setIsSyncing(false);
     if (error) {
       console.error('Could not refresh central company data from Supabase', error.message);
-      setCloudReady(true);
       return { ok: false, message: error.message };
     }
+    if (readVersion !== localWriteVersion.current || pendingSaveCount.current || failedBackgroundSaves.current.size) return { ok: false, message: 'Changes are being saved. Try syncing again shortly.' };
     const docs = (data || []) as CloudDocument[];
     allCloudKinds.forEach((kind) => cloudSnapshots.current.set(kind, new Map()));
     rememberCloudDocuments(docs);
@@ -250,9 +309,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setWorkSchedules(byKind('schedule') as WorkSchedule[]);
       setHolidays(byKind('holiday') as Holiday[]);
       setLeaveRequests(byKind('leave_request') as LeaveRequest[]);
-      const calculated = await supabase.rpc('get_calculated_leave_balances');
-      if (!calculated.error && Array.isArray(calculated.data)) setLeaveBalances(calculated.data as LeaveBalance[]);
-      else setLeaveBalances([]);
+      if (calculated && !calculated.error && Array.isArray(calculated.data)) setLeaveBalances(calculated.data as LeaveBalance[]);
       setTasks(byKind('task') as Task[]);
       setKpiRecords(byKind('kpi') as MonthlyKPIRecord[]);
       setNotifications((byKind('notification') as NotificationItem[]).sort((first, second) => Date.parse(second.createdAt) - Date.parse(first.createdAt)));
@@ -265,6 +322,28 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   // Supabase is the source of truth whenever configured. Browser storage is
+  const exportUnsavedAndReload = async () => {
+    if (pendingSaveCount.current || !failedSaveDrafts.current.size) return;
+    const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), drafts: Object.fromEntries(failedSaveDrafts.current) }, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'unsaved-company-changes.json';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    const retainedRetries = new Map(failedBackgroundSaves.current);
+    const retainedDrafts = new Map(failedSaveDrafts.current);
+    failedBackgroundSaves.current.clear();
+    failedSaveDrafts.current.clear();
+    setSaveError(undefined);
+    const result = await refreshCompanyData();
+    if (!result.ok) {
+      failedBackgroundSaves.current = retainedRetries;
+      failedSaveDrafts.current = retainedDrafts;
+      setSaveError(result.message || 'Could not reload saved records. Your unsaved drafts are still available.');
+    }
+  };
+
   // retained strictly as an offline cache, never as the only company record.
   useEffect(() => {
     if (!supabase || !currentUser?.id) return;
@@ -281,15 +360,16 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let cancelled = false;
     let refreshTimer: number | undefined;
     const refreshOperationalInbox = async () => {
-      const { data, error } = await client
-        .from('company_data_documents')
-        .select('kind, document_id, owner_id, payload')
-        .eq('is_archived', false)
-        ;
-      if (cancelled || error || !data) return;
+      if (pendingSaveCount.current || failedBackgroundSaves.current.size) return;
+      const readVersion = localWriteVersion.current;
+      const { data, error } = await readCompanyDocuments(client);
+      if (cancelled || error || !data || readVersion !== localWriteVersion.current || pendingSaveCount.current || failedBackgroundSaves.current.size) return;
       const documents = data as CloudDocument[];
       const nextSnapshots = createCloudSnapshots(documents);
       const changed = changedCloudKinds(nextSnapshots);
+      const calculated = changed.includes('leave_balance') || changed.includes('leave_request')
+        ? await client.rpc('get_calculated_leave_balances') : null;
+      if (cancelled || readVersion !== localWriteVersion.current || pendingSaveCount.current || failedBackgroundSaves.current.size) return;
       // The recovery poll normally finds no changes. Avoid filtering every
       // collection, JSON-stringifying state, and scheduling ten React updates
       // in that common case.
@@ -310,8 +390,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (changed.includes('schedule')) setWorkSchedules(payloads('schedule') as WorkSchedule[]);
       if (changed.includes('holiday')) setHolidays(payloads('holiday') as Holiday[]);
       if (changed.includes('leave_balance') || changed.includes('leave_request')) {
-        const calculated = await client.rpc('get_calculated_leave_balances');
-        if (!cancelled && !calculated.error && Array.isArray(calculated.data)) setLeaveBalances(calculated.data as LeaveBalance[]);
+        if (calculated && !calculated.error && Array.isArray(calculated.data)) setLeaveBalances(calculated.data as LeaveBalance[]);
       }
       if (changed.includes('kpi')) setKpiRecords(payloads('kpi') as MonthlyKPIRecord[]);
       if (changed.includes('audit')) setAuditLogs(payloads('audit') as AuditLogItem[]);
@@ -396,47 +475,47 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Persistence effects
   useEffect(() => {
-    localStorage.setItem('geo_attendance_data', JSON.stringify(attendanceRecords));
+    cacheCompanyValue('geo_attendance_data', attendanceRecords);
     persistDocuments('attendance', attendanceRecords.map((record) => ({ id: record.id, ownerId: record.employeeId, payload: record })));
   }, [attendanceRecords, cloudReady]);
 
   useEffect(() => {
-    localStorage.setItem('geo_zones_data', JSON.stringify(geofenceZones));
+    cacheCompanyValue('geo_zones_data', geofenceZones);
     persistDocuments('zone', geofenceZones.map((zone) => ({ id: zone.id, ownerId: null, payload: zone })));
   }, [geofenceZones, cloudReady]);
 
   useEffect(() => {
-    localStorage.setItem('geo_schedules_data', JSON.stringify(workSchedules));
+    cacheCompanyValue('geo_schedules_data', workSchedules);
     persistDocuments('schedule', workSchedules.map((schedule) => ({ id: schedule.id, ownerId: null, payload: schedule })));
   }, [workSchedules, cloudReady]);
 
   useEffect(() => {
-    localStorage.setItem('geo_holidays_data', JSON.stringify(holidays));
+    cacheCompanyValue('geo_holidays_data', holidays);
     persistDocuments('holiday', holidays.map((holiday) => ({ id: holiday.id, ownerId: null, payload: holiday })));
   }, [holidays, cloudReady]);
 
   useEffect(() => {
-    localStorage.setItem('geo_leave_requests_data', JSON.stringify(leaveRequests));
+    cacheCompanyValue('geo_leave_requests_data', leaveRequests);
     persistDocuments('leave_request', leaveRequests.map((request) => ({ id: request.id, ownerId: request.employeeId, payload: request })));
   }, [leaveRequests, cloudReady]);
 
   useEffect(() => {
-    localStorage.setItem('geo_leave_balances_data', JSON.stringify(leaveBalances));
+    cacheCompanyValue('geo_leave_balances_data', leaveBalances);
     if (!supabase) persistDocuments('leave_balance', leaveBalances.map((balance) => ({ id: `${balance.employeeId}_${balance.leaveType}`, ownerId: balance.employeeId, payload: balance })));
   }, [leaveBalances, cloudReady]);
 
   useEffect(() => {
-    localStorage.setItem('geo_tasks_data', JSON.stringify(tasks));
+    cacheCompanyValue('geo_tasks_data', tasks);
     persistDocuments('task', tasks.map((task) => ({ id: task.id, ownerId: task.creatorId, payload: task })));
   }, [tasks, cloudReady]);
 
   useEffect(() => {
-    localStorage.setItem('geo_kpi_data', JSON.stringify(kpiRecords));
+    cacheCompanyValue('geo_kpi_data', kpiRecords);
     persistDocuments('kpi', kpiRecords.map((record) => ({ id: record.id, ownerId: record.employeeId, payload: record })));
   }, [kpiRecords, cloudReady]);
 
   useEffect(() => {
-    localStorage.setItem('geo_notifs_data', JSON.stringify(notifications));
+    cacheCompanyValue('geo_notifs_data', notifications);
     // Reading a notification is private. New cross-user notifications are
     // written immediately by addNotification instead of being re-upserted by
     // the sender during this background sync.
@@ -446,7 +525,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [notifications, cloudReady, currentUser?.id]);
 
   useEffect(() => {
-    localStorage.setItem('geo_audit_logs', JSON.stringify(auditLogs));
+    cacheCompanyValue('geo_audit_logs', auditLogs);
     persistDocuments('audit', auditLogs.map((log) => ({ id: log.id, ownerId: log.userId === 'system' ? null : log.userId, payload: log })));
   }, [auditLogs, cloudReady]);
 
@@ -886,6 +965,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   ) => {
     const target = leaveRequests.find((r) => r.id === requestId);
     if (!target) return { ok: false, message: 'Leave request not found.' };
+    if (decision === 'rejected' && !notes?.trim()) return { ok: false, message: 'A rejection reason is required.' };
+    if ((notes || '').length > 2000) return { ok: false, message: 'Decision note is too long.' };
     // An approver may act only as themselves, and only on the one step routed
     // to them. Full platform access does not bypass leave ownership.
     if (!currentUser || currentUser.id !== approverId) return { ok: false, message: 'You may act only as yourself.' };
@@ -957,9 +1038,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       userId: target.employeeId,
       titleEn: isApproved ? 'Leave Request Fully Approved' : nextStatus === 'rejected' ? 'Leave Request Rejected' : 'Leave Approval Updated',
       titleAr: isApproved ? 'تم اعتماد طلب الإجازة نهائياً' : nextStatus === 'rejected' ? 'تم رفض طلب الإجازة' : 'تم تحديث قرار اعتماد الإجازة',
-      messageEn: `${currentUser.nameEn} changed their decision to ${decision}. Current request status: ${nextStatus}.`,
-      messageAr: `قام ${currentUser.nameAr} بتحديث قراره إلى ${decision}. الحالة الحالية للطلب: ${nextStatus}.`,
-      type: 'leave', priority: 'high', actionUrl: `leave:${requestId}`,
+      messageEn: `${currentUser.nameEn} changed their decision to ${decision}. Current request status: ${nextStatus}.${notes?.trim() ? ` Comment: ${notes.trim()}` : ''}`,
+      messageAr: `قام ${currentUser.nameAr} بتحديث قراره إلى ${decision === 'approved' ? 'الموافقة' : 'الرفض'}. الحالة الحالية للطلب: ${nextStatus}.${notes?.trim() ? ` التعليق: ${notes.trim()}` : ''}`,
+      type: 'leave', priority: 'high', actionUrl: `${['late_arrival', 'early_leave', 'short_hourly'].includes(target.leaveType) ? 'permission' : ['wfh', 'external_site'].includes(target.leaveType) ? 'remote' : 'leave'}:${requestId}`,
     });
     logAction('LEAVE_APPROVAL_UPDATED', 'Leaves', `Request ${requestId}: ${approverId} changed decision to ${decision}; status ${nextStatus}`);
     return { ok: true };
@@ -1657,6 +1738,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         refreshCompanyData,
         isSyncing,
         lastSyncedAt,
+        saveError,
+        exportUnsavedAndReload,
       }}
     >
       {children}

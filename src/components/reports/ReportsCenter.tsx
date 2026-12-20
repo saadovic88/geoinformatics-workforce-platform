@@ -280,24 +280,23 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5" dir={isRtl ? 'rtl' : 'ltr'}>
       {/* Header */}
-      <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+      <div className="flex flex-col gap-4 border-b border-slate-200 pb-5 dark:border-slate-700 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <FileSpreadsheet className="w-5 h-5 text-blue-600" />
-            <h1 className="text-xl font-bold text-slate-900">
-              {isRtl ? 'التقارير وملفات الموظفين' : 'Reports and employee records'}
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
+              {activeReport === 'audit' ? (isRtl ? 'سجل العمليات' : 'Activity records') : (isRtl ? 'التقارير وملفات الموظفين' : 'Reports and employee records')}
             </h1>
           </div>
-          <p className="text-xs text-slate-500">
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
             {isRtl
-              ? 'إمكانية تنزيل كافة معلومات وبيانات الشركة دفعة واحدة أو تنزيل ملف وظيفي شامل ومستقل لكل شخص.'
-              : 'Export all company records in bulk or download 360° individual employee career dossiers.'}
+              ? 'اختر التقرير المطلوب، راجع بياناته، ثم نزّله بالتنسيق المناسب.'
+              : 'Choose a report, review the records, and export the file you need.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             onClick={triggerPrintReport}
             className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-300 transition flex items-center gap-1.5"
@@ -316,13 +315,13 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
       </div>
 
       {/* CORE DOWNLOAD CENTER PANEL: تنزيل المعلومات كلها أو لكل شخص */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 sm:p-6 space-y-6">
+      <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900 sm:p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
           <div>
             <div className="flex items-center gap-2">
               <Database className="w-5 h-5 text-blue-600" />
               <h2 className="text-base font-bold text-slate-900">
-                {isRtl ? 'خيارات تنزيل وتصدير البيانات' : 'Data Download & Export Capabilities'}
+                {isRtl ? 'تجهيز الملفات' : 'Prepare your export'}
               </h2>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -333,7 +332,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
           </div>
 
           {/* Toggle Switch: All Data vs Per Person */}
-          <div className="flex bg-slate-100 p-1 rounded-xl text-xs font-semibold border border-slate-200">
+          <div className="flex flex-wrap gap-1 bg-slate-100 p-1 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 dark:bg-slate-800">
             <button
               onClick={() => setDownloadScope('all_data')}
               className={`flex items-center gap-2 px-3 py-1.5 rounded-lg transition ${
@@ -343,7 +342,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
               }`}
             >
               <FolderArchive className="w-3.5 h-3.5" />
-              <span>{isRtl ? 'تنزيل المعلومات كلها' : 'Download All Information'}</span>
+              <span>{isRtl ? 'سجلات الشركة' : 'Company records'}</span>
             </button>
             <button
               onClick={() => setDownloadScope('per_person')}
@@ -354,7 +353,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
               }`}
             >
               <User className="w-3.5 h-3.5" />
-              <span>{isRtl ? 'تنزيل لكل شخص' : 'Download Per Person'}</span>
+              <span>{isRtl ? 'ملف موظف' : 'Employee file'}</span>
             </button>
           </div>
         </div>
@@ -362,20 +361,20 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
         {/* VIEW 1: تنزيل المعلومات كلها (All Data Export) */}
         {downloadScope === 'all_data' && (
           <div className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
               {/* Option 1: All Employees Master */}
-              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-slate-50 transition flex flex-col justify-between space-y-3">
+              <div className="rounded-xl border border-slate-200 bg-white p-5 transition-colors hover:border-blue-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-blue-700 flex flex-col justify-between space-y-4">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100 text-sm flex items-center gap-2">
                       <Users className="w-4 h-4 text-blue-600" />
                       {isRtl ? 'سجل الموظفين بالكامل' : 'All Employees Master Roster'}
                     </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 font-bold">
+                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 font-bold dark:bg-blue-950 dark:text-blue-200">
                       {users.length} members
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs leading-5 text-slate-600 dark:text-slate-300">
                     {isRtl
                       ? 'البيانات الشخصية، الأكواد، الأقسام، الرتب الوظيفية، وبيانات الاتصال.'
                       : 'Complete roster with job titles, departments, emails, phones, and join dates.'}
@@ -391,18 +390,18 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
               </div>
 
               {/* Option 2: All Attendance & Timesheets */}
-              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-slate-50 transition flex flex-col justify-between space-y-3">
+              <div className="rounded-xl border border-slate-200 bg-white p-5 transition-colors hover:border-blue-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-blue-700 flex flex-col justify-between space-y-4">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100 text-sm flex items-center gap-2">
                       <Clock className="w-4 h-4 text-emerald-600" />
                       {isRtl ? 'الحضور والانصراف والإضافي' : 'All Attendance & Overtime'}
                     </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">
+                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-bold dark:bg-emerald-950 dark:text-emerald-200">
                       {attendanceRecords.length} logs
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs leading-5 text-slate-600 dark:text-slate-300">
                     {isRtl
                       ? 'ساعات الحضور والانصراف، الساعات الصافية، والإضافي، والسياج الجغرافي.'
                       : 'Punch logs, required vs worked hours, overtime, and geofence locations.'}
@@ -418,20 +417,20 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
               </div>
 
               {/* Option 3: All Leaves & Dual Approval */}
-              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-slate-50 transition flex flex-col justify-between space-y-3">
+              <div className="rounded-xl border border-slate-200 bg-white p-5 transition-colors hover:border-blue-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-blue-700 flex flex-col justify-between space-y-4">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100 text-sm flex items-center gap-2">
                       <Shield className="w-4 h-4 text-purple-600" />
                       {isRtl ? 'الإجازات والاعتماد الثنائي' : 'All Leaves & Dual Approvals'}
                     </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 font-bold">
+                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-purple-100 text-purple-800 font-bold dark:bg-purple-950 dark:text-purple-200">
                       {leaveRequests.length} requests
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs leading-5 text-slate-600 dark:text-slate-300">
                     {isRtl
-                      ? 'أرصدة الإجازات، طلبات الإذن والعمل عن بعد، وتوقيعات م. محمد عمر ود. غادة.'
+                      ? 'أرصدة الإجازات، طلبات الإذن والعمل عن بعد، وسجل الموافقات.'
                       : 'Balances, WFH requests, and dual approval sign-offs with final status.'}
                   </p>
                 </div>
@@ -445,18 +444,18 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
               </div>
 
               {/* Option 4: Spatial Tasks & GIS Projects */}
-              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-slate-50 transition flex flex-col justify-between space-y-3">
+              <div className="rounded-xl border border-slate-200 bg-white p-5 transition-colors hover:border-blue-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-blue-700 flex flex-col justify-between space-y-4">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100 text-sm flex items-center gap-2">
                       <Layers className="w-4 h-4 text-blue-600" />
                       {isRtl ? 'مهام ومشاريع GIS والاستشعار' : 'All GIS & Spatial Tasks'}
                     </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 font-bold">
+                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 font-bold dark:bg-blue-950 dark:text-blue-200">
                       {tasks.length} tasks
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs leading-5 text-slate-600 dark:text-slate-300">
                     {isRtl
                       ? 'حالة المهام، نسب الإنجاز، الساعات المقدرة والمسجلة، وتقييمات الجودة.'
                       : 'Task titles, spatial projects, progress %, actual hours, and review scores.'}
@@ -472,18 +471,18 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
               </div>
 
               {/* Option 5: Master KPI Performance */}
-              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-slate-50 transition flex flex-col justify-between space-y-3">
+              <div className="rounded-xl border border-slate-200 bg-white p-5 transition-colors hover:border-blue-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-blue-700 flex flex-col justify-between space-y-4">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100 text-sm flex items-center gap-2">
                       <Award className="w-4 h-4 text-amber-500" />
                       {isRtl ? 'تقييمات الأداء الشاملة KPI' : 'Master KPI Evaluations'}
                     </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">
+                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 font-bold dark:bg-amber-950 dark:text-amber-200">
                       4 Pillars
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs leading-5 text-slate-600 dark:text-slate-300">
                     {isRtl
                       ? 'درجات الحضور (20%)، الإنجاز (40%)، السلوك (20%)، والتطوير الذاتي (20%).'
                       : 'Scores across all 4 evaluation pillars with overall performance grades.'}
@@ -499,18 +498,18 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
               </div>
 
               {/* Option 6: Security Audit Logs */}
-              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-slate-50 transition flex flex-col justify-between space-y-3">
+              <div className="rounded-xl border border-slate-200 bg-white p-5 transition-colors hover:border-blue-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-blue-700 flex flex-col justify-between space-y-4">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100 text-sm flex items-center gap-2">
                       <Shield className="w-4 h-4 text-rose-600" />
                       {isRtl ? 'سجل العمليات والرقابة Audit' : 'Security & Audit Logs'}
                     </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold">
+                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 font-bold dark:bg-rose-950 dark:text-rose-200">
                       {auditLogs.length} events
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs leading-5 text-slate-600 dark:text-slate-300">
                     {isRtl
                       ? 'سجل التعديلات والاعتمادات وحركات تسجيل الدخول وتغييرات البيانات.'
                       : 'Timestamped administrative actions, approvals, and security events.'}
@@ -527,7 +526,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
             </div>
 
             {/* MASTER ONE-CLICK COMPLETE BACKUP BUNDLE (JSON) */}
-            <div className="p-4 rounded-2xl bg-gradient-to-r from-slate-900 to-blue-950 text-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
+            <div className="rounded-xl border border-slate-700 bg-slate-900 p-5 text-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <ArrowDownToLine className="w-5 h-5 text-blue-400" />
