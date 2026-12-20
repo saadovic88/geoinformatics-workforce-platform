@@ -12,6 +12,7 @@ import { PwaInstallPrompt } from './components/common/PwaInstallPrompt';
 import { getCurrentCoordinates } from './utils/geoUtils';
 import { PersonalAssistant } from './components/common/PersonalAssistant';
 import { canAccessPM } from './utils/pmAccess';
+import { useAutomaticPushNotifications } from './hooks/useAutomaticPushNotifications';
 
 const CheckOutSummaryModal = React.lazy(() => import('./components/attendance/CheckOutSummaryModal').then((module) => ({ default: module.CheckOutSummaryModal })));
 const EmployeeDashboard = React.lazy(() => import('./components/dashboards/EmployeeDashboard').then((module) => ({ default: module.EmployeeDashboard })));
@@ -32,6 +33,7 @@ const CompanySettingsView = React.lazy(() => import('./components/admin/CompanyS
 
 const MainAppContent: React.FC = () => {
   const { isAuthenticated, pendingLogoutSummary, setPendingLogoutSummary, currentUser, isFullAccessUser, hasPermission, welcomeUser, dismissWelcome } = useAuth();
+  useAutomaticPushNotifications(isAuthenticated ? currentUser?.id : undefined);
   const [activePage, setActivePage] = useState<ActivePage>('dashboard');
   const [isSidebarOpenMobile, setIsSidebarOpenMobile] = useState(false);
   const [manualCheckoutModal, setManualCheckoutModal] = useState(false);

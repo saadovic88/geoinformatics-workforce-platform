@@ -25,7 +25,6 @@ import {
 import { useTheme } from '../../context/ThemeContext';
 import { CompanyLogo } from '../common/CompanyLogo';
 import { UserAvatar } from '../common/UserAvatar';
-import { enablePushNotifications, isPushSupported } from '../../lib/pushNotifications';
 import { ChangePasswordModal } from '../auth/ChangePasswordModal';
 import { companyDateTimeToEpoch } from '../../utils/companyDate';
 
@@ -46,37 +45,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
   const [showNotifMenu, setShowNotifMenu] = useState(false);
   const [showSwitchMenu, setShowSwitchMenu] = useState(false);
   const [notificationSoundEnabled, setNotificationSoundEnabled] = useState(() => localStorage.getItem('geo_notification_sound') !== 'off');
-  useEffect(() => {
-    if (!isPushSupported() || !currentUser.id) return;
-    let busy = false;
-    let registered = false;
-    let permissionAsked = false;
-    const register = async () => {
-      if (busy || registered || Notification.permission === 'denied') return;
-      if (Notification.permission === 'default') {
-        if (permissionAsked) return;
-        permissionAsked = true;
-      }
-      busy = true;
-      try { registered = (await enablePushNotifications(currentUser.id)).ok; }
-      finally { busy = false; }
-    };
-    // Granted devices register silently. The browser's first permission prompt
-    // is requested only during a real click/tap or keyboard interaction.
-    const interact = () => { void register(); };
-    const onReturn = () => {
-      if (document.visibilityState === 'visible' && Notification.permission === 'granted') void register();
-    };
-    if (Notification.permission === 'granted') void register();
-    document.addEventListener('pointerdown', interact);
-    document.addEventListener('keydown', interact);
-    document.addEventListener('visibilitychange', onReturn);
-    return () => {
-      document.removeEventListener('pointerdown', interact);
-      document.removeEventListener('keydown', interact);
-      document.removeEventListener('visibilitychange', onReturn);
-    };
-  }, [currentUser.id]);
+
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
   const [checkingIn, setCheckingIn] = useState(false);
   const [checkInError, setCheckInError] = useState('');
