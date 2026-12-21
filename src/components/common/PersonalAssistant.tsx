@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, CheckSquare, ChevronLeft, MessageCircle, Sparkles, Settings2, ChevronDown, X } from 'lucide-react';
+import { Bell, CheckSquare, ChevronLeft, MessageCircle, Sparkles, Settings2, ChevronDown, Check, Coffee, Laptop, Smartphone, Hand, UserRound, WandSparkles, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { UserAvatar } from './UserAvatar';
-import { CompanionCharacter } from './CompanionCharacter';
-import { companionKey, readCompanionSettings, cairoCompanionClock, shouldCheckIn } from '../../utils/personalCompanion';
+import { CompanionCharacter, useCompanionSprite } from './CompanionCharacter';
+import { companionKey, companionPoses, readCompanionSettings, cairoCompanionClock, shouldCheckIn } from '../../utils/personalCompanion';
 import { isApprovedVacationOnDate } from '../../utils/leavePolicy';
 import { isSystemAccount } from '../../utils/employeeEligibility';
 import { newestFirst } from '../../utils/newestFirst';
@@ -25,6 +25,7 @@ const PersonalAssistantContent: React.FC<PersonalAssistantProps> = ({ onOpenNoti
   const { currentUser, hasPermission } = useAuth();
   const { notifications, markNotificationRead, tasks, todayAttendance, leaveRequests } = useData();
   const { isRtl } = useLanguage();
+  const sprite = useCompanionSprite(currentUser.id);
   const [open, setOpen] = useState(false);
   const [minimized, setMinimized] = useState(false);
   const [newNotice, setNewNotice] = useState(false);
@@ -112,7 +113,14 @@ const PersonalAssistantContent: React.FC<PersonalAssistantProps> = ({ onOpenNoti
       <div className="gi-work-content">
         {settingsOpen && <div id="companion-settings" className="gi-work-settings">
           <h3>{isRtl ? 'إعدادات المساعد' : 'Assistant settings'}</h3>
-          <label><span>{isRtl ? 'مظهر الشخصية' : 'Character outfit'}</span><select value={settings.outfit} onChange={e => setSettings(p => ({...p, outfit: e.target.value as 'office' | 'casual'}))}><option value="office">{isRtl ? 'رسمي' : 'Office'}</option><option value="casual">{isRtl ? 'غير رسمي' : 'Casual'}</option></select></label>
+          <div className="gi-pose-grid" role="group" aria-label={isRtl ? 'اختيار الوضعية' : 'Choose pose'}>
+            {companionPoses.map((pose, index) => { const Icon = [WandSparkles, UserRound, Hand, Laptop, Coffee, Smartphone][index]; const selected = (settings.pose || 'automatic') === pose; return <button key={pose} type="button" className="gi-pose-card" aria-pressed={selected} onClick={() => setSettings(p => ({...p, pose}))}>
+              <span className="gi-pose-preview"><CompanionCharacter sprite={sprite} src={currentUser.avatarUrl} name={name} outfit={settings.outfit} pose={pose} />{!sprite.loaded && <Icon className="gi-pose-fallback-icon" size={16} />}</span>
+              <span>{(isRtl ? ['تلقائي', 'وقوف', 'تحية', 'عمل', 'قهوة', 'هاتف'] : ['Auto', 'Standing', 'Wave', 'Working', 'Coffee', 'Phone'])[index]}</span>
+              {selected && <span className="gi-pose-check"><Check size={11} /></span>}
+            </button>; })}
+          </div>
+          <div className="gi-pose-outfit"><span>{isRtl ? 'مظهر الوقوف والتحية' : 'Standing & waving outfit'}</span><div role="group" aria-label={isRtl ? 'المظهر' : 'Outfit'}>{(['office', 'casual'] as const).map((outfit, i) => <button type="button" key={outfit} aria-pressed={settings.outfit === outfit} onClick={() => setSettings(p => ({...p, outfit}))}>{(isRtl ? ['رسمي', 'كاجوال'] : ['Office', 'Casual'])[i]}</button>)}</div></div>
           <label><span>{isRtl ? 'تذكير متابعة المهام' : 'Daily task reminder'}</span><input type="checkbox" checked={!settings.quiet} onChange={e => { setSettings(p => ({...p, quiet: !e.target.checked})); setCheckInPrompt(false); }} /></label>
         </div>}
         {hasPermission('tasks', 'view') && <button type="button" onClick={() => { setOpen(false); onOpenNotification('tasks_my'); }} className="mb-4 flex w-full items-center gap-3 rounded-xl border border-blue-100 bg-blue-50/70 p-3 text-start transition hover:border-blue-300 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-blue-900 dark:bg-blue-950/40">
@@ -131,7 +139,7 @@ const PersonalAssistantContent: React.FC<PersonalAssistantProps> = ({ onOpenNoti
     </section>}
     {((newNotice && !settings.quiet) || checkInPrompt) && !open && <div className="flex max-w-[min(18rem,calc(100vw-2rem))] items-start gap-1"><button type="button" onClick={() => { setOpen(true); setNewNotice(false); setCheckInPrompt(false); }} role="status" className="assistant-bubble max-w-[15rem] rounded-xl border border-blue-100 bg-white px-3 py-2 text-start text-xs font-semibold text-slate-700 shadow-lg dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">{newNotice ? (isRtl ? 'إشعار جديد — عرض التفاصيل' : 'New notification — view details') : (isRtl ? 'متابعة مهام اليوم' : 'Review today’s tasks')}</button><button type="button" onClick={() => { setCheckInPrompt(false); setNewNotice(false); }} aria-label={isRtl ? 'إخفاء الرسالة' : 'Dismiss message'} className="rounded-lg bg-white p-2 text-slate-600 shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 dark:bg-slate-800 dark:text-slate-200"><X className="h-3 w-3" /></button></div>}
     <button ref={launcher} type="button" onClick={() => { setOpen((previous) => !previous); setNewNotice(false); setCheckInPrompt(false); }} aria-expanded={open} aria-controls="personal-assistant-panel" aria-label={open ? (isRtl ? 'إغلاق المساعد' : 'Close assistant') : (isRtl ? 'فتح مساعدك الشخصي' : 'Open your personal assistant')} className={`gi-companion-launcher assistant-launcher ${newNotice ? 'has-update' : ''} relative flex h-16 w-16 items-center justify-center rounded-full bg-white p-1 shadow-[0_8px_28px_-6px_rgba(15,46,93,.45)] ring-2 ring-blue-500/25 transition hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600 dark:bg-slate-800`}>
-      <CompanionCharacter userId={currentUser.id} src={currentUser.avatarUrl} name={name} outfit={settings.outfit} wave={newNotice || open || checkInPrompt} />
+      <CompanionCharacter sprite={sprite} pose={settings.pose} src={currentUser.avatarUrl} name={name} outfit={settings.outfit} wave={newNotice || open || checkInPrompt} />
       <span className="absolute -bottom-0.5 -right-0.5 grid h-6 w-6 place-items-center rounded-full border-2 border-white bg-blue-600 text-white dark:border-slate-800">{newNotice ? <Sparkles className="h-3 w-3" /> : <MessageCircle className="h-3 w-3" />}</span>
       {unread.length > 0 && <span className="absolute -top-1 -left-1 grid min-h-5 min-w-5 place-items-center rounded-full border-2 border-white bg-rose-600 px-1 text-[10px] font-bold text-white dark:border-slate-800">{unread.length > 99 ? '99+' : unread.length}</span>}
     </button>

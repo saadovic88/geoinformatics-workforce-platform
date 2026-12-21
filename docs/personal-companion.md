@@ -36,4 +36,8 @@ Outfit and reminder preferences are isolated per account on that device and avai
 
 ## Professional interface
 
-The default panel presents work tasks and notifications. Outfit and daily reminder preferences are behind the header settings button; casual questionnaire controls have been removed. Existing notes remain available under a collapsed notes disclosure, with their original date and storage keys preserved. All reminder copy is work-related. The renderer only displays standing and waving frames (0/1 or 3/4); jumping/celebration frames are retained in the historical private image sheets but never displayed. Decorative movement no longer includes bouncing or rotation.
+The default panel presents work tasks and notifications. Outfit and daily reminder preferences are behind the header settings button; casual questionnaire controls have been removed. Existing notes remain available under a collapsed notes disclosure, with their original date and storage keys preserved. All reminder copy is work-related. The renderer only displays safe standing, waving and activity frames (0, 1, 3, 4, 6, 7, 8); jumping/celebration frames are retained in the historical private image sheets but never displayed. Decorative movement no longer includes bouncing or rotation.
+
+### Pose selection
+
+Assistant settings include six preview cards: automatic, standing, waving, working, coffee and phone. Cards reuse the signed-in employee's single private sprite download. Manual choices persist per account/device and are not overridden by panel opening or incoming notifications; automatic mode uses standing/waving only. A canonical frame whitelist excludes jumping frames 2 and 5 in both previews and the launcher. Outfit selection explicitly applies to standing and waving; the three activity frames have their own illustrated clothing. Existing legacy settings default to automatic without erasing outfit, reminder or note values.
