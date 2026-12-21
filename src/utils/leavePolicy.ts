@@ -1,5 +1,16 @@
 import { User, LeaveRequest } from '../types';
 
+export function isApprovedVacationOnDate(request: LeaveRequest, date: string, fullDay = false) {
+  return request.status === 'approved' && ['annual', 'casual', 'sick', 'emergency', 'unpaid'].includes(request.leaveType)
+    && request.unit === 'days' && Number.isFinite(request.durationUnits) && (fullDay ? request.durationUnits >= 1 : request.durationUnits > 0)
+    && request.startDate <= date && request.endDate >= date;
+}
+
+/** One employee is one vacation day in dashboard counts, regardless of overlapping requests. */
+export function approvedVacationEmployeeIds(requests: LeaveRequest[], date: string) {
+  return new Set(requests.filter(request => isApprovedVacationOnDate(request, date, true)).map(request => request.employeeId));
+}
+
 export const leaveRequestAction = (request: Pick<LeaveRequest, 'id' | 'leaveType'>) => {
   const page = ['late_arrival','early_leave','short_hourly'].includes(request.leaveType) ? 'permission'
     : ['wfh','external_site'].includes(request.leaveType) ? 'remote' : 'leave';

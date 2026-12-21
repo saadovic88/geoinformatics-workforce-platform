@@ -21,6 +21,7 @@ import { DepartmentKPITrendsVisualizer } from '../kpi/DepartmentKPITrendsVisuali
 import { displayedAttendanceStatus, isAttendanceLocationUnknown } from '../../utils/geoUtils';
 import { companyDate } from '../../utils/companyDate';
 import { DailyAttendanceCard } from '../attendance/DailyAttendanceCard';
+import { approvedVacationEmployeeIds } from '../../utils/leavePolicy';
 
 interface ExecutiveDashboardProps {
   onNavigate: (page: any) => void;
@@ -41,7 +42,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNaviga
   const remoteFieldCount = todayAttendance.filter((r) => r.status === 'remote_approved' || r.status === 'external_approved').length;
   const outsideReviewCount = todayAttendance.filter((r) => !isAttendanceLocationUnknown(r) && ['outside_review', 'outside_exception'].includes(displayedAttendanceStatus(r, geofenceZones))).length;
   const unknownLocationCount = todayAttendance.filter(isAttendanceLocationUnknown).length;
-  const onLeaveCount = leaveRequests.filter((r) => r.status === 'approved' && r.startDate <= todayStr && r.endDate >= todayStr).length;
+  const onLeaveCount = [...approvedVacationEmployeeIds(leaveRequests, todayStr)].filter(id => users.some(user => user.id === id)).length;
   const totalEmployees = users.filter((user) => user.email.toLowerCase() !== 'platform.admin@geoinformatics.invalid').length;
   const absentCount = Math.max(0, totalEmployees - (presentInsideCount + remoteFieldCount + outsideReviewCount + unknownLocationCount + onLeaveCount));
 

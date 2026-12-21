@@ -23,6 +23,7 @@ import {
   Building,
 } from 'lucide-react';
 import { UserAvatar } from '../common/UserAvatar';
+import { classifyAttendanceDay } from '../../utils/attendanceReportDay';
 import {
   exportToExcel,
   exportToJSON,
@@ -81,10 +82,9 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
       const requests = selectedUserLeaves.filter((request) => request.startDate <= date && request.endDate >= date);
       const holiday = holidays.find((item) => !item.archivedAt && (item.date === date || (item.isRecurring && item.date.slice(5) === date.slice(5))));
       const workday = schedule?.workingDays.includes(new Date(`${date}T12:00:00Z`).getUTCDay());
-      const approvedLeave = requests.find((request) => request.status === 'approved' && !['wfh', 'external_site', 'late_arrival', 'early_leave', 'short_hourly'].includes(request.leaveType));
-      const approvedWork = requests.find((request) => request.status === 'approved' && ['wfh', 'external_site'].includes(request.leaveType));
       const exempt = ['m.badawy@geoinformatics.com', 'm.omar@geoinformatics.com', 'dr.ghada@geoinformatics.com'].includes(selectedUser.email.toLowerCase());
-      const category = exempt ? 'غير خاضع للحضور' : records.length > 1 ? 'سجلات متعددة — مراجعة' : records.length ? (approvedLeave ? 'حضور أثناء إجازة معتمدة — مراجعة' : approvedWork ? (approvedWork.leaveType === 'wfh' ? 'عمل عن بُعد — حضور مسجل' : 'عمل ميداني — حضور مسجل') : 'حضور مسجل') : date > today ? 'مستقبلي' : date < selectedUser.joiningDate ? 'قبل تاريخ الالتحاق' : approvedLeave ? 'إجازة معتمدة' : approvedWork ? 'تصريح عمل معتمد — الحضور غير مسجل ويحتاج مراجعة' : holiday ? `عطلة: ${holiday.nameAr}` : !schedule ? 'الدوام غير محدد — مراجعة' : !workday ? 'راحة أسبوعية' : 'لا يوجد سجل — مراجعة الغياب';
+      const category = classifyAttendanceDay({ date, today, joiningDate: selectedUser.joiningDate, exempt,
+        records, requests, holidayName: holiday?.nameAr, scheduleKnown: !!schedule, workday: !!workday });
       return (records.length ? records : [undefined]).map((record) => [date, selectedUser.employeeCode, selectedUser.nameAr, category, record?.checkInTime ?? '', record?.checkOutTime ?? '', record?.status ?? '', record?.netWorkedHours ?? '', record?.regularHours ?? '', record?.requiredDailyHours ?? '', record?.overtimeHours ?? '', record?.lateMinutes ?? '', record?.earlyLeaveMinutes ?? '', record?.approvedPermissionMinutes ?? 0, record?.breakDurationMinutes ?? '', record?.statusNotes ?? '', record?.employeeNote ?? '', requests.map((request) => `${request.leaveType}: ${request.status} (${request.durationUnits} ${request.unit})`).join(' | '), requests.flatMap((request) => request.approvalSteps.map((step) => `${users.find((user) => user.id === step.approverId)?.nameEn || step.approverName}: ${step.status}`)).join(' | '), record?.reviewStatus ?? '']);
     }).flat();
     const monthlyRecords = selectedUserAttendance.filter((record) => record.date.startsWith(`${payrollMonth}-`));
