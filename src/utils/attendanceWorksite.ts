@@ -2,6 +2,13 @@ import type { AttendanceRecord, GeofenceZone } from '../types';
 import { attendancePosition } from './attendanceMap';
 import { calculateHaversineDistanceMeters } from './geoUtils';
 
+/** Uses the same saved-location evidence as the table, map and export. */
+export function matchesAttendanceWorksiteFilter(record: AttendanceRecord, zones: GeofenceZone[], filter: string) {
+  if (filter === 'all') return true;
+  const site = attendanceWorksite(record, zones);
+  return filter.startsWith('site:') ? !!site.zone && filter === `site:${site.zone.id}` : filter === site.state;
+}
+
 export function attendanceWorksite(record: AttendanceRecord, zones: GeofenceZone[]) {
   const position = attendancePosition(record);
   if (!position) return { state: 'unknown' as const, zone: undefined, nearestZone: undefined, distanceMeters: undefined, source: undefined, capturedAt: undefined };

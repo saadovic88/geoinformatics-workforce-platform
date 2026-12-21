@@ -94,9 +94,9 @@ export const translations = {
     lateMinutes: 'Late Arrival (Mins)',
     earlyMinutes: 'Early Departure (Mins)',
     geofenceStatus: 'Geofence Status',
-    distanceToZone: 'Distance to Office',
-    withinZone: 'Inside Office Geofence (Approved)',
-    outsideZone: 'Outside Office Geofence',
+    distanceToZone: 'Distance to Worksite',
+    withinZone: 'Inside Approved Worksite Geofence',
+    outsideZone: 'Outside Approved Worksites',
     locationRequested: 'Requesting Location...',
     locationApproved: 'Location Verified',
     autoCheckInMsg: 'Automated check-in triggered upon login.',
@@ -107,7 +107,7 @@ export const translations = {
     outsideExceptionNote: 'Requires HR / Manager Review or active Field/WFH permission.',
 
     // Attendance Statuses
-    present_inside: 'Present - Inside Zone',
+    present_inside: 'Present - Inside Approved Worksite',
     remote_approved: 'Remote Work - Approved',
     external_approved: 'External Site - Approved',
     outside_review: 'Outside Zone - Requires Review',
@@ -337,8 +337,8 @@ export const translations = {
     lateMinutes: 'دقائق التأخير',
     earlyMinutes: 'دقائق الانصراف المبكر',
     geofenceStatus: 'حالة النطاق الجغرافي',
-    distanceToZone: 'المسافة عن مقر الشركة',
-    withinZone: 'داخل النطاق الجغرافي للشركة (نظامي)',
+    distanceToZone: 'المسافة من موقع العمل',
+    withinZone: 'داخل نطاق موقع عمل معتمد',
     outsideZone: 'خارج النطاق الجغرافي المعتمد',
     locationRequested: 'جاري تحديد الإحداثيات الجغرافية...',
     locationApproved: 'تم التحقق من الموقع الجغرافي',
@@ -350,7 +350,7 @@ export const translations = {
     outsideExceptionNote: 'يتطلب مراجعة إدارة الموارد البشرية أو وجود إذن مسبق للعمل الميداني/عن بُعد.',
 
     // Attendance Statuses
-    present_inside: 'حاضر - داخل مقر الشركة',
+    present_inside: 'حاضر - داخل موقع عمل معتمد',
     remote_approved: 'عمل عن بُعد - معتمد',
     external_approved: 'مهمة ميدانية / موقع - معتمد',
     outside_review: 'خارج النطاق - يتطلب مراجعة',

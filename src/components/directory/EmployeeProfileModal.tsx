@@ -462,7 +462,7 @@ export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({ user
                   <span className="text-xl font-black text-slate-900">{userAttendance.length}</span>
                 </div>
                 <div className="p-3.5 bg-emerald-50/60 rounded-xl border border-emerald-100 text-center">
-                  <span className="text-emerald-700 block mb-1">{isRtl ? 'حاضر داخل المقر' : 'Present Inside'}</span>
+                  <span className="text-emerald-700 block mb-1">{isRtl ? 'حاضر داخل مواقع العمل' : 'Present at worksites'}</span>
                   <span className="text-xl font-black text-emerald-800">
                     {userAttendance.filter((r) => r.status === 'present_inside').length}
                   </span>

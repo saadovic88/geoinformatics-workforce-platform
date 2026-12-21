@@ -23,7 +23,7 @@ import { UserAvatar } from '../common/UserAvatar';
 import { displayedAttendanceStatus, isAttendanceLocationUnknown } from '../../utils/geoUtils';
 import { companyDate } from '../../utils/companyDate';
 import { attendancePosition, attendanceNewestFirst } from '../../utils/attendanceMap';
-import { attendanceWorksite, attendanceWorksiteLabel } from '../../utils/attendanceWorksite';
+import { attendanceWorksite, attendanceWorksiteLabel, matchesAttendanceWorksiteFilter } from '../../utils/attendanceWorksite';
 
 const formatCaptureTime = (value: string | undefined, isRtl: boolean) => {
   if (!value || !Number.isFinite(Date.parse(value))) return isRtl ? 'الوقت غير متاح' : 'Time unavailable';
@@ -50,6 +50,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
   const [searchEmployee, setSearchEmployee] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [employeeFilter, setEmployeeFilter] = useState('all');
+  const [worksiteFilter, setWorksiteFilter] = useState('all');
   const [selectedDay, setSelectedDay] = useState(companyDate);
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -64,6 +65,9 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
   const isExecutive = isFullAccessUser;
   const isManager = isExecutive;
   const canViewLocationTelemetry = isFullAccessUser;
+  const canFilterWorksite = scope === 'team' && canViewLocationTelemetry;
+  const worksiteOptions = useMemo(() => geofenceZones.filter(zone => zone.isActive)
+    .slice().sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary)), [geofenceZones]);
   const allowedEmployeeIds = useMemo(() => new Set(
     isExecutive
       ? users.map((user) => user.id)
@@ -85,6 +89,14 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
     const time = worksite.capturedAt ? formatCaptureTime(worksite.capturedAt, rtl) : worksite.source === 'check_in' ? record.checkInTime : (rtl ? 'الوقت غير متاح' : 'Time unavailable');
     return `${source} · ${time}`;
   };
+  const statusLabel = (record: AttendanceRecord) => {
+    if (!canViewLocationTelemetry) return isRtl ? 'مسجل' : 'Recorded';
+    if (isAttendanceLocationUnknown(record)) return isRtl ? 'الموقع غير متاح - يتطلب مراجعة' : 'Location unavailable - review required';
+    const status = displayedAttendanceStatus(record, geofenceZones);
+    return status === 'present_inside'
+      ? `${isRtl ? 'حاضر' : 'Present'} — ${attendanceWorksiteLabel(record, geofenceZones, isRtl)}`
+      : t(status as any);
+  };
   const filteredRecords = useMemo(() => visibleRecords.filter((rec) => {
     const emp = users.find((u) => u.id === rec.employeeId);
     const matchesSearch =
@@ -93,8 +105,9 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
       emp?.nameAr.includes(searchEmployee) ||
       emp?.employeeCode.toLowerCase().includes(searchEmployee.toLowerCase());
     const matchesStatus = statusFilter === 'all' || (statusFilter === 'location_unknown' ? isAttendanceLocationUnknown(rec) : !isAttendanceLocationUnknown(rec) && displayedAttendanceStatus(rec, geofenceZones) === statusFilter);
-    return matchesSearch && matchesStatus && (employeeFilter === 'all' || rec.employeeId === employeeFilter) && (!selectedDay || rec.date === selectedDay) && (!fromDate || rec.date >= fromDate) && (!toDate || rec.date <= toDate);
-  }).sort(attendanceNewestFirst), [visibleRecords, users, searchEmployee, statusFilter, employeeFilter, selectedDay, fromDate, toDate, geofenceZones]);
+    const matchesWorksite = !canFilterWorksite || matchesAttendanceWorksiteFilter(rec, geofenceZones, worksiteFilter);
+    return matchesSearch && matchesStatus && matchesWorksite && (employeeFilter === 'all' || rec.employeeId === employeeFilter) && (!selectedDay || rec.date === selectedDay) && (!fromDate || rec.date >= fromDate) && (!toDate || rec.date <= toDate);
+  }).sort(attendanceNewestFirst), [visibleRecords, users, searchEmployee, statusFilter, employeeFilter, selectedDay, fromDate, toDate, geofenceZones, canFilterWorksite, worksiteFilter]);
   const points = useMemo(() => !canViewLocationTelemetry ? [] : filteredRecords.filter((record) =>
     attendancePosition(record)
   ).map((record) => {
@@ -143,7 +156,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
         r.netWorkedHours,
         r.overtimeHours,
         r.lateMinutes,
-        canViewLocationTelemetry ? (isAttendanceLocationUnknown(r) ? (isRtl ? 'الموقع غير متاح - يتطلب مراجعة' : 'Location unavailable - review required') : t(displayedAttendanceStatus(r, geofenceZones) as any)) : 'Recorded',
+        statusLabel(r),
         ...(canViewLocationTelemetry ? [recordDistance(r) ?? '', referenceSite ? (isRtl ? referenceSite.nameAr || referenceSite.nameEn : referenceSite.nameEn || referenceSite.nameAr) : '', locationSource(r, false)] : []),
       ];
     });
@@ -185,6 +198,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
         <div className="flex items-center gap-2.5">
           <button
             onClick={handleExportAttendance}
+            title={isRtl ? 'تنزيل النتائج المطابقة للفلاتر الحالية' : 'Download results matching the current filters'}
             className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-300 transition flex items-center gap-1.5"
           >
             <Download className="w-3.5 h-3.5" />
@@ -257,9 +271,18 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
       <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-4">
         <div className="flex flex-wrap items-end gap-2"><label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">{isRtl ? 'يوم محدد' : 'Specific day'}<input type="date" value={selectedDay} onChange={(e) => chooseDay(e.target.value)} className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm" /></label><button type="button" onClick={() => chooseDay(companyDate())} aria-pressed={selectedDay === companyDate()} className={`min-h-10 rounded-lg border px-3 text-xs font-semibold transition-colors ${selectedDay === companyDate() ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800'}`}>{isRtl ? 'اليوم' : 'Today'}</button><button type="button" onClick={() => chooseDay(yesterday)} aria-pressed={selectedDay === yesterday} className={`min-h-10 rounded-lg border px-3 text-xs font-semibold transition-colors ${selectedDay === yesterday ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800'}`}>{isRtl ? 'أمس' : 'Yesterday'}</button></div>
         {scope === 'team' && <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs font-semibold text-slate-700">{isRtl ? 'الموظف' : 'Employee'}<select value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)} className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm"><option value="all">{isRtl ? 'كل الموظفين' : 'All employees'}</option>{users.filter((user) => allowedEmployeeIds.has(user.id)).map((user) => <option key={user.id} value={user.id}>{isRtl ? user.nameAr : user.nameEn} — {user.employeeCode}</option>)}</select></label>}
+        {canFilterWorksite && <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
+          {isRtl ? 'موقع الحضور' : 'Attendance location'}
+          <select value={worksiteFilter} onChange={event => setWorksiteFilter(event.target.value)} className="min-h-10 w-full min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
+            <option value="all">{isRtl ? 'كل المواقع' : 'All locations'}</option>
+            {worksiteOptions.map(zone => <option key={zone.id} value={`site:${zone.id}`}>{isRtl ? zone.nameAr || zone.nameEn : zone.nameEn || zone.nameAr}</option>)}
+            <option value="outside">{isRtl ? 'خارج المواقع المسجلة' : 'Outside registered sites'}</option>
+            <option value="unknown">{isRtl ? 'الموقع غير متاح' : 'Location unavailable'}</option>
+          </select>
+        </label>}
         <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">{isRtl ? 'من تاريخ' : 'From'}<input type="date" value={fromDate} max={toDate || undefined} onChange={(e) => { setSelectedDay(''); setFromDate(e.target.value); }} className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm" /></label>
         <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">{isRtl ? 'إلى تاريخ' : 'To'}<input type="date" value={toDate} min={fromDate || undefined} onChange={(e) => { setSelectedDay(''); setToDate(e.target.value); }} className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm" /></label>
-        <button type="button" onClick={() => { setEmployeeFilter('all'); setSelectedDay(''); setFromDate(''); setToDate(''); setSearchEmployee(''); setStatusFilter('all'); }} className="rounded-lg px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50">{isRtl ? 'مسح الفلاتر' : 'Clear filters'}</button>
+        <button type="button" onClick={() => { setEmployeeFilter('all'); setWorksiteFilter('all'); setSelectedDay(''); setFromDate(''); setToDate(''); setSearchEmployee(''); setStatusFilter('all'); }} className="rounded-lg px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50">{isRtl ? 'مسح الفلاتر' : 'Clear filters'}</button>
       </div>
 
       {/* Attendance Records Table */}
@@ -342,9 +365,9 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
                           {worksite.state === 'outside' && worksite.nearestZone && <p className="max-w-44 text-[10px] leading-4 text-slate-500 dark:text-slate-400">{isRtl ? worksite.nearestZone.nameAr || worksite.nearestZone.nameEn : worksite.nearestZone.nameEn || worksite.nearestZone.nameAr}</p>}
                         </div> : <span className="text-[10px] text-slate-500">{isRtl ? 'المسافة غير متاحة' : 'Distance unavailable'}</span>}
                       </td>}
-                      <td className="p-3 whitespace-nowrap">
+                      <td className="p-3">
                         <span
-                          className={`attendance-status attendance-status--${displayStatus} px-2.5 py-1 rounded-full text-xs font-bold ${
+                          className={`attendance-status attendance-status--${displayStatus} inline-block max-w-64 whitespace-normal px-2.5 py-1 rounded-full text-xs font-bold ${
                             displayStatus === 'present_inside'
                               ? 'bg-emerald-100 text-emerald-800'
                               : displayStatus === 'remote_approved'
@@ -358,7 +381,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
                               : 'bg-slate-100 text-slate-700'
                           }`}
                         >
-                          {canViewLocationTelemetry ? (isAttendanceLocationUnknown(rec) ? (isRtl ? 'الموقع غير متاح - يتطلب مراجعة' : 'Location unavailable - review required') : t(displayStatus as any)) : (isRtl ? 'مسجل' : 'Recorded')}
+                          {statusLabel(rec)}
                         </span>
                       </td>
                       <td className="p-3 whitespace-nowrap">

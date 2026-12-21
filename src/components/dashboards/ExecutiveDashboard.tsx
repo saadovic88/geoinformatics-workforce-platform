@@ -133,7 +133,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNaviga
 
         {/* Present Inside Geofence */}
         <div className="bg-white p-5 dark:bg-slate-900">
-          <span className="text-xs text-emerald-800 font-medium block mb-2">{isRtl ? 'داخل المقر' : 'Inside Zone'}</span>
+          <span className="text-xs text-emerald-800 font-medium block mb-2">{isRtl ? 'داخل مواقع العمل' : 'At approved worksites'}</span>
           <div className="flex items-baseline gap-2">
             <span className="text-2xl sm:text-3xl font-bold text-emerald-700 tracking-tight">{presentInsideCount}</span>
             <span className="text-xs text-emerald-600 font-medium">{isRtl ? 'موظفاً' : 'staff'}</span>
