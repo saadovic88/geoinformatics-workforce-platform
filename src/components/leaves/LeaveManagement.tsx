@@ -4,6 +4,7 @@ import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { LeaveType, LeaveRequest } from '../../types';
 import { newestFirst } from '../../utils/newestFirst';
+import { isSystemAccount } from '../../utils/employeeEligibility';
 import {
   ShieldCheck,
   Send,
@@ -79,7 +80,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
   // and job title needed to hand over work, never colleagues' private data.
   useEffect(() => {
     const localCandidates = users
-      .filter((user) => user.id !== currentUser.id && user.status === 'active')
+      .filter((user) => user.id !== currentUser.id && user.status === 'active' && !isSystemAccount(user))
       .map((user) => ({
         id: user.id,
         nameEn: user.nameEn,
@@ -99,7 +100,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
     void supabase.rpc('list_active_proxy_candidates').then(({ data, error }) => {
       if (!isCurrent) return;
       if (!error && Array.isArray(data)) {
-        setProxyCandidates(data.map((candidate) => ({
+        setProxyCandidates(data.filter(candidate => !isSystemAccount({id:candidate.id})).map((candidate) => ({
           id: candidate.id,
           nameEn: candidate.name_en,
           nameAr: candidate.name_ar,

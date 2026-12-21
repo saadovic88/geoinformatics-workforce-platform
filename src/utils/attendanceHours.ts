@@ -13,6 +13,16 @@ export function calculateAttendanceHours(durationMinutes: number, inMinutes: num
 // Keep punches immutable: approvals are applied to the view, so changing or
 // cancelling an approval immediately restores the original attendance.
 export function applyApprovedPermissions(record: AttendanceRecord, requests: LeaveRequest[]): AttendanceRecord {
+  const approvedVacation = requests.find(request => request.employeeId === record.employeeId && request.status === 'approved'
+    && ['annual', 'casual', 'sick', 'emergency', 'unpaid'].includes(request.leaveType)
+    && request.unit === 'days' && Number.isFinite(request.durationUnits) && request.durationUnits >= 1
+    && request.startDate <= record.date && request.endDate >= record.date);
+  if (approvedVacation) {
+    // Keep actual punches/hours for HR review if somebody worked during leave;
+    // approved absence excuses lateness, without inventing work or overtime.
+    return { ...record, status: 'on_leave', lateMinutes: 0, earlyLeaveMinutes: 0,
+      statusNotes: 'Approved vacation covers this day; recorded work remains available for review.' };
+  }
   const approvedRemote = requests.find((request) => request.employeeId === record.employeeId && request.status === 'approved' &&
     (request.leaveType === 'wfh' || request.leaveType === 'external_site') && request.startDate <= record.date && request.endDate >= record.date);
   const originalRecord = record;

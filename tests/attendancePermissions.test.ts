@@ -53,3 +53,21 @@ test('remote approval updates pending location review without changing saved att
   assert.equal(applyApprovedPermissions(outside, [{ ...remote, status: 'cancelled' }]).status, 'outside_review');
   assert.equal(applyApprovedPermissions({ ...outside, status: 'absent', reviewStatus: 'rejected' }, [remote]).status, 'absent');
 });
+
+test('full approved vacation excuses lateness without erasing punches or manufacturing work hours', () => {
+  const vacation = { ...permission('annual', 2), unit:'days' as const, startDate:'2026-12-14', endDate:'2026-12-16' };
+  const result = applyApprovedPermissions(record, [vacation]);
+  assert.equal(result.status, 'on_leave');
+  assert.equal(result.lateMinutes, 0);
+  assert.equal(result.checkInTime, record.checkInTime);
+  assert.equal(result.netWorkedHours, record.netWorkedHours);
+  assert.equal(applyApprovedPermissions(record, [{...vacation,status:'cancelled'}]).lateMinutes, 150);
+  assert.equal(record.status, 'late');
+});
+
+test('partial or unapproved vacation does not excuse a whole day', () => {
+  const halfDay = { ...permission('annual',0.5), unit:'days' as const };
+  assert.equal(applyApprovedPermissions(record,[halfDay]).lateMinutes,150);
+  const pending = {...halfDay,durationUnits:1,status:'partially_approved' as const};
+  assert.equal(applyApprovedPermissions(record,[pending]).lateMinutes,150);
+});

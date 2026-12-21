@@ -1,4 +1,10 @@
-import { User } from '../types';
+import { User, LeaveRequest } from '../types';
+
+export const leaveRequestAction = (request: Pick<LeaveRequest, 'id' | 'leaveType'>) => {
+  const page = ['late_arrival','early_leave','short_hourly'].includes(request.leaveType) ? 'permission'
+    : ['wfh','external_site'].includes(request.leaveType) ? 'remote' : 'leave';
+  return `${page}:${request.id}`;
+};
 
 /** Leaders whose work pattern is not governed by the employee leave clock. */
 const LEAVE_EXEMPT_EMAILS = new Set([

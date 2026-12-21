@@ -37,6 +37,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
     checkIn,
     checkOut,
     resolveAttendanceException,
+    leaveRequests,
   } = useData();
   const { t, isRtl } = useLanguage();
 
@@ -275,6 +276,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
                 filteredRecords.map((rec) => {
                   const emp = users.find((u) => u.id === rec.employeeId);
                   const displayStatus = displayedAttendanceStatus(rec, geofenceZones);
+                  const relatedRequests = leaveRequests.filter(request => request.employeeId === rec.employeeId && request.startDate <= rec.date && request.endDate >= rec.date && request.status !== 'cancelled');
                   return (
                     <tr key={rec.id} className={`transition ${selectedRecordId === rec.id ? 'bg-blue-50 dark:bg-blue-950/50' : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/60'}`}>
                       <td className="p-3 font-semibold text-slate-900 whitespace-nowrap">{rec.date}</td>
@@ -309,6 +311,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
                         ) : (
                           <span className="text-slate-400">0m</span>
                         )}
+                        {relatedRequests.filter(request => request.leaveType === 'late_arrival' || request.leaveType === 'early_leave' || request.leaveType === 'short_hourly').map(request => <p key={request.id} className={`mt-1 max-w-48 whitespace-normal text-[10px] leading-5 ${request.status === 'approved' ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400'}`}>{request.leaveType === 'late_arrival' ? (isRtl ? 'إذن تأخير' : 'Late permission') : request.leaveType === 'early_leave' ? (isRtl ? 'إذن انصراف' : 'Early departure') : (isRtl ? 'إذن ساعي' : 'Hourly permission')} · {request.durationUnits} {isRtl ? 'ساعة' : 'h'} · {request.status === 'approved' ? (isRtl ? 'معتمد' : 'Approved') : request.status === 'rejected' ? (isRtl ? 'مرفوض' : 'Rejected') : (isRtl ? 'بانتظار الاعتماد' : 'Awaiting approval')}</p>)}
                       </td>
                       {canViewLocationTelemetry && <td className="p-3 whitespace-nowrap">
                         <div className="flex items-center gap-1.5">

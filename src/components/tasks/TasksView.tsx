@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { newestFirst } from '../../utils/newestFirst';
+import { isSystemAccount } from '../../utils/employeeEligibility';
 import {
   AlertTriangle,
   Archive,
@@ -165,7 +166,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
 
   const assignableUsers = useMemo(() => {
     const email = currentUser.email.toLowerCase();
-    const active = users.filter((user) => user.status === "active" && user.roleId !== "co_founder");
+    const active = users.filter((user) => user.status === "active" && user.roleId !== "co_founder" && !isSystemAccount(user));
+    if (isSystemAccount(currentUser)) return active;
     if (email === "m.badawy@geoinformatics.com") {
       return active.filter((user) => ["badr.ibrahim@geoinformatics.com", "amr.soghayar@geoinformatics.com"].includes(user.email.toLowerCase()));
     }

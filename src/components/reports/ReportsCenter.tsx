@@ -66,7 +66,8 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
   const selectedUserLeaves = leaveRequests.filter((l) => l.employeeId === selectedUser?.id);
   const selectedUserBalances = leaveBalances.filter((b) => b.employeeId === selectedUser?.id);
   const selectedUserTasks = tasks.filter((t) => t.assigneeIds.includes(selectedUser?.id));
-  const selectedUserKpi = kpiRecords.find((k) => k.employeeId === selectedUser?.id && k.month === 9);
+  const selectedUserKpi = kpiRecords.filter(k => k.employeeId === selectedUser?.id && k.status === 'published')
+    .sort((a,b) => b.year-a.year || b.month-a.month || (b.publishedAt || '').localeCompare(a.publishedAt || ''))[0];
 
   const downloadMonthlyAttendance = () => {
     if (!selectedUser || !/^\d{4}-\d{2}$/.test(payrollMonth)) return;
@@ -83,7 +84,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
       const approvedLeave = requests.find((request) => request.status === 'approved' && !['wfh', 'external_site', 'late_arrival', 'early_leave', 'short_hourly'].includes(request.leaveType));
       const approvedWork = requests.find((request) => request.status === 'approved' && ['wfh', 'external_site'].includes(request.leaveType));
       const exempt = ['m.badawy@geoinformatics.com', 'm.omar@geoinformatics.com', 'dr.ghada@geoinformatics.com'].includes(selectedUser.email.toLowerCase());
-      const category = exempt ? 'غير خاضع للحضور' : records.length > 1 ? 'سجلات متعددة — مراجعة' : records.length ? (approvedWork ? (approvedWork.leaveType === 'wfh' ? 'عمل عن بُعد — حضور مسجل' : 'عمل ميداني — حضور مسجل') : 'حضور مسجل') : date > today ? 'مستقبلي' : date < selectedUser.joiningDate ? 'قبل تاريخ الالتحاق' : approvedLeave ? 'إجازة معتمدة' : approvedWork ? 'تصريح عمل معتمد — الحضور غير مسجل ويحتاج مراجعة' : holiday ? `عطلة: ${holiday.nameAr}` : !schedule ? 'الدوام غير محدد — مراجعة' : !workday ? 'راحة أسبوعية' : 'لا يوجد سجل — مراجعة الغياب';
+      const category = exempt ? 'غير خاضع للحضور' : records.length > 1 ? 'سجلات متعددة — مراجعة' : records.length ? (approvedLeave ? 'حضور أثناء إجازة معتمدة — مراجعة' : approvedWork ? (approvedWork.leaveType === 'wfh' ? 'عمل عن بُعد — حضور مسجل' : 'عمل ميداني — حضور مسجل') : 'حضور مسجل') : date > today ? 'مستقبلي' : date < selectedUser.joiningDate ? 'قبل تاريخ الالتحاق' : approvedLeave ? 'إجازة معتمدة' : approvedWork ? 'تصريح عمل معتمد — الحضور غير مسجل ويحتاج مراجعة' : holiday ? `عطلة: ${holiday.nameAr}` : !schedule ? 'الدوام غير محدد — مراجعة' : !workday ? 'راحة أسبوعية' : 'لا يوجد سجل — مراجعة الغياب';
       return (records.length ? records : [undefined]).map((record) => [date, selectedUser.employeeCode, selectedUser.nameAr, category, record?.checkInTime ?? '', record?.checkOutTime ?? '', record?.status ?? '', record?.netWorkedHours ?? '', record?.regularHours ?? '', record?.requiredDailyHours ?? '', record?.overtimeHours ?? '', record?.lateMinutes ?? '', record?.earlyLeaveMinutes ?? '', record?.approvedPermissionMinutes ?? 0, record?.breakDurationMinutes ?? '', record?.statusNotes ?? '', record?.employeeNote ?? '', requests.map((request) => `${request.leaveType}: ${request.status} (${request.durationUnits} ${request.unit})`).join(' | '), requests.flatMap((request) => request.approvalSteps.map((step) => `${users.find((user) => user.id === step.approverId)?.nameEn || step.approverName}: ${step.status}`)).join(' | '), record?.reviewStatus ?? '']);
     }).flat();
     const monthlyRecords = selectedUserAttendance.filter((record) => record.date.startsWith(`${payrollMonth}-`));
@@ -664,12 +665,12 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
 
                   <div className="bg-white p-3 rounded-xl border border-slate-200/80 shadow-2xs">
                     <span className="text-[10px] text-slate-400 font-medium block">
-                      {isRtl ? 'تقييم الأداء (سبتمبر)' : 'Latest KPI Score'}
+                      {isRtl ? 'أحدث تقييم منشور' : 'Latest KPI Score'}
                     </span>
                     <span className="text-lg font-black text-amber-600">
-                      {selectedUserKpi?.totalScore ?? 92.5}%
+                      {selectedUserKpi ? `${selectedUserKpi.totalScore}%` : '—'}
                     </span>
-                    <span className="text-[10px] text-blue-600 font-bold block">Grade A</span>
+                    <span className="text-[10px] text-blue-600 font-bold block">{selectedUserKpi ? (isRtl ? 'تقييم منشور' : 'Published review') : (isRtl ? 'لا يوجد تقييم منشور' : 'No published review')}</span>
                   </div>
                 </div>
               </div>

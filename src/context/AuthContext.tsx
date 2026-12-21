@@ -1,7 +1,8 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { User, RoleId } from '../types';
 import { INITIAL_USERS, DEFAULT_PERMISSION_MATRIX } from '../data/seedData';
 import { supabase } from '../lib/supabase';
+import { isSystemAccount } from '../utils/employeeEligibility';
 
 interface AuthContextType {
   currentUser: User;
@@ -344,11 +345,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { ok: true };
   };
 
+  const staffDirectory = useMemo(() => users.filter(user => !isSystemAccount(user)), [users]);
   return (
     <AuthContext.Provider
       value={{
         currentUser,
-        users,
+        users: staffDirectory,
         setCurrentUser,
         login,
         logout,

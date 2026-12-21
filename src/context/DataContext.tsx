@@ -22,7 +22,7 @@ import {
   INITIAL_USERS,
 } from '../data/seedData';
 import { evaluateGeofence, calculateHaversineDistanceMeters, getCurrentCoordinates } from '../utils/geoUtils';
-import { canSubmitOwnLeave, getLeaveApprovers } from '../utils/leavePolicy';
+import { canSubmitOwnLeave, getLeaveApprovers, leaveRequestAction } from '../utils/leavePolicy';
 import { buildTaskStageNotification, canTransitionTask, TASK_STAGE_META } from '../utils/taskWorkflow';
 import { useAuth } from './AuthContext';
 import { supabase } from '../lib/supabase';
@@ -929,7 +929,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const newRequest: LeaveRequest = {
       ...req,
-      id: `lr_${Date.now()}`,
+      id: `lr_${crypto.randomUUID()}`,
       createdAt: new Date().toISOString(),
       status: 'pending_approval',
       approvalSteps: approvers.map((approver) => ({ approverId: approver.id, approverName: approver.nameEn, status: 'pending' })),
@@ -954,7 +954,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       titleAr: 'طلب إجازة جديد بانتظار اعتمادكم',
       messageEn: `${requester.nameEn} submitted a ${req.leaveType} request (${req.durationUnits} ${req.unit}).`,
       messageAr: `تم تقديم طلب ${req.leaveType} لمدة ${req.durationUnits} ${req.unit} وبانتظار اعتمادكم.`,
-      type: 'leave', priority: 'high', actionUrl: `leave:${newRequest.id}`,
+      type: 'leave', priority: 'high', actionUrl: leaveRequestAction(newRequest),
     }));
     if (req.leaveType !== 'wfh' && req.proxyEmployeeId) addNotification({
       userId: req.proxyEmployeeId,
@@ -1051,7 +1051,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       titleAr: isApproved ? 'تم اعتماد طلب الإجازة نهائياً' : nextStatus === 'rejected' ? 'تم رفض طلب الإجازة' : 'تم تحديث قرار اعتماد الإجازة',
       messageEn: `${currentUser.nameEn} changed their decision to ${decision}. Current request status: ${nextStatus}.${notes?.trim() ? ` Comment: ${notes.trim()}` : ''}`,
       messageAr: `قام ${currentUser.nameAr} بتحديث قراره إلى ${decision === 'approved' ? 'الموافقة' : 'الرفض'}. الحالة الحالية للطلب: ${nextStatus}.${notes?.trim() ? ` التعليق: ${notes.trim()}` : ''}`,
-      type: 'leave', priority: 'high', actionUrl: `${['late_arrival', 'early_leave', 'short_hourly'].includes(target.leaveType) ? 'permission' : ['wfh', 'external_site'].includes(target.leaveType) ? 'remote' : 'leave'}:${requestId}`,
+      type: 'leave', priority: 'high', actionUrl: leaveRequestAction(target),
     });
     logAction('LEAVE_APPROVAL_UPDATED', 'Leaves', `Request ${requestId}: ${approverId} changed decision to ${decision}; status ${nextStatus}`);
     return { ok: true };

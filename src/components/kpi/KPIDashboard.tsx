@@ -147,6 +147,8 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
 
   const handleSaveEvaluation = async () => {
     if (!hasKpiAuthority || !managedUsers.some((user) => user.id === scoringUser)) return;
+    const periodAttendance = attendanceRecords.filter(record => record.employeeId === scoringUser && record.date.startsWith(`2026-${String(selectedMonth).padStart(2, '0')}-`));
+    const deliveredTasks = tasks.filter(task => task.assigneeIds.includes(scoringUser) && task.status === 'completed' && (task.completedAt || task.dueDate || '').startsWith(`2026-${String(selectedMonth).padStart(2, '0')}`));
     const total = parseFloat((attScore + workScore + behScore + devScore).toFixed(1));
     const newRecord: MonthlyKPIRecord = {
       id: `kpi_${scoringUser}_2026_${selectedMonth}_${currentUser.id}`,
@@ -159,7 +161,9 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
         scoreOutOfWeight: attScore,
         scorePercentage: (attScore / 20) * 100,
         managerNotes,
-        metrics: { attendanceRate: '98%', lateMinutes: 15 },
+        metrics: { recordedDays: new Set(periodAttendance.map(record => record.date)).size,
+          lateMinutes: periodAttendance.reduce((sum,record) => sum+(record.lateMinutes || 0),0),
+          approvedPermissionMinutes: periodAttendance.reduce((sum,record) => sum+(record.approvedPermissionMinutes || 0),0) },
       },
       workScore: {
         category: 'work_performance',
@@ -167,7 +171,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
         scoreOutOfWeight: workScore,
         scorePercentage: (workScore / 40) * 100,
         managerNotes,
-        metrics: { tasksDelivered: 5, accuracy: '95%' },
+        metrics: { tasksDelivered: deliveredTasks.length },
       },
       behaviorScore: {
         category: 'behavior',
@@ -175,7 +179,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
         scoreOutOfWeight: behScore,
         scorePercentage: (behScore / 20) * 100,
         managerNotes,
-        metrics: { teamwork: '5/5' },
+        metrics: {},
       },
       selfDevScore: {
         category: 'self_development',
@@ -183,7 +187,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
         scoreOutOfWeight: devScore,
         scorePercentage: (devScore / 20) * 100,
         managerNotes,
-        metrics: { trainings: 1 },
+        metrics: {},
       },
       totalScore: total,
       status: 'published',
