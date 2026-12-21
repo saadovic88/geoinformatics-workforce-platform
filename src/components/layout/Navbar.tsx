@@ -27,6 +27,8 @@ import { CompanyLogo } from '../common/CompanyLogo';
 import { UserAvatar } from '../common/UserAvatar';
 import { ChangePasswordModal } from '../auth/ChangePasswordModal';
 import { companyDateTimeToEpoch } from '../../utils/companyDate';
+import { newestFirst } from '../../utils/newestFirst';
+import { createNotificationSound } from '../../lib/notificationSound';
 
 interface NavbarProps {
   onToggleSidebar?: () => void;
@@ -53,9 +55,32 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const knownUnreadIds = useRef<Set<string> | null>(null);
-  const notificationAudioContext = useRef<AudioContext | null>(null);
-  const notificationAudioUnlocked = useRef(false);
-  const lastNotificationToneAt = useRef(-Infinity);
+  const notificationMenuRef = useRef<HTMLDivElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+  const switchMenuRef = useRef<HTMLDivElement>(null);
+  const soundRef = useRef<ReturnType<typeof createNotificationSound> | null>(null);
+  const getSound = () => {
+    if (!soundRef.current) soundRef.current = createNotificationSound(() => {
+      const Constructor = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Constructor) throw new Error('Audio is unavailable.');
+      return new Constructor();
+    });
+    return soundRef.current;
+  };
+  useEffect(() => {
+    const outside = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!notificationMenuRef.current?.contains(target)) setShowNotifMenu(false);
+      if (!userMenuRef.current?.contains(target)) setShowUserMenu(false);
+      if (!switchMenuRef.current?.contains(target)) setShowSwitchMenu(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setShowNotifMenu(false); setShowUserMenu(false); setShowSwitchMenu(false); }
+    };
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape); };
+  }, []);
 
   const handleAvatarSelection = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -78,84 +103,32 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
   // Notifications are private to the intended recipient (or company-wide).
   const visibleNotifications = notifications
     .filter((n) => n.userId === currentUser.id || n.userId === 'all')
-    .sort((first, second) => Date.parse(second.createdAt) - Date.parse(first.createdAt));
+    .sort(newestFirst);
   const unreadNotifs = visibleNotifications.filter((n) => !n.isRead);
 
-  const getNotificationAudioContext = () => {
-    if (!notificationAudioContext.current) {
-      notificationAudioContext.current = new AudioContext();
-    }
-    return notificationAudioContext.current;
-  };
-
-  // Chrome/Edge intentionally block audio created outside a user gesture.
-  // Unlock it once when the employee first touches the application so every
-  // later workflow alert can sound even while the notification menu is shut.
-  const unlockNotificationAudio = async () => {
-    try {
-      const context = getNotificationAudioContext();
-      if (context.state === 'suspended') await context.resume();
-      notificationAudioUnlocked.current = context.state === 'running';
-    } catch {
-      notificationAudioUnlocked.current = false;
-    }
-  };
-
+  const unlockNotificationAudio = () => getSound().unlock();
+  const playNotificationTone = () => getSound().notify();
   useEffect(() => {
-    const unlock = () => { void unlockNotificationAudio(); };
-    window.addEventListener('pointerdown', unlock, { once: true });
-    window.addEventListener('keydown', unlock, { once: true });
+    const unlock = (event: Event) => { if (event.isTrusted) void unlockNotificationAudio(); };
+    const resume = () => { if (document.visibilityState === 'visible') void unlockNotificationAudio(); };
+    window.addEventListener('click', unlock, true);
+    window.addEventListener('touchend', unlock, true);
+    window.addEventListener('keydown', unlock, true);
+    document.addEventListener('visibilitychange', resume);
     return () => {
-      window.removeEventListener('pointerdown', unlock);
-      window.removeEventListener('keydown', unlock);
+      window.removeEventListener('click', unlock, true);
+      window.removeEventListener('touchend', unlock, true);
+      window.removeEventListener('keydown', unlock, true);
+      document.removeEventListener('visibilitychange', resume);
+      soundRef.current?.dispose(); soundRef.current = null;
     };
   }, []);
-
-  const playNotificationTone = () => {
-    try {
-      if (!notificationAudioUnlocked.current) return;
-      const context = getNotificationAudioContext();
-      if (context.state !== 'running') return;
-      const now = context.currentTime;
-      if (now - lastNotificationToneAt.current < 1.2) return;
-      lastNotificationToneAt.current = now;
-      // A short rising bell chord with a soft attack and warm harmonic tail.
-      // Keep the peak modest and group bursts into a single audible cue.
-      [659.25, 783.99, 1046.5].forEach((frequency, index) => {
-        const start = now + index * 0.145;
-        const oscillator = context.createOscillator();
-        const shimmer = context.createOscillator();
-        const gain = context.createGain();
-        const shimmerGain = context.createGain();
-        oscillator.type = 'sine';
-        shimmer.type = 'sine';
-        oscillator.frequency.setValueAtTime(frequency, start);
-        shimmer.frequency.setValueAtTime(frequency * 2, start);
-        gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.exponentialRampToValueAtTime(0.058 - index * 0.009, start + 0.014);
-        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.50);
-        shimmerGain.gain.setValueAtTime(0.0001, start);
-        shimmerGain.gain.exponentialRampToValueAtTime(0.009, start + 0.009);
-        shimmerGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.20);
-        oscillator.connect(gain).connect(context.destination);
-        shimmer.connect(shimmerGain).connect(context.destination);
-        oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
-        shimmer.onended = () => { shimmer.disconnect(); shimmerGain.disconnect(); };
-        oscillator.start(start);
-        shimmer.start(start);
-        oscillator.stop(start + 0.52);
-        shimmer.stop(start + 0.22);
-      });
-    } catch {
-      // Browsers may defer audio until an interaction; notifications still work normally.
-    }
-  };
-
   const toggleNotificationSound = () => {
     const nextValue = !notificationSoundEnabled;
     setNotificationSoundEnabled(nextValue);
     localStorage.setItem('geo_notification_sound', nextValue ? 'on' : 'off');
     if (nextValue) void unlockNotificationAudio().then(playNotificationTone);
+    else soundRef.current?.cancel();
   };
 
   const syncNow = async () => {
@@ -272,7 +245,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
         {/* Right: personal controls only. Account switching is deliberately disabled. */}
         <div className="flex shrink-0 items-center gap-1 sm:gap-2.5">
           {/* Quick Demo Role Switcher Dropdown */}
-          {false && <div className="relative hidden md:block">
+          {false && <div ref={switchMenuRef} className="relative hidden md:block">
             <button
               onClick={() => setShowSwitchMenu(!showSwitchMenu)}
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 transition"
@@ -352,11 +325,11 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
           </button>
 
           {/* Notifications Dropdown */}
-          <div className="relative">
+          <div ref={notificationMenuRef} className="relative">
             <button
               onClick={() => {
                 void unlockNotificationAudio();
-                setShowNotifMenu(!showNotifMenu);
+                setShowUserMenu(false); setShowSwitchMenu(false); setShowNotifMenu(!showNotifMenu);
               }}
               className="relative grid h-10 w-10 place-items-center rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition focus:outline-none focus:ring-2 focus:ring-blue-500"
               aria-label="Notifications"
@@ -426,15 +399,16 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
                             !notif.isRead ? 'bg-blue-600 dark:bg-blue-400' : 'bg-transparent'
                           }`}
                         />
-                        <div className="space-y-1 flex-1">
+                        <div dir="rtl" lang="ar" className="space-y-1 flex-1 text-right">
                           <p className="font-bold text-slate-900 dark:text-slate-100">
-                            {isRtl ? notif.titleAr : notif.titleEn}
+                            {notif.titleAr || 'إشعار جديد'}
                           </p>
                           <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-                            {isRtl ? notif.messageAr : notif.messageEn}
+                            {notif.messageAr || 'لديك تحديث جديد. اضغط لعرض التفاصيل.'}
                           </p>
                           <span className="text-[10px] text-slate-400 dark:text-slate-400 block">
-                            {new Date(notif.createdAt).toLocaleTimeString([], {
+                            {new Date(notif.createdAt).toLocaleString('ar-EG', {
+                              day: 'numeric', month: 'short',
                               hour: '2-digit',
                               minute: '2-digit',
                             })}
@@ -443,6 +417,9 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
                       </div>
                     ))
                   )}
+                </div>
+                <div className="border-t border-slate-100 px-4 pt-2 dark:border-slate-800" dir="rtl">
+                  <button type="button" onClick={() => { setNotificationSoundEnabled(true); localStorage.setItem('geo_notification_sound', 'on'); void unlockNotificationAudio().then(playNotificationTone); }} className="inline-flex min-h-9 items-center gap-2 rounded-lg px-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950"><Volume2 className="h-4 w-4" />تجربة صوت الإشعارات</button>
                 </div>
               </div>
             )}
@@ -464,9 +441,9 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
           </div>
 
           {/* User Profile Pill & Signout */}
-          <div className="relative">
+          <div ref={userMenuRef} className="relative">
             <button
-              onClick={() => setShowUserMenu(!showUserMenu)}
+              onClick={() => { setShowNotifMenu(false); setShowSwitchMenu(false); setShowUserMenu(!showUserMenu); }}
               className="flex h-10 items-center gap-2 p-1 pl-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <UserAvatar

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'geoinformatics-shell-v7';
+const CACHE_NAME = 'geoinformatics-shell-v8';
 const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/assets/logo.jpg'];
 
 self.addEventListener('install', (event) => {
@@ -27,9 +27,8 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('push', (event) => {
   const payload = event.data ? event.data.json() : {};
-  const useArabic = (self.navigator.language || '').toLowerCase().startsWith('ar');
-  const title = (useArabic && payload.titleAr) || payload.title || 'Geoinformatics';
-  const body = (useArabic && payload.bodyAr) || payload.body || '';
+  const title = payload.titleAr || 'إشعار جديد من جيوإنفورماتكس';
+  const body = payload.bodyAr || 'لديك تحديث جديد. اضغط لعرض التفاصيل.';
   const actionUrl = payload.actionUrl || '/';
   event.waitUntil((async () => {
     // Deliver to the device notification centre even when a tab is visible.
@@ -40,6 +39,9 @@ self.addEventListener('push', (event) => {
       tag: payload.notificationId || `geoinformatics-${Date.now()}`,
       renotify: true,
       silent: false,
+      lang: 'ar',
+      dir: 'rtl',
+      vibrate: [180, 80, 180],
       data: { actionUrl },
     });
   })());

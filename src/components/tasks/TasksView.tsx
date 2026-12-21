@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { newestFirst } from '../../utils/newestFirst';
 import {
   AlertTriangle,
   Archive,
@@ -228,7 +229,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
             .toLocaleLowerCase()
             .includes(query.trim().toLocaleLowerCase())
         );
-      }),
+      }).sort(newestFirst),
     [
       tasks,
       scope,

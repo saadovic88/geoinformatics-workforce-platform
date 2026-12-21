@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { LeaveType, LeaveRequest } from '../../types';
+import { newestFirst } from '../../utils/newestFirst';
 import {
   ShieldCheck,
   Send,
@@ -117,7 +118,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
   const visibleLeaveRequests = leaveRequests.filter((request) =>
     isFullAccessUser || request.employeeId === currentUser.id ||
     request.approvalSteps.some((step) => step.approverId === currentUser.id)
-  );
+  ).sort(newestFirst);
   const canReviewLeave = leaveRequests.some((request) =>
     request.approvalSteps.some((step) => step.approverId === currentUser.id)
   );
