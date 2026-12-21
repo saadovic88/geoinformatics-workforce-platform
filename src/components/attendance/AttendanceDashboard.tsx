@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../i18n/LanguageContext';
@@ -22,6 +22,7 @@ import { exportToCSV } from '../../utils/exportUtils';
 import { UserAvatar } from '../common/UserAvatar';
 import { calculateHaversineDistanceMeters, displayedAttendanceStatus, isAttendanceLocationUnknown } from '../../utils/geoUtils';
 import { companyDate } from '../../utils/companyDate';
+import { attendancePosition, attendanceNewestFirst } from '../../utils/attendanceMap';
 
 interface AttendanceDashboardProps {
   scope?: 'my' | 'team';
@@ -47,29 +48,32 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
   const [toDate, setToDate] = useState('');
   const [selectedException, setSelectedException] = useState<AttendanceRecord | null>(null);
   const [exceptionNotes, setExceptionNotes] = useState('');
+  const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
+  const [focusRequest, setFocusRequest] = useState(0);
+  const mapCardRef = useRef<HTMLDivElement>(null);
 
   // Geofence validation runs for every attendance record.  Exact distance and
   // map telemetry are deliberately limited to the three named company leaders.
   const isExecutive = isFullAccessUser;
   const isManager = isExecutive;
   const canViewLocationTelemetry = isFullAccessUser;
-  const allowedEmployeeIds = new Set(
+  const allowedEmployeeIds = useMemo(() => new Set(
     isExecutive
       ? users.map((user) => user.id)
       : isManager
         ? users.filter((user) => user.id === currentUser.id || user.managerId === currentUser.id || user.departmentId === currentUser.departmentId).map((user) => user.id)
         : [currentUser.id]
-  );
-  const visibleRecords = attendanceRecords.filter((record) =>
+  ), [users, isExecutive, isManager, currentUser.id, currentUser.departmentId]);
+  const visibleRecords = useMemo(() => attendanceRecords.filter((record) =>
     scope === 'my' ? record.employeeId === currentUser.id : allowedEmployeeIds.has(record.employeeId)
-  );
+  ), [attendanceRecords, scope, currentUser.id, allowedEmployeeIds]);
   const primaryZone = geofenceZones.find((zone) => zone.isPrimary && zone.isActive) || geofenceZones.find((zone) => zone.isActive);
   const recordDistance = (record: AttendanceRecord) => {
-    if (record.checkInLatitude != null && record.checkInLongitude != null && primaryZone) return Math.round(calculateHaversineDistanceMeters(record.checkInLatitude, record.checkInLongitude, primaryZone.latitude, primaryZone.longitude));
-    if (record.locationVerification && primaryZone) return Math.round(calculateHaversineDistanceMeters(record.locationVerification.latitude, record.locationVerification.longitude, primaryZone.latitude, primaryZone.longitude));
+    const position = attendancePosition(record);
+    if (position && primaryZone) return Math.round(calculateHaversineDistanceMeters(position.latitude, position.longitude, primaryZone.latitude, primaryZone.longitude));
     return record.distanceMeters;
   };
-  const filteredRecords = visibleRecords.filter((rec) => {
+  const filteredRecords = useMemo(() => visibleRecords.filter((rec) => {
     const emp = users.find((u) => u.id === rec.employeeId);
     const matchesSearch =
       !searchEmployee ||
@@ -78,15 +82,22 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
       emp?.employeeCode.toLowerCase().includes(searchEmployee.toLowerCase());
     const matchesStatus = statusFilter === 'all' || (statusFilter === 'location_unknown' ? isAttendanceLocationUnknown(rec) : !isAttendanceLocationUnknown(rec) && displayedAttendanceStatus(rec, geofenceZones) === statusFilter);
     return matchesSearch && matchesStatus && (employeeFilter === 'all' || rec.employeeId === employeeFilter) && (!selectedDay || rec.date === selectedDay) && (!fromDate || rec.date >= fromDate) && (!toDate || rec.date <= toDate);
-  });
-  const points = scope !== 'team' || !canViewLocationTelemetry ? [] : filteredRecords.filter((record) =>
-    (record.checkInLatitude != null && record.checkInLongitude != null) || record.locationVerification
+  }).sort(attendanceNewestFirst), [visibleRecords, users, searchEmployee, statusFilter, employeeFilter, selectedDay, fromDate, toDate, geofenceZones]);
+  const points = useMemo(() => !canViewLocationTelemetry ? [] : filteredRecords.filter((record) =>
+    attendancePosition(record)
   ).map((record) => {
     const employee = users.find((user) => user.id === record.employeeId);
     const distance = recordDistance(record);
-    const later = record.checkInLatitude == null || record.checkInLongitude == null;
-    return { id: record.id, latitude: later ? record.locationVerification!.latitude : record.checkInLatitude!, longitude: later ? record.locationVerification!.longitude : record.checkInLongitude!, label: employee ? (isRtl ? employee.nameAr : employee.nameEn) : record.employeeId, detail: `${record.date} · ${later ? `${isRtl ? 'تحقق لاحق' : 'Later verification'} ${new Date(record.locationVerification!.capturedAt).toLocaleString(isRtl ? 'ar-EG' : 'en-GB')}` : record.checkInTime} · ${distance == null ? (isRtl ? 'المسافة غير متاحة' : 'Distance unavailable') : `${distance} m`}` };
-  });
+    const position = attendancePosition(record)!;
+    return { id: record.id, latitude: position.latitude, longitude: position.longitude, label: employee ? (isRtl ? employee.nameAr : employee.nameEn) : record.employeeId, detail: `${record.date} · ${position.later ? `${isRtl ? 'تحقق لاحق' : 'Later verification'} ${new Date(record.locationVerification!.capturedAt).toLocaleString(isRtl ? 'ar-EG' : 'en-GB', { timeZone: 'Africa/Cairo' })}` : record.checkInTime} · ${distance == null ? (isRtl ? 'المسافة غير متاحة' : 'Distance unavailable') : `${distance} m`}` };
+  }), [filteredRecords, canViewLocationTelemetry, users, isRtl, primaryZone]);
+  const selectedRecord = filteredRecords.find(record => record.id === selectedRecordId);
+  const selectPoint = useCallback((id: string) => { setSelectedRecordId(id); setFocusRequest(value => value + 1); }, []);
+  const locateRecord = (id: string) => {
+    selectPoint(id);
+    mapCardRef.current?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
+  useEffect(() => { if (selectedRecordId && !filteredRecords.some(record => record.id === selectedRecordId)) setSelectedRecordId(null); }, [filteredRecords, selectedRecordId]);
   const chooseDay = (day: string) => { setSelectedDay(day); setFromDate(''); setToDate(''); };
   const previousDay = new Date(`${companyDate()}T12:00:00Z`);
   previousDay.setUTCDate(previousDay.getUTCDate() - 1);
@@ -167,7 +178,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
       </div>
 
       {/* Geofence Map Overview Card */}
-      {canViewLocationTelemetry && <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-4">
+      {canViewLocationTelemetry && <div ref={mapCardRef} className="scroll-mt-24 bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <MapPin className="w-4 h-4 text-emerald-600" />
@@ -176,24 +187,22 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
             </h2>
           </div>
           <div className="flex items-center gap-3 text-xs">
-            <span className="flex items-center gap-1.5 text-emerald-700 font-semibold">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-              {isRtl ? geofenceZones[0]?.nameAr : geofenceZones[0]?.nameEn} ({geofenceZones[0]?.radiusMeters}m)
-            </span>
-            <span className="flex items-center gap-1.5 text-blue-700 font-semibold">
-              <span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
-              {isRtl ? geofenceZones[1]?.nameAr : geofenceZones[1]?.nameEn} ({geofenceZones[1]?.radiusMeters}m)
-            </span>
+            {geofenceZones.filter(zone => zone.isActive).map(zone => <span key={zone.id} className="flex items-center gap-1.5 text-emerald-700 font-semibold"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />{isRtl ? zone.nameAr : zone.nameEn} ({zone.radiusMeters}m)</span>)}
           </div>
         </div>
 
         <LeafletMap
           zones={geofenceZones}
-          userLat={scope === 'my' ? filteredRecords[0]?.checkInLatitude ?? filteredRecords[0]?.locationVerification?.latitude : undefined}
-          userLon={scope === 'my' ? filteredRecords[0]?.checkInLongitude ?? filteredRecords[0]?.locationVerification?.longitude : undefined}
           attendancePoints={points}
+          focusPointId={selectedRecordId}
+          focusRequest={focusRequest}
+          onAttendancePointSelect={selectPoint}
           height="280px"
         />
+        {selectedRecord && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm dark:border-blue-800 dark:bg-blue-950/40">
+          <div><p className="font-bold text-slate-900 dark:text-white">{(() => { const employee = users.find(user => user.id === selectedRecord.employeeId); return employee ? (isRtl ? employee.nameAr : employee.nameEn) : selectedRecord.employeeId; })()}</p><p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{selectedRecord.date} · {selectedRecord.checkInTime} · {attendancePosition(selectedRecord) ? (isRtl ? 'موقع مرتبط بهذا التسجيل، وليس تتبعًا مباشرًا.' : 'Location for this attendance record, not live tracking.') : (isRtl ? 'لا توجد إحداثيات محفوظة لهذا التسجيل.' : 'No coordinates are saved for this attendance record.')}</p></div>
+          <button type="button" onClick={() => setSelectedRecordId(null)} aria-label={isRtl ? 'إلغاء تحديد الموقع' : 'Clear map selection'} className="rounded-lg p-2 text-slate-600 hover:bg-blue-100 dark:text-slate-200"><X className="h-4 w-4" /></button>
+        </div>}
         {scope === 'team' && <p className="text-xs text-slate-500">{isRtl ? `مواقع السجلات المطابقة للفلاتر: ${points.length}. كل نقطة مرتبطة بتاريخ السجل ووقت تحديد الموقع.` : `Locations matching your filters: ${points.length}. Each point includes its record date and capture time.`}</p>}
       </div>}
 
@@ -267,10 +276,10 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
                   const emp = users.find((u) => u.id === rec.employeeId);
                   const displayStatus = displayedAttendanceStatus(rec, geofenceZones);
                   return (
-                    <tr key={rec.id} className="hover:bg-slate-50/80 transition">
+                    <tr key={rec.id} className={`transition ${selectedRecordId === rec.id ? 'bg-blue-50 dark:bg-blue-950/50' : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/60'}`}>
                       <td className="p-3 font-semibold text-slate-900 whitespace-nowrap">{rec.date}</td>
                       <td className="p-3">
-                        <div className="flex items-center gap-2">
+                        <button type="button" disabled={!canViewLocationTelemetry} onClick={() => locateRecord(rec.id)} aria-label={isRtl ? 'عرض موقع تسجيل ' + (emp?.nameAr || rec.employeeId) + ' بتاريخ ' + rec.date : 'Show attendance location for ' + (emp?.nameEn || rec.employeeId) + ' on ' + rec.date} aria-pressed={selectedRecordId === rec.id} className="flex items-center gap-2 rounded-lg p-1 text-start enabled:hover:bg-blue-50 enabled:focus-visible:outline enabled:focus-visible:outline-2 enabled:focus-visible:outline-blue-600 disabled:cursor-default dark:enabled:hover:bg-blue-950">
                           <UserAvatar
                             src={emp?.avatarUrl}
                             name={emp ? (isRtl ? emp.nameAr : emp.nameEn) : ''}
@@ -285,7 +294,8 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
                               {emp?.employeeCode}
                             </span>
                           </div>
-                        </div>
+                          {canViewLocationTelemetry && <MapPin className="h-3.5 w-3.5 shrink-0 text-blue-600" />}
+                        </button>
                       </td>
                       <td className="p-3 font-mono">{rec.checkInTime}</td>
                       <td className="p-3 font-mono">{rec.checkOutTime || '--:--'}</td>

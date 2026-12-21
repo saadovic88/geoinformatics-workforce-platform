@@ -11,6 +11,9 @@ interface LeafletMapProps {
   onLocationSelect?: (lat: number, lon: number) => void;
   height?: string;
   attendancePoints?: { id: string; latitude: number; longitude: number; label: string; detail: string }[];
+  focusPointId?: string | null;
+  focusRequest?: number;
+  onAttendancePointSelect?: (id: string) => void;
 }
 
 export const LeafletMap: React.FC<LeafletMapProps> = ({
@@ -21,10 +24,14 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
   onLocationSelect,
   height = '360px',
   attendancePoints = [],
+  focusPointId,
+  focusRequest = 0,
+  onAttendancePointSelect,
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersGroupRef = useRef<L.LayerGroup | null>(null);
+  const attendanceMarkers = useRef(new Map<string, L.CircleMarker>());
   const [tilesReady, setTilesReady] = useState(false);
   const [tileError, setTileError] = useState(false);
 
@@ -51,11 +58,12 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
     if (!mapInstanceRef.current) {
       const map = L.map(mapContainerRef.current, {
         zoomControl: true,
-        attributionControl: false,
+        attributionControl: true,
       }).setView([initialLat, initialLon], 14);
 
       const tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       });
       tiles.on('load', () => { setTilesReady(true); setTileError(false); });
       tiles.on('tileerror', () => setTileError(true));
@@ -77,6 +85,7 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
     if (!map || !group) return;
 
     group.clearLayers();
+    attendanceMarkers.current.clear();
 
     // Custom icons
     const officeIcon = L.divIcon({
@@ -105,8 +114,14 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
       }).addTo(group);
 
       // Office Center Marker
+      const officePopup = document.createElement('div');
+      const officeName = document.createElement('strong');
+      officeName.textContent = zone.nameEn;
+      const officeDetails = document.createElement('div');
+      officeDetails.textContent = `${zone.nameAr} · ${zone.radiusMeters} m`;
+      officePopup.append(officeName, officeDetails);
       L.marker([zone.latitude, zone.longitude], { icon: officeIcon })
-        .bindPopup(`<b>${zone.nameEn}</b><br/>${zone.nameAr}<br/>Radius: ${zone.radiusMeters}m`)
+        .bindPopup(officePopup)
         .addTo(group);
     });
 
@@ -117,7 +132,9 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
       const detail = document.createElement('div');
       detail.textContent = point.detail;
       popup.append(name, detail);
-      L.circleMarker([point.latitude, point.longitude], { radius: 7, color: '#fff', weight: 2, fillColor: '#2563eb', fillOpacity: 0.95 }).bindPopup(popup).addTo(group);
+      const marker = L.circleMarker([point.latitude, point.longitude], { radius: 7, color: '#fff', weight: 2, fillColor: '#2563eb', fillOpacity: 0.95 }).bindPopup(popup).addTo(group);
+      marker.on('click', () => onAttendancePointSelect?.(point.id));
+      attendanceMarkers.current.set(point.id, marker);
     });
 
     // Render user location if provided
@@ -146,7 +163,24 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
     const delayedInvalidate = window.setTimeout(() => map.invalidateSize({ animate: false }), 180);
 
     return () => window.clearTimeout(delayedInvalidate);
-  }, [zones, userLat, userLon, interactive, onLocationSelect, attendancePoints]);
+  }, [zones, userLat, userLon, interactive, onLocationSelect, attendancePoints, onAttendancePointSelect]);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    attendanceMarkers.current.forEach((marker, id) => {
+      marker.setRadius(id === focusPointId ? 11 : 7);
+      marker.setStyle({ fillColor: id === focusPointId ? '#e11d48' : '#2563eb', weight: id === focusPointId ? 3 : 2 });
+    });
+    const marker = focusPointId ? attendanceMarkers.current.get(focusPointId) : undefined;
+    if (!marker) { map.closePopup(); return; }
+    marker.bringToFront();
+    // Respect reduced-motion preferences and keep the popup visible during zoom.
+    map.setView(marker.getLatLng(), 17, { animate: !window.matchMedia('(prefers-reduced-motion: reduce)').matches });
+    marker.openPopup();
+  }, [focusPointId, focusRequest, attendancePoints]);
+
+  useEffect(() => () => { mapInstanceRef.current?.remove(); mapInstanceRef.current = null; markersGroupRef.current = null; attendanceMarkers.current.clear(); }, []);
 
   return (
     <div className="relative rounded-xl overflow-hidden border border-slate-200 shadow-inner" style={{ height, width: '100%' }}>
