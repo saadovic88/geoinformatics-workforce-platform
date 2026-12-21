@@ -1,6 +1,6 @@
 # Personal companion
 
-Each employee gets a full-body cartoon sprite based on their own account photo. The supplied Tohfous sprite sheet is the visual reference. Character styling is illustration only; the application does not infer personality from a face. Employees select a friendly or professional tone themselves.
+Each employee gets a full-body cartoon sprite based on their own account photo. The supplied Tohfous sprite sheet is the visual reference. Character styling is illustration only; the application does not infer personality from a face. Messages use concise professional work-related wording.
 
 ## Private assets
 
@@ -32,4 +32,8 @@ The companion works inside the application. Actual work notifications use the ex
 
 Midday check-ins appear between 12:00 and 15:00 Cairo time, at most once per employee/device/day, while the application is visible and attendance is active. Quiet mode, a completed day, full-day approved vacation and the technical administrator suppress them. Check-ins are local prompts, not scheduled closed-app push messages.
 
-Tone, outfit and quiet settings are isolated per account on that device. Personal thoughts are explicitly device-local, tied to the original date and not sent to management or payroll. Existing checkout notes remain the separate route for HR report notes. Reduced-motion settings disable decorative movement.
+Outfit and reminder preferences are isolated per account on that device and available through the settings button. Legacy tone preferences remain stored for compatibility but are not exposed or used for casual wording. Personal thoughts are explicitly device-local, tied to the original date and not sent to management or payroll. Existing checkout notes remain the separate route for HR report notes. Reduced-motion settings disable decorative movement.
+
+## Professional interface
+
+The default panel presents work tasks and notifications. Outfit and daily reminder preferences are behind the header settings button; casual questionnaire controls have been removed. Existing notes remain available under a collapsed notes disclosure, with their original date and storage keys preserved. All reminder copy is work-related. The renderer only displays standing and waving frames (0/1 or 3/4); jumping/celebration frames are retained in the historical private image sheets but never displayed. Decorative movement no longer includes bouncing or rotation.
