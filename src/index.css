@@ -2,6 +2,22 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Company identity: the steel blue used alongside the Geoinformatics mark.
+   Shared Tailwind blue tokens keep actions, links and focus rings coherent. */
+@theme {
+  --color-blue-50: #f0f6fa;
+  --color-blue-100: #dfedf4;
+  --color-blue-200: #bfd9e8;
+  --color-blue-300: #94bfd6;
+  --color-blue-400: #65a0bf;
+  --color-blue-500: #356d91;
+  --color-blue-600: #2e6186;
+  --color-blue-700: #27536f;
+  --color-blue-800: #23465d;
+  --color-blue-900: #203c4f;
+  --color-blue-950: #102737;
+}
+
 @layer base {
   :root {
     --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -456,12 +472,12 @@ html.dark .platform-shell :is(.divide-slate-100, .divide-slate-200, .divide-gray
 
 /* Tint status surfaces and their labels together so badges and alerts retain
    their meaning without bright panels interrupting the dark workspace. */
-html.dark .platform-shell :is(.bg-blue-50, .bg-blue-50\/50, .bg-blue-50\/60, .bg-blue-50\/70, .bg-blue-100, .bg-sky-50, .bg-sky-100):not([class*="dark:bg-"]) { background-color: #18365a; }
+html.dark .platform-shell :is(.bg-blue-50, .bg-blue-50\/50, .bg-blue-50\/60, .bg-blue-50\/70, .bg-blue-100, .bg-sky-50, .bg-sky-100):not([class*="dark:bg-"]) { background-color: #17384f; }
 html.dark .platform-shell :is(.bg-emerald-50, .bg-emerald-50\/50, .bg-emerald-50\/60, .bg-emerald-50\/70, .bg-green-50, .bg-green-100, .bg-teal-50):not([class*="dark:bg-"]) { background-color: #123d38; }
 html.dark .platform-shell :is(.bg-amber-50, .bg-amber-50\/60, .bg-amber-50\/70, .bg-amber-100, .bg-yellow-50, .bg-yellow-100, .bg-orange-50):not([class*="dark:bg-"]) { background-color: #49381e; }
 html.dark .platform-shell :is(.bg-red-50, .bg-red-100, .bg-rose-50, .bg-rose-100):not([class*="dark:bg-"]) { background-color: #4b2733; }
 html.dark .platform-shell :is(.bg-purple-50, .bg-purple-50\/60, .bg-purple-50\/70, .bg-purple-100, .bg-violet-50, .bg-violet-100, .bg-indigo-50, .bg-indigo-100):not([class*="dark:bg-"]) { background-color: #342b50; }
-html.dark .platform-shell :is(.text-blue-900, .text-blue-800, .text-blue-700, .text-blue-600, .text-sky-700, .text-sky-600):not([class*="dark:text-"]) { color: #93c5fd; }
+html.dark .platform-shell :is(.text-blue-900, .text-blue-800, .text-blue-700, .text-blue-600, .text-sky-700, .text-sky-600):not([class*="dark:text-"]) { color: #a8d0e4; }
 html.dark .platform-shell :is(.text-emerald-900, .text-emerald-800, .text-emerald-700, .text-emerald-600, .text-green-800, .text-green-700, .text-green-600):not([class*="dark:text-"]) { color: #6ee7b7; }
 html.dark .platform-shell :is(.text-amber-900, .text-amber-800, .text-amber-700, .text-amber-600, .text-yellow-800, .text-yellow-700, .text-orange-700, .text-orange-600):not([class*="dark:text-"]) { color: #fcd37a; }
 html.dark .platform-shell :is(.text-red-900, .text-red-800, .text-red-700, .text-red-600, .text-rose-800, .text-rose-700, .text-rose-600):not([class*="dark:text-"]) { color: #fda4af; }
@@ -473,7 +489,7 @@ html.dark .platform-shell :is(input, select, textarea):focus { outline-color: #6
 /* Include opacity variants: Tailwind encodes the slash in the class name, so
    matching only hover:bg-slate-50 misses the most common table row styles. */
 html.dark .platform-shell :is(.hover\:bg-slate-50, .hover\:bg-slate-50\/60, .hover\:bg-slate-50\/70, .hover\:bg-slate-50\/80, .hover\:bg-slate-100, .hover\:bg-slate-200, .hover\:bg-slate-300, .hover\:bg-gray-50):not([class*="dark:hover:bg-"]):hover { background-color: #304158; }
-html.dark .platform-shell :is(.hover\:bg-blue-50, .hover\:bg-blue-50\/40, .hover\:bg-blue-50\/50, .hover\:bg-blue-50\/60, .hover\:bg-blue-100):not([class*="dark:hover:bg-"]):hover { background-color: #234a76; }
+html.dark .platform-shell :is(.hover\:bg-blue-50, .hover\:bg-blue-50\/40, .hover\:bg-blue-50\/50, .hover\:bg-blue-50\/60, .hover\:bg-blue-100):not([class*="dark:hover:bg-"]):hover { background-color: #244b66; }
 html.dark .platform-shell :is(.hover\:bg-rose-50, .hover\:bg-rose-100):not([class*="dark:hover:bg-"]):hover { background-color: #633444; }
 html.dark .platform-shell :is(.hover\:bg-emerald-50, .hover\:bg-emerald-100):not([class*="dark:hover:bg-"]):hover { background-color: #185248; }
 html.dark .platform-shell :is(.hover\:bg-amber-50, .hover\:bg-amber-100):not([class*="dark:hover:bg-"]):hover { background-color: #604920; }
@@ -492,11 +508,11 @@ html.dark .platform-shell .recharts-wrapper [fill="#0f172a"] { stroke: #cbd5e1; 
    to a small set of console surfaces instead of letting a stray light card or
    native field break the workspace. Explicit `dark:*` utilities still win. */
 html.dark {
-  --console-canvas: #071627;
-  --console-panel: #10243c;
-  --console-panel-raised: #19324e;
-  --console-field: #0c1e33;
-  --console-border: #31506b;
+  --console-canvas: #0b1b29;
+  --console-panel: #122a3b;
+  --console-panel-raised: #1c394d;
+  --console-field: #0d2232;
+  --console-border: #34546b;
   --console-text: #eef4fc;
   --console-muted: #a9bbd1;
   background: var(--console-canvas);
@@ -717,13 +733,13 @@ html.dark #root > main:not(.platform-shell):not(.login-shell) button.text-blue-7
 
 /* Shared workspace chrome: quiet structure keeps the page content primary. */
 .platform-sidebar {
-  background-color: #0d1930;
-  background-image: linear-gradient(180deg, #112542 0, #0d1930 16rem);
+  background-color: #0b1f30;
+  background-image: linear-gradient(180deg, #17374c 0, #0b1f30 16rem);
 }
 .platform-sidebar-brand { min-height: 4.75rem; border-color: rgb(148 163 184 / .13); }
 .platform-sidebar-nav { scrollbar-width: thin; scrollbar-color: #425574 transparent; }
 .platform-nav-item { position: relative; text-align: start; letter-spacing: .005em; }
-.platform-nav-item[aria-current="page"] { background: #1f5fcd; box-shadow: 0 4px 16px rgb(3 17 43 / .25), inset 0 1px 0 rgb(255 255 255 / .12); }
+.platform-nav-item[aria-current="page"] { background: #2e6186; box-shadow: 0 4px 16px rgb(3 17 43 / .25), inset 0 1px 0 rgb(255 255 255 / .12); }
 .platform-nav-item[aria-current="page"]::before {
   position: absolute; inset-inline-start: 0; top: 25%; height: 50%; width: 3px;
   border-radius: 2px; background: #a5e8ff; content: '';
@@ -732,7 +748,7 @@ html.dark #root > main:not(.platform-shell):not(.login-shell) button.text-blue-7
 .platform-shell main { scrollbar-width: thin; scrollbar-color: #bdcbdc transparent; }
 /* Workspace design language: calm geographic blues, clear surfaces, and
    restrained feedback keep operational data at the centre of the screen. */
-.platform-shell { --workspace-accent: #1761c8; --workspace-surface-shadow: 0 1px 2px rgb(16 42 73 / .05), 0 10px 28px rgb(28 66 110 / .035); }
+.platform-shell { --workspace-accent: #2e6186; --workspace-surface-shadow: 0 1px 2px rgb(16 42 73 / .05), 0 10px 28px rgb(28 66 110 / .035); }
 .platform-shell > div.flex-1 { background-color: #f3f7fc; }
 .platform-view :is(section, article, div).bg-white:is(.rounded-xl, .rounded-2xl, .rounded-3xl) { box-shadow: var(--workspace-surface-shadow); }
 .platform-view :is(h1, h2, h3) { text-wrap: balance; }
@@ -749,7 +765,7 @@ html.dark .platform-view :is(input, select, textarea):focus-visible { box-shadow
   .platform-view { position: relative; animation: workspace-enter .32s cubic-bezier(.22, 1, .36, 1) both; }
   .platform-view::before {
     content: ''; position: absolute; inset-inline: 0; top: -10px; height: 2px;
-    background: linear-gradient(90deg, transparent, #2563eb, #38bdf8, transparent);
+    background: linear-gradient(90deg, transparent, #2e6186, #94bfd6, transparent);
     border-radius: 2px; pointer-events: none; transform-origin: center;
     animation: workspace-route-accent .55s cubic-bezier(.22, 1, .36, 1) both;
   }
@@ -1060,3 +1076,12 @@ html.dark .login-shell .login-reset-dialog { background: #fff; }
   @keyframes assistant-appear { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 }
 .assistant-header::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at 5% 0%, rgb(56 189 248 / .18), transparent 45%); }
+
+
+/* Checkout is a calm end-of-day sheet, with one optional note invitation. */
+.checkout-dialog-header { background: #214963; }
+html.dark .checkout-dialog-header { background: #17384f; }
+.checkout-dialog { scrollbar-width: thin; }
+@media (prefers-reduced-motion: reduce) {
+  .checkout-dialog, .checkout-dialog * { scroll-behavior: auto; }
+}

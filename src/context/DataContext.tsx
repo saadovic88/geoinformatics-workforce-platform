@@ -31,6 +31,7 @@ import { companyDate, companyDateTimeToEpoch, isCompanyDateRange } from '../util
 import { applyApprovedPermissions, calculateAttendanceHours } from '../utils/attendanceHours';
 import { readCompanyDocuments, writeCompanyDocumentSafely } from '../lib/companyDocuments';
 import { cacheCompanyValue } from '../utils/browserCache';
+import { checkoutNoteFields } from '../utils/checkoutNote';
 
 interface DataContextType {
   // Attendance
@@ -38,7 +39,7 @@ interface DataContextType {
   todayAttendance: AttendanceRecord | undefined;
   saveDailyNote: (note: string) => Promise<{ ok: boolean; message?: string }>;
   checkIn: (coords?: { latitude: number; longitude: number }, forceStatus?: AttendanceStatus, notes?: string) => Promise<AttendanceRecord>;
-  checkOut: (coords?: { latitude: number; longitude: number }) => Promise<AttendanceRecord | undefined>;
+  checkOut: (coords?: { latitude: number; longitude: number }, employeeNote?: string) => Promise<AttendanceRecord | undefined>;
   resolveAttendanceException: (recordId: string, decision: 'approved' | 'rejected', notes?: string) => void;
   // Geofence & Schedules
   geofenceZones: GeofenceZone[];
@@ -117,6 +118,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [saveError, setSaveError] = useState<string | undefined>();
   const backgroundSaveChain = useRef<Promise<void>>(Promise.resolve());
   const pendingSaveCount = useRef(0);
+  const checkOutInFlight = useRef<Promise<AttendanceRecord | undefined> | null>(null);
   const localWriteVersion = useRef(0);
   const failedBackgroundSaves = useRef(new Map<string, () => void>());
   const failedSaveDrafts = useRef(new Map<string, unknown>());
@@ -817,8 +819,16 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   // Check Out Implementation
-  const checkOut = async (coords?: { latitude: number; longitude: number }): Promise<AttendanceRecord | undefined> => {
+  const checkOut = (coords?: { latitude: number; longitude: number }, employeeNote?: string): Promise<AttendanceRecord | undefined> => {
+    if (checkOutInFlight.current) return checkOutInFlight.current;
+    const pending = performCheckOut(coords, employeeNote);
+    checkOutInFlight.current = pending;
+    void pending.finally(() => { if (checkOutInFlight.current === pending) checkOutInFlight.current = null; }).catch(() => {});
+    return pending;
+  };
+  const performCheckOut = async (coords?: { latitude: number; longitude: number }, employeeNote?: string): Promise<AttendanceRecord | undefined> => {
     if (!currentUser) return undefined;
+    const noteFields = checkoutNoteFields(employeeNote);
     const existing = attendanceRecords.find(
       (r) => r.employeeId === currentUser.id && r.date === todayStr
     );
@@ -846,6 +856,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const updated: AttendanceRecord = {
       ...existing,
+      ...noteFields,
       checkOutTime: timeStr,
       checkOutAt: now.toISOString(),
       checkOutLatitude: coords?.latitude,

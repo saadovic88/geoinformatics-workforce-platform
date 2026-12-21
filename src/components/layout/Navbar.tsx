@@ -418,9 +418,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
                     ))
                   )}
                 </div>
-                <div className="border-t border-slate-100 px-4 pt-2 dark:border-slate-800" dir="rtl">
-                  <button type="button" onClick={() => { setNotificationSoundEnabled(true); localStorage.setItem('geo_notification_sound', 'on'); void unlockNotificationAudio().then(playNotificationTone); }} className="inline-flex min-h-9 items-center gap-2 rounded-lg px-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950"><Volume2 className="h-4 w-4" />تجربة صوت الإشعارات</button>
-                </div>
+
               </div>
             )}
           </div>
