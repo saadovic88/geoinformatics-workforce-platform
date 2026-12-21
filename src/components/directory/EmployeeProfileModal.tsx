@@ -38,7 +38,7 @@ interface EmployeeProfileModalProps {
 }
 
 export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({ user, onClose }) => {
-  const { attendanceRecords, leaveBalances, leaveRequests, tasks, kpiRecords, auditLogs } = useData();
+  const { attendanceRecords, leaveBalances, leaveRequests, tasks, kpiRecords, auditLogs, geofenceZones } = useData();
   const { currentUser, updateUser, uploadAvatar, isFullAccessUser } = useAuth();
   const { t, isRtl } = useLanguage();
 
@@ -201,7 +201,8 @@ export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({ user
                   userLeaves,
                   userBalances,
                   userTasks,
-                  kpiRecords.filter((record) => record.employeeId === user.id)
+                  kpiRecords.filter((record) => record.employeeId === user.id),
+                  isFullAccessUser ? geofenceZones : undefined
                 )
               }
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold border border-white/20 transition"

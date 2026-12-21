@@ -1,4 +1,5 @@
-import { User, AttendanceRecord, LeaveRequest, LeaveBalance, Task, MonthlyKPIRecord } from '../types';
+import { attendanceWorksiteLabel } from './attendanceWorksite';
+import { User, AttendanceRecord, LeaveRequest, LeaveBalance, Task, MonthlyKPIRecord, GeofenceZone } from '../types';
 import * as XLSX from 'xlsx';
 import { Document, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from 'docx';
 
@@ -53,6 +54,7 @@ export async function exportIndividualEmployeeDossierWord(
   balances: LeaveBalance[],
   tasks: Task[],
   kpi?: MonthlyKPIRecord | MonthlyKPIRecord[],
+  zones?: GeofenceZone[],
 ) {
   const evaluations = (Array.isArray(kpi) ? kpi : kpi ? [kpi] : []).slice().sort((a, b) => b.year - a.year || b.month - a.month);
   const section = (title: string, content: Table) => [
@@ -72,7 +74,7 @@ export async function exportIndividualEmployeeDossierWord(
         ...section('Leave balances | أرصدة الإجازات', detailTable(['Type', 'Entitled', 'Used', 'Pending', 'Remaining'], balances.map((balance) => [balance.leaveType, balance.entitlement, balance.used, balance.pending, balance.remaining]))),
         ...section('Leave requests | طلبات الإجازات', detailTable(['Type', 'From', 'To', 'Duration', 'Status', 'Reason'], leaves.map((leave) => [leave.leaveType, leave.startDate, leave.endDate, `${leave.durationUnits} ${leave.unit}`, leave.status, leave.reason]))),
         ...section('Tasks | المهام', detailTable(['Project', 'Task', 'Start', 'Due', 'Status', 'Progress', 'Hours'], tasks.map((task) => [task.projectName, task.title, task.startDate, task.dueDate, task.status, `${task.progressPercent}%`, `${task.actualHours} / ${task.estimatedHours}`]))),
-        ...section('Attendance | الحضور والانصراف', detailTable(['Date', 'In', 'Out', 'Hours', 'Overtime', 'Late min', 'Status', 'Employee note'], attendance.map((record) => [record.date, record.checkInTime, record.checkOutTime || '—', record.netWorkedHours, record.overtimeHours, record.lateMinutes, record.status, record.employeeNote || '—']))),
+        ...section('Attendance | الحضور والانصراف', detailTable(['Date', 'In', 'Out', 'Hours', 'Overtime', 'Late min', 'Status', 'Employee note', ...(zones ? ['Attendance location | موقع الحضور'] : [])], attendance.map((record) => [record.date, record.checkInTime, record.checkOutTime || '—', record.netWorkedHours, record.overtimeHours, record.lateMinutes, record.status, record.employeeNote || '—', ...(zones ? [attendanceWorksiteLabel(record, zones)] : [])]))),
         ...section('KPI evaluations | تقييمات الأداء', detailTable(['Period', 'Attendance', 'Work', 'Behavior', 'Development', 'Total', 'Reviewer'], evaluations.map((item) => [`${item.month}/${item.year}`, item.attendanceScore.scoreOutOfWeight, item.workScore.scoreOutOfWeight, item.behaviorScore.scoreOutOfWeight, item.selfDevScore.scoreOutOfWeight, `${item.totalScore}%`, item.reviewedBy || '—']))),
       ],
     }],

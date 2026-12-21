@@ -1,361 +1,460 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { MapPin, Plus, Pencil, ShieldCheck, ExternalLink, X, Save, Power } from 'lucide-react';
 import { useData } from '../../context/DataContext';
-import { useLanguage } from '../../i18n/LanguageContext';
-import { GeofenceZone } from '../../types';
-import { MapPin, Plus, Save, CheckCircle, Trash2 } from 'lucide-react';
-import { LeafletMap } from '../common/LeafletMap';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../i18n/LanguageContext';
+import type { GeofenceZone } from '../../types';
+import { LeafletMap } from '../common/LeafletMap';
+
+function SiteMap({ zone }: { zone: GeofenceZone }) {
+  const host = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!host.current) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '180px' }
+    );
+    observer.observe(host.current);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div
+      ref={host}
+      className="min-w-0 overflow-hidden rounded-xl bg-slate-100 dark:bg-slate-800"
+      style={{ minHeight: 260 }}
+    >
+      {visible ? (
+        <LeafletMap
+          key={`${zone.id}:${zone.latitude}:${zone.longitude}`}
+          zones={[zone]}
+          height="260px"
+        />
+      ) : (
+        <div className="grid h-[260px] place-items-center text-slate-400">
+          <MapPin aria-hidden="true" size={26} />
+        </div>
+      )}
+    </div>
+  );
+}
+interface Draft {
+  id?: string;
+  nameEn: string;
+  nameAr: string;
+  latitude: string;
+  longitude: string;
+  radius: string;
+}
+const emptyDraft = (): Draft => ({
+  nameEn: '',
+  nameAr: '',
+  latitude: '',
+  longitude: '',
+  radius: '500',
+});
 
 export const GeofenceSettingsView: React.FC = () => {
   const { geofenceZones, updateGeofenceZone, addGeofenceZone, deleteGeofenceZone } = useData();
-  const { t, isRtl } = useLanguage();
   const { isFullAccessUser } = useAuth();
-  const activeZones = geofenceZones.filter((zone) => zone.isActive);
-
-  const [activeZoneId, setActiveZoneId] = useState<string>(activeZones[0]?.id || 'zone_cairo_hq');
-  const [showAddModal, setShowAddModal] = useState(false);
-
-  // Active zone editing state
-  const activeZone = activeZones.find((z) => z.id === activeZoneId) || activeZones[0];
-  const [lat, setLat] = useState<number>(activeZone?.latitude || 30.0351022);
-  const [lon, setLon] = useState<number>(activeZone?.longitude || 31.2175823);
-  const [radius, setRadius] = useState<number>(activeZone?.radiusMeters || 500);
-  const [nameEn, setNameEn] = useState<string>(activeZone?.nameEn || '');
-  const [nameAr, setNameAr] = useState<string>(activeZone?.nameAr || '');
-  const [savedSuccess, setSavedSuccess] = useState(false);
-
-  // New zone modal state
-  const [newZoneNameEn, setNewZoneNameEn] = useState('');
-  const [newZoneNameAr, setNewZoneNameAr] = useState('');
-  const [newLat, setNewLat] = useState(31.2001);
-  const [newLon, setNewLon] = useState(29.9187);
-  const [newRadius, setNewRadius] = useState(500);
-
-  const handleSelectZone = (z: GeofenceZone) => {
-    setActiveZoneId(z.id);
-    setLat(z.latitude);
-    setLon(z.longitude);
-    setRadius(z.radiusMeters);
-    setNameEn(z.nameEn);
-    setNameAr(z.nameAr);
+  const { isRtl, t } = useLanguage();
+  const sites = geofenceZones
+    .filter((zone) => zone.isActive)
+    .slice()
+    .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const dialog = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const close = () => {
+    setDraft(null);
+    setError('');
+    requestAnimationFrame(() => opener.current?.focus());
   };
-
-  const handleSaveCurrentZone = () => {
-    if (!activeZone) return;
-    updateGeofenceZone({
-      ...activeZone,
-      latitude: Number(lat),
-      longitude: Number(lon),
-      radiusMeters: Number(radius),
-      nameEn,
-      nameAr,
-    });
-    setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 2000);
+  const open = (zone?: GeofenceZone) => {
+    opener.current = document.activeElement as HTMLElement;
+    setError('');
+    setNotice('');
+    setDraft(
+      zone
+        ? {
+            id: zone.id,
+            nameEn: zone.nameEn,
+            nameAr: zone.nameAr,
+            latitude: String(zone.latitude),
+            longitude: String(zone.longitude),
+            radius: String(zone.radiusMeters),
+          }
+        : emptyDraft()
+    );
   };
-
-  const handleAddZoneSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newZoneNameEn.trim()) return;
-
-    addGeofenceZone({
-      nameEn: newZoneNameEn,
-      nameAr: newZoneNameAr || newZoneNameEn,
-      latitude: Number(newLat),
-      longitude: Number(newLon),
-      radiusMeters: Number(newRadius),
-      isActive: true,
-      isPrimary: false,
-    });
-
-    setShowAddModal(false);
-    setNewZoneNameEn('');
-    setNewZoneNameAr('');
+  useEffect(() => {
+    if (!draft) return;
+    dialog.current?.querySelector<HTMLInputElement>('input')?.focus();
+    const key = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close();
+      if (event.key === 'Tab') {
+        const controls = Array.from(
+          dialog.current?.querySelectorAll<HTMLElement>(
+            'button:not(:disabled),input:not(:disabled),a[href]'
+          ) || []
+        );
+        const first = controls[0],
+          last = controls[controls.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first?.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [!!draft]);
+  const save = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!isFullAccessUser || !draft) return;
+    const latitude = Number(draft.latitude),
+      longitude = Number(draft.longitude),
+      radiusMeters = Number(draft.radius);
+    if (
+      !draft.nameEn.trim() ||
+      !draft.nameAr.trim() ||
+      !draft.latitude.trim() ||
+      !draft.longitude.trim() ||
+      !draft.radius.trim() ||
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      Math.abs(latitude) > 90 ||
+      Math.abs(longitude) > 180 ||
+      !Number.isFinite(radiusMeters) ||
+      radiusMeters < 100 ||
+      radiusMeters > 2000
+    ) {
+      setError(
+        isRtl
+          ? 'أدخل اسمَي الموقع وإحداثيات صحيحة ونطاقًا بين 100 و2000 متر.'
+          : 'Enter both names, valid coordinates and a radius between 100 and 2000 meters.'
+      );
+      return;
+    }
+    const values = {
+      nameEn: draft.nameEn.trim(),
+      nameAr: draft.nameAr.trim(),
+      latitude,
+      longitude,
+      radiusMeters,
+    };
+    const original = draft.id ? geofenceZones.find((zone) => zone.id === draft.id) : undefined;
+    if (draft.id && (!original || !original.isActive)) {
+      setError(
+        isRtl
+          ? 'لم يعد هذا الموقع متاحًا للتعديل. أغلق النافذة وراجع القائمة.'
+          : 'This site is no longer available. Close the dialog and review the list.'
+      );
+      return;
+    }
+    if (original) updateGeofenceZone({ ...original, ...values });
+    else addGeofenceZone({ ...values, isPrimary: false, isActive: true });
+    close();
+    setNotice(isRtl ? 'تم تحديث قائمة المواقع.' : 'The workplace list was updated.');
   };
-
-  const handleDeleteZone = () => {
-    if (!activeZone || activeZone.isPrimary) return;
-    if (!window.confirm(`Deactivate the office zone "${activeZone.nameEn}"? Its record will be retained.`)) return;
-    if (!deleteGeofenceZone(activeZone.id)) return;
-    const nextZone = activeZones.find((zone) => zone.id !== activeZone.id);
-    if (nextZone) handleSelectZone(nextZone);
+  const deactivate = (zone: GeofenceZone) => {
+    if (!isFullAccessUser || zone.isPrimary || sites.length <= 1) return;
+    if (
+      !window.confirm(
+        isRtl
+          ? `إيقاف موقع «${zone.nameAr}»؟ سيبقى سجله محفوظًا.`
+          : `Deactivate “${zone.nameEn}”? Its record will be retained.`
+      )
+    )
+      return;
+    if (deleteGeofenceZone(zone.id))
+      setNotice(
+        isRtl ? 'تم إيقاف الموقع مع الاحتفاظ بسجله.' : 'Site deactivated; its record is retained.'
+      );
   };
-
+  const fieldClass =
+    'min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 dark:border-slate-600 dark:bg-slate-900 dark:text-white dark:focus:ring-blue-950';
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col items-stretch justify-between gap-4 border-b border-slate-200 pb-5 dark:border-slate-700 md:flex-row md:items-center">
+    <div className="space-y-5" dir={isRtl ? 'rtl' : 'ltr'}>
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5 dark:border-slate-700">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <MapPin className="w-5 h-5 text-emerald-600" />
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{t('navGeofenceSettings')}</h1>
+          <div className="mb-2 flex items-center gap-2 text-blue-700 dark:text-blue-300">
+            <MapPin size={19} />
+            <span className="text-xs font-semibold">{isRtl ? 'مواقع العمل' : 'Workplaces'}</span>
           </div>
-          <p className="text-xs text-slate-500">
-            {isRtl
-              ? 'مواقع الشركة وحدود نطاق الحضور لكل مقر.'
-              : 'Company locations and attendance boundaries for each office.'}
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
+            {t('navGeofenceSettings')}
+          </h1>
+          <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+            {isRtl ? `${sites.length} مواقع نشطة` : `${sites.length} active workplaces`}
           </p>
         </div>
-
-        <button
-          onClick={() => setShowAddModal(true)}
-          disabled={!isFullAccessUser}
-          className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold text-xs shadow-xs transition flex items-center gap-1.5"
+        {isFullAccessUser && (
+          <button
+            type="button"
+            onClick={() => open()}
+            className="flex min-h-11 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white transition hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+          >
+            <Plus size={17} />
+            {isRtl ? 'إضافة موقع' : 'Add workplace'}
+          </button>
+        )}
+      </header>
+      {notice && (
+        <p
+          role="status"
+          className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
         >
-          <Plus className="w-3.5 h-3.5" />
-          <span>{isRtl ? 'إضافة نطاق فرعي جديد' : 'Add New Office Zone'}</span>
-        </button>
-      </div>
-
-      {savedSuccess && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-center gap-2">
-          <CheckCircle className="w-4 h-4 text-emerald-600" />
-          <span>{isRtl ? 'تم تحديث إعدادات السياج الجغرافي بنجاح' : 'Geofence zone settings successfully updated.'}</span>
+          {notice}
+        </p>
+      )}
+      {!sites.length && (
+        <div className="rounded-xl border border-dashed border-slate-300 p-10 text-center text-slate-500 dark:border-slate-600">
+          {isRtl ? 'لا توجد مواقع عمل نشطة.' : 'No active workplaces.'}
         </div>
       )}
-
-      {/* Zone Selector Chips */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {activeZones.map((z) => (
-          <button
-            key={z.id}
-            onClick={() => handleSelectZone(z)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition flex items-center gap-2 ${
-              activeZoneId === z.id
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-            }`}
+      <div className="space-y-5">
+        {sites.map((zone, index) => (
+          <article
+            key={zone.id}
+            aria-labelledby={`site-title-${zone.id}`}
+            className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900"
           >
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <span>{isRtl ? z.nameAr : z.nameEn}</span>
-            <span className="text-[10px] text-slate-400">({z.radiusMeters}m)</span>
-          </button>
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
+              <div className="flex items-start gap-3">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-blue-50 text-xs font-bold text-blue-700 dark:bg-blue-950 dark:text-blue-200">
+                  {String(index + 1).padStart(2, '0')}
+                </span>
+                <div>
+                  <h2
+                    id={`site-title-${zone.id}`}
+                    className="text-base font-bold text-slate-900 dark:text-white"
+                  >
+                    <bdi>{isRtl ? zone.nameAr : zone.nameEn}</bdi>
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    <bdi>{isRtl ? zone.nameEn : zone.nameAr}</bdi>
+                  </p>
+                </div>
+              </div>
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-200">
+                <ShieldCheck size={13} />
+                {zone.isPrimary
+                  ? isRtl
+                    ? 'المقر الرئيسي'
+                    : 'Headquarters'
+                  : isRtl
+                    ? 'موقع معتمد'
+                    : 'Approved workplace'}
+              </span>
+            </div>
+            <div className="grid gap-5 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_270px]">
+              <SiteMap zone={zone} />
+              <div className="flex flex-col justify-between gap-5">
+                <dl className="space-y-4 text-sm">
+                  <div>
+                    <dt className="text-xs text-slate-500 dark:text-slate-400">
+                      {isRtl ? 'نطاق الحضور' : 'Attendance radius'}
+                    </dt>
+                    <dd className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">
+                      {zone.radiusMeters}
+                      <span className="mx-1.5 text-xs font-medium text-slate-500">
+                        {isRtl ? 'متر' : 'meters'}
+                      </span>
+                    </dd>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+                    <div>
+                      <dt className="text-xs text-slate-500 dark:text-slate-400">
+                        {isRtl ? 'خط العرض' : 'Latitude'}
+                      </dt>
+                      <dd
+                        dir="ltr"
+                        className="mt-1 font-mono text-xs text-slate-700 dark:text-slate-200"
+                      >
+                        {zone.latitude.toFixed(7)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-slate-500 dark:text-slate-400">
+                        {isRtl ? 'خط الطول' : 'Longitude'}
+                      </dt>
+                      <dd
+                        dir="ltr"
+                        className="mt-1 font-mono text-xs text-slate-700 dark:text-slate-200"
+                      >
+                        {zone.longitude.toFixed(7)}
+                      </dd>
+                    </div>
+                  </div>
+                </dl>
+                <div className="space-y-2">
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${zone.latitude},${zone.longitude}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex min-h-10 items-center justify-center gap-2 rounded-lg border border-slate-200 text-xs font-semibold text-blue-700 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 dark:border-slate-600 dark:text-blue-200 dark:hover:bg-slate-800"
+                  >
+                    <ExternalLink size={14} />
+                    {isRtl ? 'فتح الخريطة' : 'Open map'}
+                  </a>
+                  {isFullAccessUser && (
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => open(zone)}
+                        className="flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
+                      >
+                        <Pencil size={14} />
+                        {isRtl ? 'تعديل الموقع' : 'Edit workplace'}
+                      </button>
+                      {!zone.isPrimary && sites.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => deactivate(zone)}
+                          aria-label={isRtl ? `إيقاف ${zone.nameAr}` : `Deactivate ${zone.nameEn}`}
+                          className="grid min-h-10 w-10 place-items-center rounded-lg border border-slate-200 text-slate-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-500 dark:border-slate-600"
+                        >
+                          <Power size={15} />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </article>
         ))}
       </div>
-
-      {/* Main Grid: Interactive Map + Configuration Form */}
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
-        {/* Map View */}
-        <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900 lg:col-span-2 sm:p-5">
-          <div className="flex items-center justify-between">
-            <h3 className="font-bold text-slate-800 text-xs">
-              {t('dragOrClickMap')}
-            </h3>
-            <span className="text-xs text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-              Radius: {radius} meters
-            </span>
-          </div>
-
-          <LeafletMap
-            zones={[
-              {
-                ...activeZone,
-                latitude: Number(lat),
-                longitude: Number(lon),
-                radiusMeters: Number(radius),
-              },
-            ]}
-            userLat={Number(lat)}
-            userLon={Number(lon)}
-            interactive={true}
-            onLocationSelect={(newLat, newLon) => {
-              setLat(parseFloat(newLat.toFixed(5)));
-              setLon(parseFloat(newLon.toFixed(5)));
-            }}
-            height="380px"
-          />
-        </div>
-
-        {/* Configuration Parameters */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-4 text-xs">
-          <h3 className="font-bold text-slate-900 text-sm border-b border-slate-100 pb-2">
-            {isRtl ? 'بيانات وإحداثيات النطاق' : 'Zone Parameters'}
-          </h3>
-
-          <div>
-            <label className="font-semibold text-slate-700 block mb-1">Zone Name (EN)</label>
-            <input
-              type="text"
-              value={nameEn}
-              onChange={(e) => setNameEn(e.target.value)}
-              disabled={!isFullAccessUser}
-              className="w-full p-2 rounded-xl bg-slate-50 border border-slate-200 disabled:cursor-not-allowed disabled:opacity-60 text-xs font-medium"
-            />
-          </div>
-
-          <div>
-            <label className="font-semibold text-slate-700 block mb-1">Zone Name (AR)</label>
-            <input
-              type="text"
-              value={nameAr}
-              onChange={(e) => setNameAr(e.target.value)}
-              disabled={!isFullAccessUser}
-              className="w-full p-2 rounded-xl bg-slate-50 border border-slate-200 disabled:cursor-not-allowed disabled:opacity-60 text-xs font-medium"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="font-semibold text-slate-700 block mb-1">Latitude</label>
-              <input
-                type="number"
-                step="0.0001"
-                value={lat}
-                onChange={(e) => setLat(parseFloat(e.target.value) || 0)}
-                disabled={!isFullAccessUser}
-                className="w-full p-2 rounded-xl bg-slate-50 border border-slate-200 disabled:cursor-not-allowed disabled:opacity-60 text-xs font-mono font-bold"
-              />
-            </div>
-            <div>
-              <label className="font-semibold text-slate-700 block mb-1">Longitude</label>
-              <input
-                type="number"
-                step="0.0001"
-                value={lon}
-                onChange={(e) => setLon(parseFloat(e.target.value) || 0)}
-                disabled={!isFullAccessUser}
-                className="w-full p-2 rounded-xl bg-slate-50 border border-slate-200 disabled:cursor-not-allowed disabled:opacity-60 text-xs font-mono font-bold"
-              />
-            </div>
-          </div>
-
-          <div>
-            <div className="flex justify-between items-center mb-1">
-              <label className="font-semibold text-slate-700">{t('officeRadius')}</label>
-              <span className="font-bold text-blue-700 font-mono">{radius}m</span>
-            </div>
-            <input
-              type="range"
-              min="100"
-              max="2000"
-              step="50"
-              value={radius}
-              disabled={!isFullAccessUser}
-              onChange={(e) => setRadius(parseInt(e.target.value))}
-              className="w-full accent-blue-600 cursor-pointer"
-            />
-            <div className="flex justify-between text-[10px] text-slate-400 mt-1">
-              <span>100m</span>
-              <span>Default: 500m</span>
-              <span>2000m</span>
-            </div>
-          </div>
-
-          <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1 text-slate-600 text-[11px]">
-            <p className="font-bold text-slate-800">Geofence Policy Rule:</p>
-            <p>
-              Check-ins beyond <b>{radius}m</b> without an active WFH or Field permit will trigger an
-              attendance violation requiring HR review.
-            </p>
-          </div>
-
-          <div className="pt-2">
-            <button
-              onClick={handleSaveCurrentZone}
-              disabled={!isFullAccessUser}
-              className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-xs shadow-sm transition flex items-center justify-center gap-2"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>{t('save')}</span>
-            </button>
-            {!activeZone?.isPrimary && (
-              <button
-                onClick={handleDeleteZone}
-                disabled={!isFullAccessUser}
-                className="mt-2 w-full py-2 rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50 disabled:opacity-50 disabled:cursor-not-allowed font-bold text-xs transition flex items-center justify-center gap-2"
+      {draft && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <div
+            ref={dialog}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="site-dialog-title"
+            className="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-xl dark:bg-slate-900 sm:p-6"
+          >
+            <header className="mb-5 flex items-center justify-between gap-3">
+              <h2
+                id="site-dialog-title"
+                className="text-lg font-bold text-slate-900 dark:text-white"
               >
-                <Trash2 className="w-3.5 h-3.5" />
-                Deactivate this office zone
+                {draft.id
+                  ? isRtl
+                    ? 'تعديل الموقع'
+                    : 'Edit workplace'
+                  : isRtl
+                    ? 'إضافة موقع عمل'
+                    : 'Add workplace'}
+              </h2>
+              <button
+                type="button"
+                onClick={close}
+                aria-label={isRtl ? 'إغلاق' : 'Close'}
+                className="grid h-10 w-10 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X size={18} />
               </button>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Add Zone Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4 animate-in fade-in">
-          <div role="dialog" aria-modal="true" className="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[calc(100dvh-1.5rem)] overflow-y-auto p-4 sm:p-6 border border-slate-200 space-y-4 text-xs text-slate-800">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-bold text-slate-900 text-sm">Add New Geofence Zone</h3>
-              <button onClick={() => setShowAddModal(false)}>✕</button>
-            </div>
-
-            <form onSubmit={handleAddZoneSubmit} className="space-y-3">
-              <div>
-                <label className="font-semibold block mb-1">Zone Name (EN)</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. New Capital Field Operations Office"
-                  value={newZoneNameEn}
-                  onChange={(e) => setNewZoneNameEn(e.target.value)}
-                  className="w-full p-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
-                />
-              </div>
-
-              <div>
-                <label className="font-semibold block mb-1">Zone Name (AR)</label>
-                <input
-                  type="text"
-                  placeholder="مكتب العاصمة الإدارية الميداني"
-                  value={newZoneNameAr}
-                  onChange={(e) => setNewZoneNameAr(e.target.value)}
-                  className="w-full p-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2">
-                <div>
-                  <label className="font-semibold block mb-1">Latitude</label>
-                  <input
-                    type="number"
-                    step="0.0001"
-                    required
-                    value={newLat}
-                    onChange={(e) => setNewLat(parseFloat(e.target.value) || 0)}
-                    className="w-full p-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="font-semibold block mb-1">Longitude</label>
-                  <input
-                    type="number"
-                    step="0.0001"
-                    required
-                    value={newLon}
-                    onChange={(e) => setNewLon(parseFloat(e.target.value) || 0)}
-                    className="w-full p-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="font-semibold block mb-1">Radius (Meters)</label>
-                <input
-                  type="number"
-                  required
-                  value={newRadius}
-                  onChange={(e) => setNewRadius(parseInt(e.target.value) || 500)}
-                  className="w-full p-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono"
-                />
-              </div>
-
-              <div className="flex flex-col-reverse min-[420px]:flex-row items-stretch min-[420px]:items-center justify-end gap-2 pt-2 border-t border-slate-100">
+            </header>
+            <form onSubmit={save} className="space-y-4">
+              {(['nameAr', 'nameEn', 'latitude', 'longitude', 'radius'] as const).map(
+                (field, i) => (
+                  <label
+                    key={field}
+                    className="block text-xs font-semibold text-slate-600 dark:text-slate-300"
+                  >
+                    <span className="mb-1.5 block">
+                      {
+                        (isRtl
+                          ? [
+                              'اسم الموقع بالعربية',
+                              'اسم الموقع بالإنجليزية',
+                              'خط العرض',
+                              'خط الطول',
+                              'النطاق بالمتر',
+                            ]
+                          : [
+                              'Arabic name',
+                              'English name',
+                              'Latitude',
+                              'Longitude',
+                              'Radius in meters',
+                            ])[i]
+                      }
+                    </span>
+                    <input
+                      className={fieldClass}
+                      dir={field === 'nameAr' ? 'rtl' : 'ltr'}
+                      required
+                      type={i < 2 ? 'text' : 'number'}
+                      step={field === 'radius' ? '1' : 'any'}
+                      min={
+                        field === 'radius'
+                          ? 100
+                          : field === 'latitude'
+                            ? -90
+                            : field === 'longitude'
+                              ? -180
+                              : undefined
+                      }
+                      max={
+                        field === 'radius'
+                          ? 2000
+                          : field === 'latitude'
+                            ? 90
+                            : field === 'longitude'
+                              ? 180
+                              : undefined
+                      }
+                      value={draft[field]}
+                      onChange={(event) =>
+                        setDraft((current) =>
+                          current ? { ...current, [field]: event.target.value } : null
+                        )
+                      }
+                    />
+                  </label>
+                )
+              )}
+              {error && (
+                <p
+                  role="alert"
+                  className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950/50 dark:text-rose-200"
+                >
+                  {error}
+                </p>
+              )}
+              <footer className="flex justify-end gap-2 border-t border-slate-100 pt-4 dark:border-slate-700">
                 <button
                   type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-semibold"
+                  onClick={close}
+                  className="min-h-11 rounded-lg px-4 text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
                 >
-                  Cancel
+                  {isRtl ? 'إلغاء' : 'Cancel'}
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold"
+                  className="flex min-h-11 items-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white hover:bg-blue-700"
                 >
-                  Add Office Zone
+                  <Save size={15} />
+                  {isRtl ? 'تحديث الموقع' : 'Update workplace'}
                 </button>
-              </div>
+              </footer>
             </form>
           </div>
         </div>

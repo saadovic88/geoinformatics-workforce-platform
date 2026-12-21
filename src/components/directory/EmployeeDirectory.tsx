@@ -22,7 +22,7 @@ import { UserAvatar } from '../common/UserAvatar';
 
 export const EmployeeDirectory: React.FC = () => {
   const { users, uploadAvatar, isFullAccessUser } = useAuth();
-  const { attendanceRecords, kpiRecords, leaveBalances, leaveRequests, tasks } = useData();
+  const { attendanceRecords, kpiRecords, leaveBalances, leaveRequests, tasks, geofenceZones } = useData();
   const { t, isRtl } = useLanguage();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -247,7 +247,7 @@ export const EmployeeDirectory: React.FC = () => {
                     const empBalances = leaveBalances.filter((b) => b.employeeId === employee.id);
                     const empTasks = tasks.filter((t) => t.assigneeIds.includes(employee.id));
                     const empKpi = kpiRecords.filter((k) => k.employeeId === employee.id).sort((a, b) => (b.year - a.year) || (b.month - a.month));
-                    void exportIndividualEmployeeDossierWord(employee, empAtt, empLeaves, empBalances, empTasks, empKpi);
+                    void exportIndividualEmployeeDossierWord(employee, empAtt, empLeaves, empBalances, empTasks, empKpi, isFullAccessUser ? geofenceZones : undefined);
                   }}
                   title={isRtl ? 'تنزيل ملف الموظف Word' : 'Download employee Word file'}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition"

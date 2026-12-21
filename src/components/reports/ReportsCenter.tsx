@@ -1,3 +1,4 @@
+import { attendanceWorksiteLabel } from '../../utils/attendanceWorksite';
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
@@ -37,7 +38,7 @@ interface ReportsCenterProps {
 
 export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'daily_attendance' }) => {
   const { users, currentUser, isFullAccessUser } = useAuth();
-  const { attendanceRecords, leaveRequests, leaveBalances, tasks, kpiRecords, auditLogs, workSchedules, holidays } = useData();
+  const { attendanceRecords, leaveRequests, leaveBalances, tasks, kpiRecords, auditLogs, workSchedules, holidays, geofenceZones } = useData();
   const { t, isRtl } = useLanguage();
   const canAccessCompanyReports = isFullAccessUser;
 
@@ -85,7 +86,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
       const exempt = ['m.badawy@geoinformatics.com', 'm.omar@geoinformatics.com', 'dr.ghada@geoinformatics.com'].includes(selectedUser.email.toLowerCase());
       const category = classifyAttendanceDay({ date, today, joiningDate: selectedUser.joiningDate, exempt,
         records, requests, holidayName: holiday?.nameAr, scheduleKnown: !!schedule, workday: !!workday });
-      return (records.length ? records : [undefined]).map((record) => [date, selectedUser.employeeCode, selectedUser.nameAr, category, record?.checkInTime ?? '', record?.checkOutTime ?? '', record?.status ?? '', record?.netWorkedHours ?? '', record?.regularHours ?? '', record?.requiredDailyHours ?? '', record?.overtimeHours ?? '', record?.lateMinutes ?? '', record?.earlyLeaveMinutes ?? '', record?.approvedPermissionMinutes ?? 0, record?.breakDurationMinutes ?? '', record?.statusNotes ?? '', record?.employeeNote ?? '', requests.map((request) => `${request.leaveType}: ${request.status} (${request.durationUnits} ${request.unit})`).join(' | '), requests.flatMap((request) => request.approvalSteps.map((step) => `${users.find((user) => user.id === step.approverId)?.nameEn || step.approverName}: ${step.status}`)).join(' | '), record?.reviewStatus ?? '']);
+      return (records.length ? records : [undefined]).map((record) => [date, selectedUser.employeeCode, selectedUser.nameAr, category, record?.checkInTime ?? '', record?.checkOutTime ?? '', record?.status ?? '', record?.netWorkedHours ?? '', record?.regularHours ?? '', record?.requiredDailyHours ?? '', record?.overtimeHours ?? '', record?.lateMinutes ?? '', record?.earlyLeaveMinutes ?? '', record?.approvedPermissionMinutes ?? 0, record?.breakDurationMinutes ?? '', record?.statusNotes ?? '', record?.employeeNote ?? '', requests.map((request) => `${request.leaveType}: ${request.status} (${request.durationUnits} ${request.unit})`).join(' | '), requests.flatMap((request) => request.approvalSteps.map((step) => `${users.find((user) => user.id === step.approverId)?.nameEn || step.approverName}: ${step.status}`)).join(' | '), record?.reviewStatus ?? '', ...(isFullAccessUser ? [record ? attendanceWorksiteLabel(record, geofenceZones) : ''] : [])]);
     }).flat();
     const monthlyRecords = selectedUserAttendance.filter((record) => record.date.startsWith(`${payrollMonth}-`));
     const summary = [
@@ -99,7 +100,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
       ['أيام بلا سجل تحتاج مراجعة', rows.filter((row) => row[3] === 'لا يوجد سجل — مراجعة الغياب').length],
       ['تنبيه', 'راجع السجلات الناقصة والأذونات قبل اعتماد تقفيل الرواتب.'],
     ];
-    exportToExcel(`Attendance_${selectedUser.employeeCode}_${payrollMonth}`, ['التاريخ', 'الكود', 'الموظف', 'حالة اليوم', 'الحضور', 'الانصراف', 'حالة الحضور', 'الساعات المحتسبة', 'ساعات الدوام المحتسبة', 'الساعات المطلوبة', 'الإضافي', 'دقائق التأخير', 'دقائق الانصراف المبكر', 'دقائق الأذونات المحتسبة', 'الاستراحة بالدقائق', 'ملاحظات النظام', 'ملاحظة الموظف', 'الطلبات والأذونات', 'الموافقات', 'حالة المراجعة'], rows, 'تفاصيل الأيام', summary);
+    exportToExcel(`Attendance_${selectedUser.employeeCode}_${payrollMonth}`, ['التاريخ', 'الكود', 'الموظف', 'حالة اليوم', 'الحضور', 'الانصراف', 'حالة الحضور', 'الساعات المحتسبة', 'ساعات الدوام المحتسبة', 'الساعات المطلوبة', 'الإضافي', 'دقائق التأخير', 'دقائق الانصراف المبكر', 'دقائق الأذونات المحتسبة', 'الاستراحة بالدقائق', 'ملاحظات النظام', 'ملاحظة الموظف', 'الطلبات والأذونات', 'الموافقات', 'حالة المراجعة', ...(isFullAccessUser ? ['موقع الحضور'] : [])], rows, 'تفاصيل الأيام', summary);
   };
 
   // Download All Company Data as single JSON archive
@@ -137,7 +138,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
   };
 
   const handleExportAllAttendanceCSV = () => {
-    const headers = ['Date', 'Code', 'Employee', 'Department', 'Check In', 'Check Out', 'Geofence Notes', 'Net Hours', 'Required', 'Overtime', 'Status', 'Late minutes', 'Late permission status', 'Permission hours', 'Approvals', 'Employee daily note'];
+    const headers = ['Date', 'Code', 'Employee', 'Department', 'Check In', 'Check Out', 'Geofence Notes', 'Net Hours', 'Required', 'Overtime', 'Status', 'Late minutes', 'Late permission status', 'Permission hours', 'Approvals', 'Employee daily note', ...(isFullAccessUser ? ['Attendance location'] : [])];
     const rows = attendanceRecords.map((r) => {
       const u = users.find((emp) => emp.id === r.employeeId);
       const permits = leaveRequests.filter((request) => request.employeeId === r.employeeId && request.leaveType === 'late_arrival' && request.startDate <= r.date && request.endDate >= r.date);
@@ -158,6 +159,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
         permits.map((request) => `${request.durationUnits} ${request.unit}`).join(' | ') || '—',
         permits.flatMap((request) => request.approvalSteps.map((step) => `${users.find((user) => user.id === step.approverId)?.nameEn || step.approverName || step.approverId}: ${step.status}`)).join(' | ') || '—',
         r.employeeNote || '',
+        ...(isFullAccessUser ? [attendanceWorksiteLabel(r, geofenceZones, false)] : []),
       ];
     });
     exportToExcel(`Geoinformatics_All_Attendance_Records_${todayStr}`, headers, rows, 'Attendance');
@@ -243,7 +245,8 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
       selectedUserLeaves,
       selectedUserBalances,
       selectedUserTasks,
-      selectedUserKpi
+      selectedUserKpi,
+      isFullAccessUser ? geofenceZones : undefined
     );
   };
 
@@ -713,6 +716,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
                   <th className="p-3 text-start">{t('date')}</th>
                   <th className="p-3 text-start">{isRtl ? 'الكود' : 'Code'}</th>
                   <th className="p-3 text-start">{isRtl ? 'الموظف' : 'Employee'}</th>
+                  {isFullAccessUser && <th className="p-3 text-start">{isRtl ? 'موقع الحضور' : 'Attendance location'}</th>}
                   <th className="p-3 text-start">{t('checkedInAt')}</th>
                   <th className="p-3 text-start">{t('checkedOutAt')}</th>
                   <th className="p-3 text-start">{t('netHours')}</th>
@@ -727,6 +731,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
                       <td className="p-3 font-mono">{r.date}</td>
                       <td className="p-3 font-mono font-bold text-blue-700">{emp?.employeeCode}</td>
                       <td className="p-3 font-bold text-slate-900">{isRtl ? emp?.nameAr : emp?.nameEn}</td>
+                      {isFullAccessUser && <td className="p-3">{attendanceWorksiteLabel(r, geofenceZones, isRtl)}</td>}
                       <td className="p-3 font-mono text-emerald-700">{r.checkInTime}</td>
                       <td className="p-3 font-mono text-slate-500">{r.checkOutTime || '--'}</td>
                       <td className="p-3 font-mono font-bold">{r.netWorkedHours}h</td>
@@ -774,7 +779,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
                             const empBalances = leaveBalances.filter((b) => b.employeeId === u.id);
                             const empTasks = tasks.filter((t) => t.assigneeIds.includes(u.id));
                             const empKpi = kpiRecords.find((k) => k.employeeId === u.id && k.month === 9);
-                            void exportIndividualEmployeeDossierWord(u, empAtt, empLeaves, empBalances, empTasks, empKpi);
+                            void exportIndividualEmployeeDossierWord(u, empAtt, empLeaves, empBalances, empTasks, empKpi, isFullAccessUser ? geofenceZones : undefined);
                           }}
                           className="text-blue-600 font-semibold hover:underline flex items-center gap-1"
                         >

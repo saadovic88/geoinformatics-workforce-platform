@@ -20,9 +20,15 @@ import {
 import { LeafletMap } from '../common/LeafletMap';
 import { exportToCSV } from '../../utils/exportUtils';
 import { UserAvatar } from '../common/UserAvatar';
-import { calculateHaversineDistanceMeters, displayedAttendanceStatus, isAttendanceLocationUnknown } from '../../utils/geoUtils';
+import { displayedAttendanceStatus, isAttendanceLocationUnknown } from '../../utils/geoUtils';
 import { companyDate } from '../../utils/companyDate';
 import { attendancePosition, attendanceNewestFirst } from '../../utils/attendanceMap';
+import { attendanceWorksite, attendanceWorksiteLabel } from '../../utils/attendanceWorksite';
+
+const formatCaptureTime = (value: string | undefined, isRtl: boolean) => {
+  if (!value || !Number.isFinite(Date.parse(value))) return isRtl ? 'الوقت غير متاح' : 'Time unavailable';
+  return new Date(value).toLocaleString(isRtl ? 'ar-EG' : 'en-GB', { timeZone: 'Africa/Cairo' });
+};
 
 interface AttendanceDashboardProps {
   scope?: 'my' | 'team';
@@ -68,11 +74,16 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
   const visibleRecords = useMemo(() => attendanceRecords.filter((record) =>
     scope === 'my' ? record.employeeId === currentUser.id : allowedEmployeeIds.has(record.employeeId)
   ), [attendanceRecords, scope, currentUser.id, allowedEmployeeIds]);
-  const primaryZone = geofenceZones.find((zone) => zone.isPrimary && zone.isActive) || geofenceZones.find((zone) => zone.isActive);
   const recordDistance = (record: AttendanceRecord) => {
-    const position = attendancePosition(record);
-    if (position && primaryZone) return Math.round(calculateHaversineDistanceMeters(position.latitude, position.longitude, primaryZone.latitude, primaryZone.longitude));
-    return record.distanceMeters;
+    const distance = attendanceWorksite(record, geofenceZones).distanceMeters;
+    return distance == null ? undefined : Math.round(distance);
+  };
+  const locationSource = (record: AttendanceRecord, rtl = isRtl) => {
+    const worksite = attendanceWorksite(record, geofenceZones);
+    if (!worksite.source) return rtl ? 'الموقع غير متاح' : 'Location unavailable';
+    const source = worksite.source === 'later_verification' ? (rtl ? 'تحقق لاحق' : 'Later verification') : (rtl ? 'عند تسجيل الحضور' : 'At check-in');
+    const time = worksite.capturedAt ? formatCaptureTime(worksite.capturedAt, rtl) : worksite.source === 'check_in' ? record.checkInTime : (rtl ? 'الوقت غير متاح' : 'Time unavailable');
+    return `${source} · ${time}`;
   };
   const filteredRecords = useMemo(() => visibleRecords.filter((rec) => {
     const emp = users.find((u) => u.id === rec.employeeId);
@@ -90,8 +101,8 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
     const employee = users.find((user) => user.id === record.employeeId);
     const distance = recordDistance(record);
     const position = attendancePosition(record)!;
-    return { id: record.id, latitude: position.latitude, longitude: position.longitude, label: employee ? (isRtl ? employee.nameAr : employee.nameEn) : record.employeeId, detail: `${record.date} · ${position.later ? `${isRtl ? 'تحقق لاحق' : 'Later verification'} ${new Date(record.locationVerification!.capturedAt).toLocaleString(isRtl ? 'ar-EG' : 'en-GB', { timeZone: 'Africa/Cairo' })}` : record.checkInTime} · ${distance == null ? (isRtl ? 'المسافة غير متاحة' : 'Distance unavailable') : `${distance} m`}` };
-  }), [filteredRecords, canViewLocationTelemetry, users, isRtl, primaryZone]);
+    return { id: record.id, latitude: position.latitude, longitude: position.longitude, label: employee ? (isRtl ? employee.nameAr : employee.nameEn) : record.employeeId, detail: `${record.date} · ${attendanceWorksiteLabel(record, geofenceZones, isRtl)} · ${locationSource(record)} · ${distance == null ? (isRtl ? 'المسافة غير متاحة' : 'Distance unavailable') : `${distance} m`}` };
+  }), [filteredRecords, canViewLocationTelemetry, users, isRtl, geofenceZones]);
   const selectedRecord = filteredRecords.find(record => record.id === selectedRecordId);
   const selectPoint = useCallback((id: string) => { setSelectedRecordId(id); setFocusRequest(value => value + 1); }, []);
   const locateRecord = (id: string) => {
@@ -109,27 +120,31 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
       'Date',
       'Employee Code',
       'Employee Name',
+      ...(canViewLocationTelemetry ? ['Attendance location'] : []),
       'Check In',
       'Check Out',
       'Net Hours',
       'Overtime',
       'Late (Mins)',
       'Status',
-      ...(canViewLocationTelemetry ? ['Distance (Meters)', 'Location Time / Source'] : []),
+      ...(canViewLocationTelemetry ? ['Distance (Meters)', 'Distance reference site', 'Location Time / Source'] : []),
     ];
     const rows = filteredRecords.map((r) => {
       const emp = users.find((u) => u.id === r.employeeId);
+      const worksite = attendanceWorksite(r, geofenceZones);
+      const referenceSite = worksite.zone || worksite.nearestZone;
       return [
         r.date,
         emp?.employeeCode || '',
         isRtl ? emp?.nameAr || '' : emp?.nameEn || '',
+        ...(canViewLocationTelemetry ? [attendanceWorksiteLabel(r, geofenceZones, isRtl)] : []),
         r.checkInTime,
         r.checkOutTime || '--',
         r.netWorkedHours,
         r.overtimeHours,
         r.lateMinutes,
         canViewLocationTelemetry ? (isAttendanceLocationUnknown(r) ? (isRtl ? 'الموقع غير متاح - يتطلب مراجعة' : 'Location unavailable - review required') : t(displayedAttendanceStatus(r, geofenceZones) as any)) : 'Recorded',
-        ...(canViewLocationTelemetry ? [recordDistance(r) ?? '', r.checkInLatitude != null ? `Check-in ${r.checkInTime}` : r.locationVerification ? `Later verification ${r.locationVerification.capturedAt}` : 'Unavailable'] : []),
+        ...(canViewLocationTelemetry ? [recordDistance(r) ?? '', referenceSite ? (isRtl ? referenceSite.nameAr || referenceSite.nameEn : referenceSite.nameEn || referenceSite.nameAr) : '', locationSource(r, false)] : []),
       ];
     });
     exportToCSV(`Geoinformatics_Attendance_${new Date().toISOString().split('T')[0]}`, headers, rows);
@@ -187,7 +202,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
               {isRtl ? 'خريطة النطاقات الجغرافية ومواقع تسجيل الحضور' : 'Geofence Zones & Attendance Telemetry'}
             </h2>
           </div>
-          <div className="flex items-center gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
             {geofenceZones.filter(zone => zone.isActive).map(zone => <span key={zone.id} className="flex items-center gap-1.5 text-emerald-700 font-semibold"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />{isRtl ? zone.nameAr : zone.nameEn} ({zone.radiusMeters}m)</span>)}
           </div>
         </div>
@@ -255,6 +270,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
               <tr>
                 <th className="p-3 text-start">{t('date')}</th>
                 <th className="p-3 text-start">{isRtl ? 'الموظف' : 'Employee'}</th>
+                {canViewLocationTelemetry && <th className="p-3 text-start">{isRtl ? 'موقع الحضور' : 'Attendance location'}</th>}
                 <th className="p-3 text-start">{t('checkedInAt')}</th>
                 <th className="p-3 text-start">{t('checkedOutAt')}</th>
                 <th className="p-3 text-start">{t('netHours')}</th>
@@ -268,7 +284,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {filteredRecords.length === 0 ? (
                 <tr>
-                  <td colSpan={canViewLocationTelemetry ? 10 : 9} className="p-8 text-center text-slate-400">
+                  <td colSpan={canViewLocationTelemetry ? 11 : 9} className="p-8 text-center text-slate-400">
                     {isRtl ? 'لا توجد سجلات حضور تطابق معايير البحث الحالية.' : 'No attendance records match your filter criteria.'}
                   </td>
                 </tr>
@@ -276,6 +292,8 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
                 filteredRecords.map((rec) => {
                   const emp = users.find((u) => u.id === rec.employeeId);
                   const displayStatus = displayedAttendanceStatus(rec, geofenceZones);
+                  const worksite = attendanceWorksite(rec, geofenceZones);
+                  const distance = recordDistance(rec);
                   const relatedRequests = leaveRequests.filter(request => request.employeeId === rec.employeeId && request.startDate <= rec.date && request.endDate >= rec.date && request.status !== 'cancelled');
                   return (
                     <tr key={rec.id} className={`transition ${selectedRecordId === rec.id ? 'bg-blue-50 dark:bg-blue-950/50' : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/60'}`}>
@@ -299,6 +317,10 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
                           {canViewLocationTelemetry && <MapPin className="h-3.5 w-3.5 shrink-0 text-blue-600" />}
                         </button>
                       </td>
+                      {canViewLocationTelemetry && <td className="min-w-44 max-w-64 p-3">
+                        <p className={`font-semibold leading-5 ${worksite.state === 'matched' ? 'text-slate-800 dark:text-slate-100' : 'text-slate-500 dark:text-slate-400'}`}>{attendanceWorksiteLabel(rec, geofenceZones, isRtl)}</p>
+                        {worksite.source && <p className="mt-1 text-[10px] leading-4 text-slate-500 dark:text-slate-400">{locationSource(rec)}</p>}
+                      </td>}
                       <td className="p-3 font-mono">{rec.checkInTime}</td>
                       <td className="p-3 font-mono">{rec.checkOutTime || '--:--'}</td>
                       <td className="p-3 font-bold text-blue-700">{rec.netWorkedHours}h</td>
@@ -313,23 +335,12 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
                         )}
                         {relatedRequests.filter(request => request.leaveType === 'late_arrival' || request.leaveType === 'early_leave' || request.leaveType === 'short_hourly').map(request => <p key={request.id} className={`mt-1 max-w-48 whitespace-normal text-[10px] leading-5 ${request.status === 'approved' ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400'}`}>{request.leaveType === 'late_arrival' ? (isRtl ? 'إذن تأخير' : 'Late permission') : request.leaveType === 'early_leave' ? (isRtl ? 'إذن انصراف' : 'Early departure') : (isRtl ? 'إذن ساعي' : 'Hourly permission')} · {request.durationUnits} {isRtl ? 'ساعة' : 'h'} · {request.status === 'approved' ? (isRtl ? 'معتمد' : 'Approved') : request.status === 'rejected' ? (isRtl ? 'مرفوض' : 'Rejected') : (isRtl ? 'بانتظار الاعتماد' : 'Awaiting approval')}</p>)}
                       </td>
-                      {canViewLocationTelemetry && <td className="p-3 whitespace-nowrap">
-                        <div className="flex items-center gap-1.5">
-                          {recordDistance(rec) !== undefined && (
-                            <span
-                              className={`font-semibold ${
-                                recordDistance(rec)! <= (primaryZone?.radiusMeters ?? 300) ? 'text-emerald-700' : 'text-amber-700'
-                              }`}
-                            >
-                              {recordDistance(rec)}m
-                            </span>
-                          )}
-                          <span className="text-[10px] text-slate-400">
-                            {rec.locationVerification && rec.checkInLatitude == null ? (isRtl ? `تحقق لاحق ${new Date(rec.locationVerification.capturedAt).toLocaleString('ar-EG')}` : `Later verification ${new Date(rec.locationVerification.capturedAt).toLocaleString('en-GB')}`) : recordDistance(rec) === undefined ? (isRtl ? 'الموقع غير متاح' : 'Location unavailable') : recordDistance(rec)! <= (primaryZone?.radiusMeters ?? 300)
-                              ? '(Inside Zone)'
-                              : '(Outside)'}
-                          </span>
-                        </div>
+                      {canViewLocationTelemetry && <td className="p-3">
+                        {distance != null ? <div className="space-y-1">
+                          <span className={`font-semibold tabular-nums ${worksite.state === 'matched' ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}`}>{distance}m</span>
+                          <p className="max-w-44 text-[10px] leading-4 text-slate-500 dark:text-slate-400">{worksite.state === 'matched' ? (isRtl ? 'داخل نطاق الموقع' : 'Inside site boundary') : (isRtl ? 'من أقرب موقع مسجل' : 'From nearest registered site')}</p>
+                          {worksite.state === 'outside' && worksite.nearestZone && <p className="max-w-44 text-[10px] leading-4 text-slate-500 dark:text-slate-400">{isRtl ? worksite.nearestZone.nameAr || worksite.nearestZone.nameEn : worksite.nearestZone.nameEn || worksite.nearestZone.nameAr}</p>}
+                        </div> : <span className="text-[10px] text-slate-500">{isRtl ? 'المسافة غير متاحة' : 'Distance unavailable'}</span>}
                       </td>}
                       <td className="p-3 whitespace-nowrap">
                         <span
@@ -388,7 +399,12 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
             <p className="text-slate-600 leading-relaxed">
               {recordDistance(selectedException) == null
                 ? (isRtl ? 'الموقع أو المسافة غير متاحين لهذا التسجيل. راجع التفاصيل قبل اتخاذ القرار.' : 'The location or distance is unavailable for this record. Review the details before deciding.')
-                : (isRtl ? `المسافة المحسوبة من المقر: ${recordDistance(selectedException)} متر. راجع التسجيل قبل اتخاذ القرار.` : `Calculated distance from the office: ${recordDistance(selectedException)} m. Review the record before deciding.`)}
+                : (() => {
+                    const site = attendanceWorksite(selectedException, geofenceZones);
+                    const reference = site.zone || site.nearestZone;
+                    const name = reference ? (isRtl ? reference.nameAr || reference.nameEn : reference.nameEn || reference.nameAr) : '';
+                    return isRtl ? `المسافة من ${site.zone ? 'الموقع' : 'أقرب موقع مسجل'} (${name}): ${recordDistance(selectedException)} متر. ${locationSource(selectedException)}. راجع التسجيل قبل اتخاذ القرار.` : `Distance from ${site.zone ? 'site' : 'nearest registered site'} (${name}): ${recordDistance(selectedException)} m. ${locationSource(selectedException)}. Review the record before deciding.`;
+                  })()}
             </p>
 
             <div>

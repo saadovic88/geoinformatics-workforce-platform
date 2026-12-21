@@ -13,3 +13,12 @@ Five workplace centers, checked against the named Google Maps place pages, are c
 The New Obour location uses the permanent administrative headquarters; the alternate listing is nearby. Additional address checks: [15 May authority directory](https://yellowpages.com.eg/ar/profile/جهاز-مدينة-15-مايو/228111), [New Obour headquarters opening](https://almawq3.com/افتتاح-المقر-الجديد-لجهاز-مدينة-العبو/), and [transport building address](https://www.nat.gov.eg/ContactUs.aspx). Google Maps place coordinates take priority over older third-party directory coordinates.
 
 `scripts/add-approved-worksites.mjs` backs up zone rows locally, inserts only missing offices in one statement, verifies all five active zones, and confirms all prior zone payloads remain unchanged. It never updates the headquarters radius or employee records. Migration `0074_additional_approved_worksites.sql` carries the same additions for repeatable setup and does nothing when the same IDs/names already exist.
+
+
+## Workplace cards and attendance location
+
+The settings page displays active sites as stacked cards, each with its own lazy-loaded map, names, coordinates and radius. Add/edit dialogs use independent drafts; cancellation does not update the site. Deactivation keeps the stored zone and retains the primary/last-active-site protections.
+
+Attendance location is derived from valid saved check-in coordinates against the active site radii. When radii overlap, the closest containing site wins. Outside distances refer to the nearest registered site, rather than always headquarters. Missing coordinates never infer a site from a legacy distance or attendance status. A later location verification is explicitly labeled and does not replace check-in evidence.
+
+The location column, map telemetry, attendance CSV, report Excel and employee Word location fields retain the existing full-access restriction. This display change does not rewrite attendance records, approval decisions, payroll hours, site coordinates or radius settings. No database migration is required for the cards or derived column.
