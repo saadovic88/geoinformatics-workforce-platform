@@ -29,7 +29,7 @@ import { supabase } from '../lib/supabase';
 import { formatTaskAttachmentSize, safeTaskAttachmentName, taskAttachmentKind, validateTaskAttachment } from '../utils/taskAttachments';
 import { companyDate, companyDateTimeToEpoch, isCompanyDateRange } from '../utils/companyDate';
 import { applyApprovedPermissions, calculateAttendanceHours } from '../utils/attendanceHours';
-import { readCompanyDocuments } from '../lib/companyDocuments';
+import { readCompanyDocuments, writeCompanyDocumentSafely } from '../lib/companyDocuments';
 import { cacheCompanyValue } from '../utils/browserCache';
 
 interface DataContextType {
@@ -207,22 +207,21 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const writeDocumentSafely = async (kind: CloudKind, document: { id: string; ownerId: string | null; payload: unknown }, expected?: string) => {
     if (!supabase) return { ok: true };
-    const row = { kind, document_id: document.id, owner_id: document.ownerId, payload: document.payload };
-    // Compare the last observed payload atomically in PostgreSQL. A concurrent
-    // RPC or another device must never be overwritten by an older snapshot.
-    const result = expected === undefined
-      ? await supabase.from('company_data_documents').insert(row).select('document_id')
-      : await supabase.from('company_data_documents').update({ owner_id: document.ownerId, payload: document.payload })
-          .eq('kind', kind).eq('document_id', document.id).eq('payload', expected).select('document_id');
-    if (result.error || !result.data?.length) return { ok: false, message: result.error?.message || 'This record changed elsewhere. Your older version was not saved.' };
-    return { ok: true };
+    return writeCompanyDocumentSafely(supabase, kind, document, expected);
   };
 
   const persistDocuments = (kind: CloudKind, documents: Array<{ id: string; ownerId: string | null; payload: unknown }>, retrySnapshots?: Map<string, string>) => {
     if (!supabase || !cloudReady || !documents.length) return;
     const snapshot = cloudSnapshots.current.get(kind);
     const changed = documents.filter((document) => snapshot?.get(document.id) !== JSON.stringify(document.payload));
-    if (!changed.length) return;
+    if (!changed.length) {
+      if (retrySnapshots) {
+        failedBackgroundSaves.current.delete(kind);
+        failedSaveDrafts.current.delete(kind);
+        if (!failedBackgroundSaves.current.size) setSaveError(undefined);
+      }
+      return;
+    }
     const expectedSnapshots = new Map(retrySnapshots || snapshot);
     pendingSaveCount.current += 1;
     localWriteVersion.current += 1;
@@ -244,7 +243,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         failedBackgroundSaves.current.delete(kind);
         failedSaveDrafts.current.delete(kind);
         if (!failedBackgroundSaves.current.size) setSaveError(undefined);
-      } catch {
+      } catch (error) {
+        console.warn('Company background save failed', { kind, message: error instanceof Error ? error.message : 'Unknown save error' });
         failedBackgroundSaves.current.set(kind, () => persistDocuments(kind, documents, expectedSnapshots));
         failedSaveDrafts.current.set(kind, documents);
         setSaveError('Some changes have not been saved. Keep this page open and retry syncing.');
@@ -531,7 +531,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logAction = (action: string, module: string, details: string) => {
     const newLog: AuditLogItem = {
-      id: `aud_${Date.now()}`,
+      id: `aud_${crypto.randomUUID()}`,
       userId: currentUser?.id || 'system',
       userName: currentUser?.nameEn || 'System Automated Job',
       action,
