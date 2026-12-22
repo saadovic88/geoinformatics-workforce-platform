@@ -43,20 +43,20 @@ const MainAppContent: React.FC = () => {
   const [notificationAction, setNotificationAction] = useState<{ actionUrl: string; sequence: number } | null>(null);
   const notificationSequence = useRef(0);
   const previousAuthenticatedUser = useRef<string | undefined>(undefined);
-  const canOpenDepartmentApproval = isFullAccessUser || ['ceo', 'admin_manager', 'tech_manager', 'gis_manager', 'rs_manager', 'training_manager'].includes(currentUser.roleId)
-    || leaveRequests.some(request => request.approvalSteps.some(step => step.approverId === currentUser.id));
-  const notificationTarget = useMemo(() => notificationAction ? resolveNotificationTarget(notificationAction.actionUrl, {
+  const canOpenDepartmentApproval = Boolean(currentUser && (isFullAccessUser || ['ceo', 'admin_manager', 'tech_manager', 'gis_manager', 'rs_manager', 'training_manager'].includes(currentUser.roleId)
+    || leaveRequests.some(request => request.approvalSteps.some(step => step.approverId === currentUser.id))));
+  const notificationTarget = useMemo(() => notificationAction && currentUser ? resolveNotificationTarget(notificationAction.actionUrl, {
     userId: currentUser.id, isFullAccessUser, canReviewLeave: canOpenDepartmentApproval, leaveRequests, attendanceRecords, kpiRecords,
-  }) : null, [notificationAction, currentUser.id, isFullAccessUser, canOpenDepartmentApproval, leaveRequests, attendanceRecords, kpiRecords]);
+  }) : null, [notificationAction, currentUser?.id, isFullAccessUser, canOpenDepartmentApproval, leaveRequests, attendanceRecords, kpiRecords]);
   const navigateTo = useCallback((page: ActivePage) => { setNotificationAction(null); setActivePage(page); }, []);
   useEffect(() => {
     if (notificationTarget) setActivePage(notificationTarget.page);
   }, [notificationTarget?.page, notificationAction?.sequence, isAuthenticated]);
   useEffect(() => {
-    const userId = isAuthenticated ? currentUser.id : undefined;
+    const userId = isAuthenticated ? currentUser?.id : undefined;
     if (previousAuthenticatedUser.current && previousAuthenticatedUser.current !== userId) setNotificationAction(null);
     previousAuthenticatedUser.current = userId;
-  }, [isAuthenticated, currentUser.id]);
+  }, [isAuthenticated, currentUser?.id]);
   const mainViewportRef = useRef<HTMLElement>(null);
   const { isRtl } = useLanguage();
   const [locationMissing, setLocationMissing] = useState(false);
@@ -112,7 +112,7 @@ const MainAppContent: React.FC = () => {
     mainViewportRef.current?.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }, [activePage]);
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated || !currentUser) {
     return <LoginView />;
   }
 
