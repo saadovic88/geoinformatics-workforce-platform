@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../i18n/LanguageContext';
@@ -29,12 +29,15 @@ import { exportRawQuarterlyPerformanceCSV } from '../../utils/kpiQuarterlyExport
 
 interface KPIDashboardProps {
   initialMode?: 'my' | 'team' | 'reports';
+  initialRecordId?: string;
 }
 
-export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }) => {
-  const { currentUser, users } = useAuth();
+export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', initialRecordId }) => {
+  const { currentUser, users, isFullAccessUser } = useAuth();
   const { kpiRecords, updateKPIRecord, attendanceRecords, tasks } = useData();
   const { t, isRtl } = useLanguage();
+  const notificationRecord = initialRecordId ? kpiRecords.find(record => record.id === initialRecordId && (record.employeeId === currentUser.id || isFullAccessUser)) : undefined;
+  const openedNotificationRecord = useRef<string | undefined>(undefined);
 
   const actorEmail = currentUser.email.toLowerCase();
   const canEvaluate = (user: typeof currentUser) => {
@@ -48,8 +51,9 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
   const managedUsers = users.filter(canEvaluate);
   const hasKpiAuthority = managedUsers.length > 0;
   const [mode, setMode] = useState<'my' | 'team' | 'reports'>(hasKpiAuthority ? initialMode : 'my');
-  const [selectedMonth, setSelectedMonth] = useState<number>(9);
-  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>(currentUser.id);
+  const [selectedYear, setSelectedYear] = useState(notificationRecord?.year || 2026);
+  const [selectedMonth, setSelectedMonth] = useState<number>(notificationRecord?.month || 9);
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>(notificationRecord?.employeeId || currentUser.id);
   const [isQuarterlyModalOpen, setIsQuarterlyModalOpen] = useState(false);
   const [isRawDataModalOpen, setIsRawDataModalOpen] = useState(false);
 
@@ -71,6 +75,15 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
       .includes(user.email.toLowerCase())
   );
 
+  useEffect(() => {
+    if (!notificationRecord || openedNotificationRecord.current === notificationRecord.id) return;
+    openedNotificationRecord.current = notificationRecord.id;
+    setSelectedEmployeeId(notificationRecord.employeeId);
+    setSelectedMonth(notificationRecord.month);
+    setSelectedYear(notificationRecord.year);
+    setMode('my');
+  }, [notificationRecord]);
+
   const months = [
     { num: 1, name: isRtl ? 'يناير' : 'January' },
     { num: 2, name: isRtl ? 'فبراير' : 'February' },
@@ -87,13 +100,14 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
   ];
 
   const selectedMonthReviews = kpiRecords.filter(
-    (record) => record.employeeId === selectedEmployeeId && record.month === selectedMonth && record.year === 2026
+    (record) => record.employeeId === selectedEmployeeId && record.month === selectedMonth && record.year === selectedYear
   );
   const ownReview = selectedMonthReviews.find((record) => record.evaluatorId === currentUser.id);
   // The detail page prioritizes the viewer's own review, then falls back to a
   // historical review. The scorecard below makes every leader's status explicit.
-  const activeKPI = ownReview || selectedMonthReviews[0] ||
-    kpiRecords.find((k) => k.employeeId === selectedEmployeeId) || kpiRecords[0];
+  const activeKPI = (notificationRecord?.employeeId === selectedEmployeeId && notificationRecord.month === selectedMonth && notificationRecord.year === selectedYear ? notificationRecord : undefined)
+    || ownReview || selectedMonthReviews[0]
+    || (!initialRecordId ? kpiRecords.find((k) => k.employeeId === selectedEmployeeId) : undefined);
   const averageReviewScore = selectedMonthReviews.length
     ? Number((selectedMonthReviews.reduce((sum, record) => sum + record.totalScore, 0) / selectedMonthReviews.length).toFixed(1))
     : undefined;
@@ -101,13 +115,13 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
   const targetEmployee = users.find((u) => u.id === selectedEmployeeId) || currentUser;
   const scoringEmployee = users.find((user) => user.id === scoringUser) || currentUser;
   const scoringMonthReviews = kpiRecords.filter(
-    (record) => record.employeeId === scoringUser && record.year === 2026 && record.month === selectedMonth
+    (record) => record.employeeId === scoringUser && record.year === selectedYear && record.month === selectedMonth
   );
 
   useEffect(() => {
     if (evalSaving || !hasKpiAuthority || !managedUsers.some((user) => user.id === scoringUser)) return;
     const existingReview = kpiRecords.find(
-      (record) => record.employeeId === scoringUser && record.year === 2026 && record.month === selectedMonth && record.evaluatorId === currentUser.id
+      (record) => record.employeeId === scoringUser && record.year === selectedYear && record.month === selectedMonth && record.evaluatorId === currentUser.id
     );
     if (existingReview) {
       setAttScore(existingReview.attendanceScore.scoreOutOfWeight);
@@ -122,7 +136,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
     setBehScore(18);
     setDevScore(18);
     setManagerNotes('');
-  }, [currentUser.id, hasKpiAuthority, kpiRecords, managedUsers, scoringUser, selectedMonth]);
+  }, [currentUser.id, hasKpiAuthority, kpiRecords, managedUsers, scoringUser, selectedMonth, selectedYear]);
 
   // Annual calculation: average of 12 months
   // For demo, generate a realistic 12-month curve
@@ -147,13 +161,13 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
 
   const handleSaveEvaluation = async () => {
     if (!hasKpiAuthority || !managedUsers.some((user) => user.id === scoringUser)) return;
-    const periodAttendance = attendanceRecords.filter(record => record.employeeId === scoringUser && record.date.startsWith(`2026-${String(selectedMonth).padStart(2, '0')}-`));
-    const deliveredTasks = tasks.filter(task => task.assigneeIds.includes(scoringUser) && task.status === 'completed' && (task.completedAt || task.dueDate || '').startsWith(`2026-${String(selectedMonth).padStart(2, '0')}`));
+    const periodAttendance = attendanceRecords.filter(record => record.employeeId === scoringUser && record.date.startsWith(`${selectedYear}-${String(selectedMonth).padStart(2, '0')}-`));
+    const deliveredTasks = tasks.filter(task => task.assigneeIds.includes(scoringUser) && task.status === 'completed' && (task.completedAt || task.dueDate || '').startsWith(`${selectedYear}-${String(selectedMonth).padStart(2, '0')}`));
     const total = parseFloat((attScore + workScore + behScore + devScore).toFixed(1));
     const newRecord: MonthlyKPIRecord = {
-      id: `kpi_${scoringUser}_2026_${selectedMonth}_${currentUser.id}`,
+      id: `kpi_${scoringUser}_${selectedYear}_${selectedMonth}_${currentUser.id}`,
       employeeId: scoringUser,
-      year: 2026,
+      year: selectedYear,
       month: selectedMonth,
       attendanceScore: {
         category: 'attendance',
@@ -222,11 +236,15 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
         k ? `${k.totalScore}%` : '91%',
       ];
     });
-    exportToCSV(`Geoinformatics_KPI_Summary_Month_${selectedMonth}_2026`, headers, rows);
+    exportToCSV(`Geoinformatics_KPI_Summary_Month_${selectedMonth}_${selectedYear}`, headers, rows);
   };
 
   const isManager = hasKpiAuthority;
   const canViewCompanyReporting = hasKpiAuthority;
+
+  if (initialRecordId && (!notificationRecord || selectedEmployeeId !== notificationRecord.employeeId)) {
+    return <p role="status" className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">{isRtl ? 'تقييم الأداء المطلوب غير متاح حاليًا لحسابك.' : 'This KPI record is currently unavailable to your account.'}</p>;
+  }
 
   return (
     <div className="space-y-5" dir={isRtl ? 'rtl' : 'ltr'}>
@@ -371,7 +389,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
                 {isRtl ? targetEmployee.nameAr : targetEmployee.nameEn}
               </h2>
               <p className="text-xs text-slate-300">
-                {isRtl ? 'فترة تقييم الأداء: ' : 'Performance Evaluation Period: '}<b>{months.find((month) => month.num === selectedMonth)?.name} 2026</b>
+                {isRtl ? 'فترة تقييم الأداء: ' : 'Performance Evaluation Period: '}<b>{months.find((month) => month.num === selectedMonth)?.name} {selectedYear}</b>
               </p>
             </div>
 
@@ -511,7 +529,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
                 <TrendingUp className="w-4 h-4 text-blue-600" />
-                <h3 className="font-bold text-slate-800 text-sm">{t('annualTrend')} (2026)</h3>
+                <h3 className="font-bold text-slate-800 text-sm">{t('annualTrend')} ({selectedYear})</h3>
               </div>
               <span className="text-xs font-bold text-blue-700">
                 Annual Mean: {annualAvg}%
@@ -631,7 +649,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my' }
                 >
                   {months.map((m) => (
                     <option key={m.num} value={m.num}>
-                      {m.name} 2026
+                      {m.name} {selectedYear}
                     </option>
                   ))}
                 </select>

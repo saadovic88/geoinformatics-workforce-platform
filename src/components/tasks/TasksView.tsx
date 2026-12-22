@@ -530,6 +530,10 @@ export const TasksView: React.FC<TasksViewProps> = ({
     { id: "history", ar: "السجل", en: "History", icon: Clock3 },
   ];
 
+  if (initialTaskId && !tasks.some(task => task.id === initialTaskId && canSeeTask(task))) {
+    return <p role="status" className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">{isRtl ? 'المهمة المطلوبة غير متاحة حاليًا لحسابك.' : 'This task is currently unavailable to your account.'}</p>;
+  }
+
   return (
     <section dir={isRtl ? "rtl" : "ltr"} className="space-y-5 text-slate-900 dark:text-slate-100">
       <header className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">

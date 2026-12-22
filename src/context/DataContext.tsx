@@ -22,6 +22,7 @@ import {
   INITIAL_USERS,
 } from '../data/seedData';
 import { evaluateGeofence, calculateHaversineDistanceMeters, getCurrentCoordinates } from '../utils/geoUtils';
+import { notificationActionUrl } from '../utils/notificationTarget';
 import { canSubmitOwnLeave, getLeaveApprovers, leaveRequestAction } from '../utils/leavePolicy';
 import { buildTaskStageNotification, canTransitionTask, TASK_STAGE_META } from '../utils/taskWorkflow';
 import { useAuth } from './AuthContext';
@@ -553,6 +554,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isRead: false,
       createdBy: currentUser?.id,
     };
+    newItem.actionUrl = notificationActionUrl(newItem);
     setNotifications((prev) => [newItem, ...prev]);
     // This immediate write is what delivers the alert to another signed-in
     // employee; browser storage alone cannot cross devices or accounts.
@@ -811,7 +813,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (manager) void addNotification({ userId: manager.id, titleEn: 'Outside Zone Attendance Notice', titleAr: 'تنبيه حضور خارج النطاق الجغرافي',
         messageEn: `${currentUser.nameEn} checked in outside the company geofence (${geofenceResult.distanceMeters}m away).`,
         messageAr: `سجل ${currentUser.nameAr} حضوراً خارج النطاق المعتمد للشركة (${geofenceResult.distanceMeters} متر).`,
-        type: 'geofence', priority: 'high', actionUrl: 'attendance' });
+        type: 'geofence', priority: 'high', actionUrl: `attendance:${newRecord.id}` });
     }
 
     logAction('CHECK_IN', 'Attendance', `${currentUser?.nameEn} checked in. Status: ${status}, Distance: ${geofenceResult.distanceMeters ?? 'unavailable'}m`);
@@ -962,7 +964,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       titleAr: 'تكليف بتغطية مهام زميل',
       messageEn: `${requester.nameEn} nominated you to cover assigned work during ${req.startDate} to ${req.endDate}. This is an assignment notice; no response is required.`,
       messageAr: `تم تكليفك بتغطية مهام ${requester.nameAr} خلال الفترة من ${req.startDate} إلى ${req.endDate}. هذا إشعار تكليف ولا يتطلب منك قبولاً أو رفضاً.`,
-      type: 'leave', priority: 'high', actionUrl: 'tasks_my',
+      type: 'leave', priority: 'high', actionUrl: 'notification',
     });
     logAction('LEAVE_REQUESTED', 'Leaves', `Request for ${req.durationUnits} ${req.unit} of ${req.leaveType} created`);
     return { ok: true };

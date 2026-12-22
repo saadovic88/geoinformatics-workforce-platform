@@ -1,3 +1,4 @@
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
@@ -25,6 +26,7 @@ import { supabase } from '../../lib/supabase';
 import { companyDate, isCompanyDateRange } from '../../utils/companyDate';
 
 interface LeaveManagementProps {
+  initialRequestId?: string;
   initialTab?: 'requests' | 'permissions' | 'balances' | 'dual_approval' | 'wfh_field';
 }
 
@@ -36,7 +38,7 @@ type ProxyCandidate = {
   jobTitleAr: string;
 };
 
-export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = 'requests' }) => {
+export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = 'requests', initialRequestId }) => {
   const { currentUser, users, isFullAccessUser } = useAuth();
   const {
     leaveRequests,
@@ -48,6 +50,10 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
   const { t, isRtl } = useLanguage();
 
   const [activeTab, setActiveTab] = useState<'requests' | 'permissions' | 'balances' | 'dual_approval' | 'wfh_field'>(initialTab);
+  const [focusedRequestId, setFocusedRequestId] = useState(initialRequestId);
+  const focusNotice = useRef<HTMLDivElement>(null);
+  const reduceMotion = useReducedMotion();
+  const [savedDecisions, setSavedDecisions] = useState<Record<string, 'approved' | 'rejected'>>({});
   const [showNewModal, setShowNewModal] = useState(false);
 
   // Form states
@@ -116,10 +122,19 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
 
     return () => { isCurrent = false; };
   }, [currentUser.id, users]);
-  const visibleLeaveRequests = leaveRequests.filter((request) =>
+  const authorizedLeaveRequests = leaveRequests.filter((request) =>
     isFullAccessUser || request.employeeId === currentUser.id ||
     request.approvalSteps.some((step) => step.approverId === currentUser.id)
   ).sort(newestFirst);
+  const focusedRequest = focusedRequestId ? authorizedLeaveRequests.find(request => request.id === focusedRequestId) : undefined;
+  const visibleLeaveRequests = focusedRequestId ? authorizedLeaveRequests.filter(request => request.id === focusedRequestId) : authorizedLeaveRequests;
+  useEffect(() => {
+    if (!focusedRequestId || !focusedRequest) return;
+    const own = focusedRequest.employeeId === currentUser.id;
+    setActiveTab(!own || focusedRequest.leaveType === 'external_site' ? 'dual_approval' : focusedRequest.leaveType === 'wfh' ? 'wfh_field' : ['late_arrival', 'early_leave', 'short_hourly'].includes(focusedRequest.leaveType) ? 'permissions' : 'requests');
+    focusNotice.current?.focus();
+    focusNotice.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [focusedRequestId, focusedRequest?.id, currentUser.id]);
   const canReviewLeave = leaveRequests.some((request) =>
     request.approvalSteps.some((step) => step.approverId === currentUser.id)
   );
@@ -197,6 +212,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
   const actOnLeave = async (requestId: string, approverId: string, decision: 'approved' | 'rejected', notes?: string) => {
     if (approvalLocks.current.has(requestId)) return;
     setApprovalError('');
+    setSavedDecisions(previous => { const next = { ...previous }; delete next[requestId]; return next; });
     const comment = notes?.trim() || '';
     if (decision === 'rejected' && !comment) {
       setApprovalError(isRtl ? 'اكتب سبب الرفض ليظهر للموظف مع القرار.' : 'Add a rejection reason to share with the employee.');
@@ -211,6 +227,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
         setApprovalError(result.message || (isRtl ? 'تعذر حفظ قرار الاعتماد.' : 'The approval decision could not be saved.'));
         return;
       }
+      setSavedDecisions(previous => ({ ...previous, [requestId]: decision }));
       setApprovalNotes((previous) => { const next = { ...previous }; delete next[requestId]; return next; });
     } catch {
       setApprovalError(isRtl ? 'تعذر حفظ القرار. تعليقك محفوظ هنا؛ حاول مرة أخرى.' : 'Could not save the decision. Your comment is kept here; please try again.');
@@ -231,10 +248,10 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
 
   // Every routed decision remains available to its owner for amendment.
   const pendingDual = visibleLeaveRequests.filter(
-    (r) => r.status !== 'cancelled' && r.approvalSteps.some((step) => step.approverId === currentUser.id)
+    (r) => (r.status !== 'cancelled' || Boolean(focusedRequestId)) && (r.approvalSteps.some((step) => step.approverId === currentUser.id) || Boolean(focusedRequestId && (isFullAccessUser || r.employeeId === currentUser.id)))
   );
   const pendingForReview = pendingDual.filter((request) =>
-    request.approvalSteps.some((step) => step.approverId === currentUser.id)
+    request.approvalSteps.some((step) => step.approverId === currentUser.id) || Boolean(focusedRequestId && (isFullAccessUser || request.employeeId === currentUser.id))
   );
 
   const approvalLabel = (status: LeaveRequest['approvalSteps'][number]['status']) => {
@@ -251,9 +268,9 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
     partially_approved: isRtl ? 'موافقات جزئية' : 'Partially approved',
     approved: isRtl ? 'معتمد' : 'Approved', rejected: isRtl ? 'مرفوض' : 'Rejected', cancelled: isRtl ? 'ملغي' : 'Cancelled',
   }[status] || status);
-  const myPermissions = visibleLeaveRequests.filter((r) => r.employeeId === currentUser.id && r.status !== 'cancelled' && Object.hasOwn(permissionTypes, r.leaveType));
-  const myVacations = visibleLeaveRequests.filter((r) => r.employeeId === currentUser.id && r.status !== 'cancelled' && !['wfh', 'external_site', 'late_arrival', 'early_leave', 'short_hourly'].includes(r.leaveType));
-  const myRemoteRequests = visibleLeaveRequests.filter((r) => r.employeeId === currentUser.id && r.status !== 'cancelled' && r.leaveType === 'wfh');
+  const myPermissions = visibleLeaveRequests.filter((r) => r.employeeId === currentUser.id && (r.status !== 'cancelled' || Boolean(focusedRequestId)) && Object.hasOwn(permissionTypes, r.leaveType));
+  const myVacations = visibleLeaveRequests.filter((r) => r.employeeId === currentUser.id && (r.status !== 'cancelled' || Boolean(focusedRequestId)) && !['wfh', 'external_site', 'late_arrival', 'early_leave', 'short_hourly'].includes(r.leaveType));
+  const myRemoteRequests = visibleLeaveRequests.filter((r) => r.employeeId === currentUser.id && (r.status !== 'cancelled' || Boolean(focusedRequestId)) && r.leaveType === 'wfh');
   const cancelRequest = async (id: string) => {
     setApprovalError('');
     const result = await cancelLeaveRequest(id);
@@ -263,6 +280,9 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
 
   return (
     <div className="space-y-6">
+      {focusedRequestId && <div ref={focusNotice} tabIndex={-1} role="status" className="rounded-xl border-2 border-[#2e6186] bg-blue-50 p-4 text-sm text-slate-800 outline-none dark:bg-slate-900 dark:text-slate-100">
+        <div className="flex flex-wrap items-center justify-between gap-3"><p className="font-semibold">{focusedRequest ? (isRtl ? 'الطلب المرتبط بالإشعار' : 'Request linked to this notification') : (isRtl ? 'الطلب غير متاح حاليًا أو ليس لديك صلاحية عرضه. سيظهر هنا عند تحميله.' : 'This request is currently unavailable or you do not have access. It will appear here when loaded.')}</p><button type="button" onClick={() => setFocusedRequestId(undefined)} className="rounded-lg border border-[#2e6186] px-3 py-2 font-semibold text-[#2e6186] dark:text-blue-200">{isRtl ? 'عرض جميع الطلبات' : 'Show all requests'}</button></div>
+      </div>}
       {/* Header */}
       <header className={`flex flex-col items-stretch justify-between gap-5 border-b pb-5 md:flex-row md:items-center ${activeTab === 'permissions' ? 'border-amber-200 dark:border-amber-900' : activeTab === 'balances' ? 'border-emerald-200 dark:border-emerald-900' : activeTab === 'wfh_field' ? 'border-cyan-200 dark:border-cyan-900' : 'border-slate-200 dark:border-slate-700'}`}>
         <div>
@@ -583,8 +603,10 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                     </div>
 
                     {/* Action Controls for Approvers */}
-                    {!isRequester && currentApprovalStep ? (
+                    {!isRequester && currentApprovalStep && req.status !== 'cancelled' ? (
                       <div className="space-y-2 pt-2 border-t border-slate-100">
+                        <AnimatePresence mode="wait">{savedDecisions[req.id] && <motion.div key={savedDecisions[req.id]} role="status" initial={reduceMotion ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="flex items-center gap-2 rounded-xl border border-[#2e6186]/25 bg-blue-50 px-3 py-3 text-[#2e6186] dark:bg-blue-950 dark:text-blue-200"><CheckCircle size={18} /><span className="font-semibold">{isRtl ? 'تم حفظ قرارك بنجاح' : 'Your decision was saved successfully'}</span></motion.div>}</AnimatePresence>
+                        {currentApprovalStep.status !== 'pending' && <p role="status" className="text-xs font-semibold">{approvalLabel(currentApprovalStep.status)}</p>}
                         <label htmlFor={`approval-note-${req.id}`} className="block text-xs font-semibold text-slate-700 dark:text-slate-200">{isRtl ? 'تعليق للموظف — مطلوب عند الرفض' : 'Comment for the employee — required when rejecting'}</label>
                         <textarea
                           id={`approval-note-${req.id}`}
@@ -600,19 +622,19 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                         />
 
                         <div className="flex gap-2 mb-2">
-                          <button disabled={savingDecision} onClick={() => void actOnLeave(req.id, currentApprovalStep.approverId, 'approved', notes)} className="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shadow-xs disabled:cursor-wait disabled:opacity-60">
+                          {currentApprovalStep.status !== 'approved' && <button disabled={savingDecision} onClick={() => void actOnLeave(req.id, currentApprovalStep.approverId, 'approved', notes)} className="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shadow-xs disabled:cursor-wait disabled:opacity-60">
                             {savingDecision ? (isRtl ? 'جارٍ حفظ القرار…' : 'Saving decision…') : currentApprovalStep.status === 'rejected'
                               ? (isRtl ? 'إلغاء الرفض والموافقة' : 'Reverse rejection and approve')
                               : (isRtl ? `اعتماد بصفتي ${users.find((user) => user.id === currentApprovalStep.approverId)?.nameEn || currentApprovalStep.approverName}` : `Approve as ${users.find((user) => user.id === currentApprovalStep.approverId)?.nameEn || currentApprovalStep.approverName}`)}
-                          </button>
-                          <button disabled={savingDecision} onClick={() => void actOnLeave(req.id, currentApprovalStep.approverId, 'rejected', notes)} className="px-3 py-2 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold text-[11px] disabled:cursor-wait disabled:opacity-60">
-                            {currentApprovalStep.status === 'approved' ? (isRtl ? 'سحب الموافقة ورفض' : 'Withdraw approval') : (isRtl ? 'رفض' : 'Reject')}
-                          </button>
+                          </button>}
+                          {currentApprovalStep.status !== 'rejected' && <button disabled={savingDecision} onClick={() => void actOnLeave(req.id, currentApprovalStep.approverId, 'rejected', notes)} className="px-3 py-2 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold text-[11px] disabled:cursor-wait disabled:opacity-60">
+                            {currentApprovalStep.status === 'approved' ? (isRtl ? 'سحب الموافقة ورفض' : 'Withdraw approval and reject') : (isRtl ? 'رفض' : 'Reject')}
+                          </button>}
                         </div>
                       </div>
                     ) : (
                       <p className="text-[11px] text-amber-700 bg-amber-50 p-2 rounded-lg italic">
-                        {isRtl
+                        {!isRequester ? (isRtl ? 'للعرض فقط' : 'Read only') : isRtl
                           ? 'لا يمكنك اعتماد طلبك الخاص؛ بانتظار مراجعة المسؤولين المخوّلين.'
                           : 'You cannot sign off on your own leave request.'}
                       </p>

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ThemeProvider } from './context/ThemeContext';
 import { LanguageProvider, useLanguage } from './i18n/LanguageContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -11,6 +11,8 @@ import { WelcomeOverlay } from './components/auth/WelcomeOverlay';
 import { PwaInstallPrompt } from './components/common/PwaInstallPrompt';
 import { getCurrentCoordinates } from './utils/geoUtils';
 import { PersonalAssistant } from './components/common/PersonalAssistant';
+import { NotificationDetail } from './components/common/NotificationDetail';
+import { resolveNotificationTarget } from './utils/notificationTarget';
 import { canAccessPM } from './utils/pmAccess';
 import { useAutomaticPushNotifications } from './hooks/useAutomaticPushNotifications';
 
@@ -34,10 +36,27 @@ const CompanySettingsView = React.lazy(() => import('./components/admin/CompanyS
 const MainAppContent: React.FC = () => {
   const { isAuthenticated, pendingLogoutSummary, setPendingLogoutSummary, currentUser, isFullAccessUser, hasPermission, welcomeUser, dismissWelcome } = useAuth();
   useAutomaticPushNotifications(isAuthenticated ? currentUser?.id : undefined);
+  const { leaveRequests, attendanceRecords, kpiRecords } = useData();
   const [activePage, setActivePage] = useState<ActivePage>('dashboard');
   const [isSidebarOpenMobile, setIsSidebarOpenMobile] = useState(false);
   const [manualCheckoutModal, setManualCheckoutModal] = useState(false);
-  const [notificationTarget, setNotificationTarget] = useState<{ page: ActivePage; itemId?: string } | null>(null);
+  const [notificationAction, setNotificationAction] = useState<{ actionUrl: string; sequence: number } | null>(null);
+  const notificationSequence = useRef(0);
+  const previousAuthenticatedUser = useRef<string | undefined>(undefined);
+  const canOpenDepartmentApproval = isFullAccessUser || ['ceo', 'admin_manager', 'tech_manager', 'gis_manager', 'rs_manager', 'training_manager'].includes(currentUser.roleId)
+    || leaveRequests.some(request => request.approvalSteps.some(step => step.approverId === currentUser.id));
+  const notificationTarget = useMemo(() => notificationAction ? resolveNotificationTarget(notificationAction.actionUrl, {
+    userId: currentUser.id, isFullAccessUser, canReviewLeave: canOpenDepartmentApproval, leaveRequests, attendanceRecords, kpiRecords,
+  }) : null, [notificationAction, currentUser.id, isFullAccessUser, canOpenDepartmentApproval, leaveRequests, attendanceRecords, kpiRecords]);
+  const navigateTo = useCallback((page: ActivePage) => { setNotificationAction(null); setActivePage(page); }, []);
+  useEffect(() => {
+    if (notificationTarget) setActivePage(notificationTarget.page);
+  }, [notificationTarget?.page, notificationAction?.sequence, isAuthenticated]);
+  useEffect(() => {
+    const userId = isAuthenticated ? currentUser.id : undefined;
+    if (previousAuthenticatedUser.current && previousAuthenticatedUser.current !== userId) setNotificationAction(null);
+    previousAuthenticatedUser.current = userId;
+  }, [isAuthenticated, currentUser.id]);
   const mainViewportRef = useRef<HTMLElement>(null);
   const { isRtl } = useLanguage();
   const [locationMissing, setLocationMissing] = useState(false);
@@ -63,24 +82,9 @@ const MainAppContent: React.FC = () => {
   }, [isAuthenticated, currentUser?.id, requestLocation]);
 
   const handleNotificationAction = useCallback((actionUrl?: string) => {
-    const action = (actionUrl || '').trim();
-    const [kind, itemId] = action.split(':');
-    const page: ActivePage = action === 'tasks_my' || action === 'tasks_kanban' ? 'tasks_my'
-      : action === 'leaves_requests' ? 'leaves_requests'
-      : action === 'permissions_requests' ? 'permissions_requests'
-      : action === 'leaves_wfh_field' ? 'leaves_wfh_field'
-      : action === 'attendance_my' ? 'attendance_my'
-      : action === 'kpi_my' ? 'kpi_my'
-      : kind === 'task' || kind === 'tasks' ? 'tasks_my'
-      : kind === 'leave' || kind === 'leaves' ? 'leaves_requests'
-      : kind === 'permission' || kind === 'permissions' ? 'permissions_requests'
-      : kind === 'remote' ? 'leaves_wfh_field'
-      : kind === 'attendance' ? 'attendance_my'
-      : kind === 'kpi' ? 'kpi_my'
-      : kind === 'pm_room' ? 'pm_room'
-      : 'dashboard';
-    setNotificationTarget({ page, itemId });
-    setActivePage(page);
+    notificationSequence.current += 1;
+    setNotificationAction({ actionUrl: actionUrl || '', sequence: notificationSequence.current });
+    setIsSidebarOpenMobile(false);
   }, []);
 
   // A system notification may launch a fresh PWA window or focus an existing
@@ -89,7 +93,9 @@ const MainAppContent: React.FC = () => {
     const openedFromPush = new URLSearchParams(window.location.search).get('notification');
     if (openedFromPush) {
       handleNotificationAction(openedFromPush);
-      window.history.replaceState({}, '', window.location.pathname);
+      const remainingUrl = new URL(window.location.href);
+      remainingUrl.searchParams.delete('notification');
+      window.history.replaceState({}, '', `${remainingUrl.pathname}${remainingUrl.search}${remainingUrl.hash}`);
     }
     if (!('serviceWorker' in navigator)) return;
     const onMessage = (event: MessageEvent<{ type?: string; actionUrl?: string }>) => {
@@ -112,75 +118,76 @@ const MainAppContent: React.FC = () => {
 
   const adminFallback = () => (
     <EmployeeDashboard
-      onNavigate={(page) => setActivePage(page)}
+      onNavigate={navigateTo}
       onOpenCheckOutModal={() => setManualCheckoutModal(true)}
-      onRequestLeave={() => setActivePage('leaves_requests')}
-      onCreateTask={() => setActivePage('tasks_kanban')}
+      onRequestLeave={() => navigateTo('leaves_requests')}
+      onCreateTask={() => navigateTo('tasks_kanban')}
     />
   );
 
   const canViewExecutiveMonitoring = isFullAccessUser || currentUser.roleId === 'co_founder';
-  const canOpenDepartmentApproval = ['ceo', 'admin_manager', 'tech_manager', 'gis_manager', 'rs_manager', 'training_manager'].includes(currentUser.roleId);
 
   const renderActiveView = () => {
     switch (activePage) {
+      case 'notification_detail':
+        return <NotificationDetail notificationId={notificationTarget?.page === activePage ? notificationTarget.itemId : undefined} />;
       case 'dashboard':
         if (canViewExecutiveMonitoring) {
-          return <ExecutiveDashboard onNavigate={(page) => setActivePage(page)} onOpenCheckOutModal={() => setManualCheckoutModal(true)} />;
+          return <ExecutiveDashboard onNavigate={navigateTo} onOpenCheckOutModal={() => setManualCheckoutModal(true)} />;
         }
         return (
           <EmployeeDashboard
-            onNavigate={(page) => setActivePage(page)}
+            onNavigate={navigateTo}
             onOpenCheckOutModal={() => setManualCheckoutModal(true)}
-            onRequestLeave={() => setActivePage('leaves_requests')}
-            onCreateTask={() => setActivePage('tasks_kanban')}
+            onRequestLeave={() => navigateTo('leaves_requests')}
+            onCreateTask={() => navigateTo('tasks_kanban')}
           />
         );
       case 'executive':
-        return canViewExecutiveMonitoring ? <ExecutiveDashboard onNavigate={(page) => setActivePage(page)} onOpenCheckOutModal={() => setManualCheckoutModal(true)} /> : adminFallback();
+        return canViewExecutiveMonitoring ? <ExecutiveDashboard onNavigate={navigateTo} onOpenCheckOutModal={() => setManualCheckoutModal(true)} /> : adminFallback();
       case 'directory':
         return canViewExecutiveMonitoring ? <EmployeeDirectory /> : <EmployeeDashboard
-          onNavigate={(page) => setActivePage(page)}
+          onNavigate={navigateTo}
           onOpenCheckOutModal={() => setManualCheckoutModal(true)}
-          onRequestLeave={() => setActivePage('leaves_requests')}
-          onCreateTask={() => setActivePage('tasks_kanban')}
+          onRequestLeave={() => navigateTo('leaves_requests')}
+          onCreateTask={() => navigateTo('tasks_kanban')}
         />;
       case 'my_cv':
         return <MyCVView />;
       case 'attendance_my':
-        return <AttendanceDashboard key={activePage} scope="my" />;
+        return <AttendanceDashboard key={`${activePage}-${notificationAction?.sequence || 0}`} scope="my" initialRecordId={notificationTarget?.page === activePage ? notificationTarget.itemId : undefined} />;
       case 'attendance_team':
-        return canViewExecutiveMonitoring ? <AttendanceDashboard key={activePage} scope="team" /> : adminFallback();
+        return canViewExecutiveMonitoring ? <AttendanceDashboard key={`${activePage}-${notificationAction?.sequence || 0}`} scope="team" initialRecordId={notificationTarget?.page === activePage ? notificationTarget.itemId : undefined} /> : adminFallback();
       case 'geofence_settings':
         return isFullAccessUser ? <GeofenceSettingsView /> : adminFallback();
       case 'schedules':
         return isFullAccessUser ? <SchedulesHolidaysView /> : adminFallback();
       case 'tasks_my':
-        return hasPermission('tasks', 'view') ? <TasksView key={`${activePage}-${notificationTarget?.itemId || ''}`} filterScope="my" initialViewMode="list" initialTaskId={notificationTarget?.itemId} /> : adminFallback();
+        return hasPermission('tasks', 'view') ? <TasksView key={`${activePage}-${notificationAction?.sequence || 0}`} filterScope="my" initialViewMode="list" initialTaskId={notificationTarget?.page === activePage ? notificationTarget.itemId : undefined} /> : adminFallback();
       case 'tasks_team':
-        return (isFullAccessUser || currentUser.email.toLowerCase() === 'sherif.younes@geoinformatics.com') ? <TasksView key={activePage} filterScope="team" initialViewMode="list" /> : adminFallback();
+        return (isFullAccessUser || currentUser.email.toLowerCase() === 'sherif.younes@geoinformatics.com') ? <TasksView key={`${activePage}-${notificationAction?.sequence || 0}`} filterScope="team" initialViewMode="list" initialTaskId={notificationTarget?.page === activePage ? notificationTarget.itemId : undefined} /> : adminFallback();
       case 'tasks_kanban':
-        return hasPermission('tasks', 'view') ? <TasksView key={activePage} initialViewMode="kanban" /> : adminFallback();
+        return hasPermission('tasks', 'view') ? <TasksView key={`${activePage}-${notificationAction?.sequence || 0}`} initialViewMode="kanban" initialTaskId={notificationTarget?.page === activePage ? notificationTarget.itemId : undefined} /> : adminFallback();
       case 'task_insights':
         return isFullAccessUser ? <TaskPerformanceInsights allowExport /> : adminFallback();
       case 'pm_room':
-        return canAccessPM(currentUser.email) ? <PMRoom initialProjectId={notificationTarget?.page === 'pm_room' ? notificationTarget.itemId : undefined} /> : adminFallback();
+        return canAccessPM(currentUser.email) ? <PMRoom key={notificationAction?.sequence || 0} initialProjectId={notificationTarget?.page === 'pm_room' ? notificationTarget.itemId : undefined} /> : adminFallback();
       case 'leaves_requests':
-        return <LeaveManagement key={activePage} initialTab="requests" />;
+        return <LeaveManagement key={`${activePage}-${notificationAction?.sequence || 0}`} initialTab="requests" initialRequestId={notificationTarget?.page === activePage ? notificationTarget.itemId : undefined} />;
       case 'permissions_requests':
-        return <LeaveManagement key={activePage} initialTab="permissions" />;
+        return <LeaveManagement key={`${activePage}-${notificationAction?.sequence || 0}`} initialTab="permissions" initialRequestId={notificationTarget?.page === activePage ? notificationTarget.itemId : undefined} />;
       case 'leaves_balances':
-        return <LeaveManagement key={activePage} initialTab="balances" />;
+        return <LeaveManagement key={`${activePage}-${notificationAction?.sequence || 0}`} initialTab="balances" initialRequestId={notificationTarget?.page === activePage ? notificationTarget.itemId : undefined} />;
       case 'leaves_dual_approval':
-        return canOpenDepartmentApproval ? <LeaveManagement key={activePage} initialTab="dual_approval" /> : adminFallback();
+        return canOpenDepartmentApproval ? <LeaveManagement key={`${activePage}-${notificationAction?.sequence || 0}`} initialTab="dual_approval" initialRequestId={notificationTarget?.page === activePage ? notificationTarget.itemId : undefined} /> : adminFallback();
       case 'leaves_wfh_field':
-        return <LeaveManagement key={activePage} initialTab="wfh_field" />;
+        return <LeaveManagement key={`${activePage}-${notificationAction?.sequence || 0}`} initialTab="wfh_field" initialRequestId={notificationTarget?.page === activePage ? notificationTarget.itemId : undefined} />;
       case 'kpi_my':
-        return <KPIDashboard key={activePage} initialMode="my" />;
+        return <KPIDashboard key={`${activePage}-${notificationAction?.sequence || 0}`} initialMode="my" initialRecordId={notificationTarget?.page === activePage ? notificationTarget.itemId : undefined} />;
       case 'kpi_team':
-        return canViewExecutiveMonitoring ? <KPIDashboard key={activePage} initialMode="team" /> : adminFallback();
+        return canViewExecutiveMonitoring ? <KPIDashboard key={`${activePage}-${notificationAction?.sequence || 0}`} initialMode="team" initialRecordId={notificationTarget?.page === activePage ? notificationTarget.itemId : undefined} /> : adminFallback();
       case 'kpi_reports':
-        return canViewExecutiveMonitoring ? <KPIDashboard key={activePage} initialMode="reports" /> : adminFallback();
+        return canViewExecutiveMonitoring ? <KPIDashboard key={`${activePage}-${notificationAction?.sequence || 0}`} initialMode="reports" initialRecordId={notificationTarget?.page === activePage ? notificationTarget.itemId : undefined} /> : adminFallback();
       case 'reports_center':
         return canViewExecutiveMonitoring ? <ReportsCenter key={activePage} /> : adminFallback();
       case 'audit_logs':
@@ -192,10 +199,10 @@ const MainAppContent: React.FC = () => {
       default:
         return (
           <EmployeeDashboard
-            onNavigate={(page) => setActivePage(page)}
+            onNavigate={navigateTo}
             onOpenCheckOutModal={() => setManualCheckoutModal(true)}
-            onRequestLeave={() => setActivePage('leaves_requests')}
-            onCreateTask={() => setActivePage('tasks_kanban')}
+            onRequestLeave={() => navigateTo('leaves_requests')}
+            onCreateTask={() => navigateTo('tasks_kanban')}
           />
         );
     }
@@ -218,7 +225,7 @@ const MainAppContent: React.FC = () => {
       {/* Sidebar */}
       <Sidebar
         activePage={activePage}
-        onSelectPage={(p) => setActivePage(p)}
+        onSelectPage={navigateTo}
         isOpenMobile={isSidebarOpenMobile}
         onCloseMobile={() => setIsSidebarOpenMobile(false)}
       />

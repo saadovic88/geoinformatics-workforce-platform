@@ -1,4 +1,4 @@
-const CACHE_NAME = 'geoinformatics-shell-v8';
+const CACHE_NAME = 'geoinformatics-shell-v9';
 const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/assets/logo.jpg'];
 
 self.addEventListener('install', (event) => {
@@ -29,7 +29,9 @@ self.addEventListener('push', (event) => {
   const payload = event.data ? event.data.json() : {};
   const title = payload.titleAr || 'إشعار جديد من جيوإنفورماتكس';
   const body = payload.bodyAr || 'لديك تحديث جديد. اضغط لعرض التفاصيل.';
-  const actionUrl = payload.actionUrl || '/';
+  const legacyCover = payload.title === 'Leave Cover Assignment' || payload.titleAr === 'تكليف بتغطية مهام زميل';
+  const actionUrl = payload.notificationId && (!payload.actionUrl || payload.actionUrl === '/' || legacyCover)
+    ? `notification:${payload.notificationId}` : payload.actionUrl || '/';
   event.waitUntil((async () => {
     // Deliver to the device notification centre even when a tab is visible.
     await self.registration.showNotification(title, {

@@ -29,6 +29,7 @@ import { ChangePasswordModal } from '../auth/ChangePasswordModal';
 import { companyDateTimeToEpoch } from '../../utils/companyDate';
 import { newestFirst } from '../../utils/newestFirst';
 import { createNotificationSound } from '../../lib/notificationSound';
+import { notificationActionUrl } from '../../utils/notificationTarget';
 
 interface NavbarProps {
   onToggleSidebar?: () => void;
@@ -388,7 +389,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
                         onClick={() => {
                           markNotificationRead(notif.id);
                           setShowNotifMenu(false);
-                          onNotificationAction?.(notif.actionUrl || `${notif.type}:`);
+                          onNotificationAction?.(notificationActionUrl(notif));
                         }}
                         className={`p-3.5 text-xs hover:bg-blue-50 dark:hover:bg-slate-800/80 transition cursor-pointer flex gap-3 ${
                           !notif.isRead ? 'bg-blue-50/40 dark:bg-blue-950/30' : ''

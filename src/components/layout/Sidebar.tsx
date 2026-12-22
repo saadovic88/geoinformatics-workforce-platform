@@ -60,7 +60,8 @@ export type ActivePage =
   | 'reports_center'
   | 'roles_matrix'
   | 'audit_logs'
-  | 'company_settings';
+  | 'company_settings'
+  | 'notification_detail';
 
 interface SidebarProps {
   activePage: ActivePage;

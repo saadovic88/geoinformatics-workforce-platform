@@ -32,9 +32,10 @@ const formatCaptureTime = (value: string | undefined, isRtl: boolean) => {
 
 interface AttendanceDashboardProps {
   scope?: 'my' | 'team';
+  initialRecordId?: string;
 }
 
-export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope = 'my' }) => {
+export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope = 'my', initialRecordId }) => {
   const { users, currentUser, isFullAccessUser } = useAuth();
   const {
     attendanceRecords,
@@ -51,6 +52,8 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
   const [statusFilter, setStatusFilter] = useState('all');
   const [employeeFilter, setEmployeeFilter] = useState('all');
   const [worksiteFilter, setWorksiteFilter] = useState('all');
+  const [focusedRecordId, setFocusedRecordId] = useState(initialRecordId);
+  const openedNotificationRecord = useRef<string | undefined>(undefined);
   const [selectedDay, setSelectedDay] = useState(companyDate);
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -106,8 +109,8 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
       emp?.employeeCode.toLowerCase().includes(searchEmployee.toLowerCase());
     const matchesStatus = statusFilter === 'all' || (statusFilter === 'location_unknown' ? isAttendanceLocationUnknown(rec) : !isAttendanceLocationUnknown(rec) && displayedAttendanceStatus(rec, geofenceZones) === statusFilter);
     const matchesWorksite = !canFilterWorksite || matchesAttendanceWorksiteFilter(rec, geofenceZones, worksiteFilter);
-    return matchesSearch && matchesStatus && matchesWorksite && (employeeFilter === 'all' || rec.employeeId === employeeFilter) && (!selectedDay || rec.date === selectedDay) && (!fromDate || rec.date >= fromDate) && (!toDate || rec.date <= toDate);
-  }).sort(attendanceNewestFirst), [visibleRecords, users, searchEmployee, statusFilter, employeeFilter, selectedDay, fromDate, toDate, geofenceZones, canFilterWorksite, worksiteFilter]);
+    return (!focusedRecordId || rec.id === focusedRecordId) && matchesSearch && matchesStatus && matchesWorksite && (employeeFilter === 'all' || rec.employeeId === employeeFilter) && (!selectedDay || rec.date === selectedDay) && (!fromDate || rec.date >= fromDate) && (!toDate || rec.date <= toDate);
+  }).sort(attendanceNewestFirst), [visibleRecords, users, searchEmployee, statusFilter, employeeFilter, selectedDay, fromDate, toDate, geofenceZones, canFilterWorksite, worksiteFilter, focusedRecordId]);
   const points = useMemo(() => !canViewLocationTelemetry ? [] : filteredRecords.filter((record) =>
     attendancePosition(record)
   ).map((record) => {
@@ -123,6 +126,17 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
     mapCardRef.current?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
   useEffect(() => { if (selectedRecordId && !filteredRecords.some(record => record.id === selectedRecordId)) setSelectedRecordId(null); }, [filteredRecords, selectedRecordId]);
+  useEffect(() => {
+    if (!initialRecordId || openedNotificationRecord.current === initialRecordId) return;
+    const record = visibleRecords.find(item => item.id === initialRecordId);
+    if (!record) return;
+    openedNotificationRecord.current = initialRecordId;
+    setFocusedRecordId(record.id);
+    setSelectedDay(record.date);
+    setFromDate(''); setToDate(''); setEmployeeFilter('all'); setWorksiteFilter('all'); setStatusFilter('all'); setSearchEmployee('');
+    setSelectedRecordId(record.id);
+    setFocusRequest(value => value + 1);
+  }, [initialRecordId, visibleRecords]);
   const chooseDay = (day: string) => { setSelectedDay(day); setFromDate(''); setToDate(''); };
   const previousDay = new Date(`${companyDate()}T12:00:00Z`);
   previousDay.setUTCDate(previousDay.getUTCDate() - 1);
@@ -171,6 +185,10 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
   };
 
   const canReview = isFullAccessUser;
+
+  if (focusedRecordId && !visibleRecords.some(record => record.id === focusedRecordId)) {
+    return <p role="status" className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">{isRtl ? 'تسجيل الحضور المطلوب غير متاح حاليًا لحسابك.' : 'This attendance record is currently unavailable to your account.'}</p>;
+  }
 
   return (
     <div className="space-y-6">
@@ -282,7 +300,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
         </label>}
         <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">{isRtl ? 'من تاريخ' : 'From'}<input type="date" value={fromDate} max={toDate || undefined} onChange={(e) => { setSelectedDay(''); setFromDate(e.target.value); }} className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm" /></label>
         <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">{isRtl ? 'إلى تاريخ' : 'To'}<input type="date" value={toDate} min={fromDate || undefined} onChange={(e) => { setSelectedDay(''); setToDate(e.target.value); }} className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm" /></label>
-        <button type="button" onClick={() => { setEmployeeFilter('all'); setWorksiteFilter('all'); setSelectedDay(''); setFromDate(''); setToDate(''); setSearchEmployee(''); setStatusFilter('all'); }} className="rounded-lg px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50">{isRtl ? 'مسح الفلاتر' : 'Clear filters'}</button>
+        <button type="button" onClick={() => { setFocusedRecordId(undefined); setEmployeeFilter('all'); setWorksiteFilter('all'); setSelectedDay(''); setFromDate(''); setToDate(''); setSearchEmployee(''); setStatusFilter('all'); }} className="rounded-lg px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50">{isRtl ? 'مسح الفلاتر' : 'Clear filters'}</button>
       </div>
 
       {/* Attendance Records Table */}
