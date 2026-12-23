@@ -1,3 +1,4 @@
+import { isLeadershipTaskPeer } from '../../utils/leadershipTaskAssignment';
 import React, { useEffect, useMemo, useState } from "react";
 import { newestFirst } from '../../utils/newestFirst';
 import { isSystemAccount } from '../../utils/employeeEligibility';
@@ -172,11 +173,11 @@ export const TasksView: React.FC<TasksViewProps> = ({
       return active.filter((user) => ["badr.ibrahim@geoinformatics.com", "amr.soghayar@geoinformatics.com"].includes(user.email.toLowerCase()));
     }
     if (email === "badr.ibrahim@geoinformatics.com") {
-      return active.filter((user) => ["gis", "remote_sensing"].includes(user.departmentId));
+      return active.filter((user) => ["gis", "remote_sensing"].includes(user.departmentId) || isLeadershipTaskPeer(email, user.email));
     }
     if (email === "amr.soghayar@geoinformatics.com") {
       const businessMembers = new Set(["sherif.younes@geoinformatics.com", "abdelrahman.nassar@geoinformatics.com", "ahmed.salah@geoinformatics.com"]);
-      return active.filter((user) => user.departmentId === "administrative" || businessMembers.has(user.email.toLowerCase()));
+      return active.filter((user) => user.departmentId === "administrative" || businessMembers.has(user.email.toLowerCase()) || isLeadershipTaskPeer(email, user.email));
     }
     if (email === "sherif.younes@geoinformatics.com") {
       return active.filter((user) => user.departmentId === "remote_sensing" && user.id !== currentUser.id);

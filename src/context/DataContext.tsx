@@ -1,3 +1,4 @@
+import { isLeadershipTaskPeer } from '../utils/leadershipTaskAssignment';
 import React, { createContext, useContext, useState, useEffect, useRef, useMemo } from 'react';
 import {
   AttendanceRecord,
@@ -1257,10 +1258,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       (actorEmail === 'm.badawy@geoinformatics.com' && activeAssignees.every((user) =>
         ['badr.ibrahim@geoinformatics.com', 'amr.soghayar@geoinformatics.com'].includes(user.email.toLowerCase())
       )) ||
-      (actorEmail === 'badr.ibrahim@geoinformatics.com' && activeAssignees.every(isGisOrRsMember)) ||
+      (actorEmail === 'badr.ibrahim@geoinformatics.com' && activeAssignees.every(user => isGisOrRsMember(user) || isLeadershipTaskPeer(actorEmail, user.email))) ||
       (actorEmail === 'sherif.younes@geoinformatics.com' && activeAssignees.every((user) => user.departmentId === 'remote_sensing' && user.id !== currentUser.id)) ||
       (actorEmail === 'amr.soghayar@geoinformatics.com' && activeAssignees.every((user) =>
-        user.email.toLowerCase() === 'adel.ahmed@geoinformatics.com' || businessMemberEmails.has(user.email.toLowerCase())
+        user.email.toLowerCase() === 'adel.ahmed@geoinformatics.com' || businessMemberEmails.has(user.email.toLowerCase()) || isLeadershipTaskPeer(actorEmail, user.email)
       )));
     if (!canCreateForAssignees) {
       return { ok: false, message: 'Your approved task route does not include one or more selected employees.' };
