@@ -93,6 +93,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
       ['تقرير الحضور الشهري', payrollMonth],
       ['الموظف', selectedUser.nameAr], ['الكود', selectedUser.employeeCode], ['المسمى الوظيفي', selectedUser.jobTitleAr],
       ['أيام لها سجل حضور', new Set(monthlyRecords.map((record) => record.date)).size],
+      ['أيام العمل عن بُعد المسجلة', new Set(monthlyRecords.filter((record) => record.status === 'remote_approved').map((record) => record.date)).size],
       ['صافي ساعات العمل', Number(monthlyRecords.reduce((sum, record) => sum + (record.netWorkedHours || 0), 0).toFixed(2))],
       ['ساعات إضافية', Number(monthlyRecords.reduce((sum, record) => sum + (record.overtimeHours || 0), 0).toFixed(2))],
       ['دقائق التأخير', monthlyRecords.reduce((sum, record) => sum + (record.lateMinutes || 0), 0)],

@@ -24,7 +24,7 @@ export function applyApprovedPermissions(record: AttendanceRecord, requests: Lea
   const approvedRemote = requests.find((request) => request.employeeId === record.employeeId && request.status === 'approved' &&
     (request.leaveType === 'wfh' || request.leaveType === 'external_site') && request.startDate <= record.date && request.endDate >= record.date);
   const originalRecord = record;
-  if (approvedRemote && record.status === 'outside_review' && (!record.reviewStatus || record.reviewStatus === 'pending')) {
+  if (approvedRemote && ['outside_review', 'present_inside', 'late'].includes(record.status) && (!record.reviewStatus || record.reviewStatus === 'pending')) {
     record = { ...record, status: approvedRemote.leaveType === 'wfh' ? 'remote_approved' : 'external_approved', statusNotes: 'Approved work arrangement.', reviewStatus: undefined };
   }
   const approved = requests.filter((request) => request.employeeId === record.employeeId && request.status === 'approved' &&
