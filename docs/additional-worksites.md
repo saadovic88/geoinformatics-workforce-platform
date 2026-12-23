@@ -1,5 +1,7 @@
 # Additional workplace geofences
 
+**Current policy:** headquarters is the only active attendance zone. The five additional locations were deactivated by migration `0075_headquarters_only_attendance.sql`; their rows and all operational records are retained. Headquarters coordinates and its current 250m radius are preserved. Off-site work uses the existing approved remote-work request flow and does not consume vacation balance. The historic addition script below is not the current policy.
+
 Five workplace centers, checked against the named Google Maps place pages, are configured with a 500m radius. These are office locations, not city centroids. The Ministry of Transport point matches the exact link supplied by the user.
 
 | Workplace | Latitude | Longitude | Map source |
