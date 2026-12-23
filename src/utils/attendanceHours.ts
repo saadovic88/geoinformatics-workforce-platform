@@ -1,5 +1,6 @@
-import type { AttendanceRecord, LeaveRequest } from '../types';
+import type { AttendanceRecord, GeofenceZone, LeaveRequest } from '../types';
 import { isApprovedVacationOnDate } from './leavePolicy';
+import { evaluateGeofence } from './geoUtils';
 
 export function calculateAttendanceHours(durationMinutes: number, inMinutes: number, outMinutes: number, requiredHours = 8) {
   const actualMinutes = Math.max(0, Math.floor(durationMinutes));
@@ -13,7 +14,7 @@ export function calculateAttendanceHours(durationMinutes: number, inMinutes: num
 
 // Keep punches immutable: approvals are applied to the view, so changing or
 // cancelling an approval immediately restores the original attendance.
-export function applyApprovedPermissions(record: AttendanceRecord, requests: LeaveRequest[]): AttendanceRecord {
+export function applyApprovedPermissions(record: AttendanceRecord, requests: LeaveRequest[], zones: GeofenceZone[] = []): AttendanceRecord {
   const approvedVacation = requests.find(request => request.employeeId === record.employeeId && isApprovedVacationOnDate(request, record.date, true));
   if (approvedVacation) {
     // Keep actual punches/hours for HR review if somebody worked during leave;
@@ -23,8 +24,22 @@ export function applyApprovedPermissions(record: AttendanceRecord, requests: Lea
   }
   const approvedRemote = requests.find((request) => request.employeeId === record.employeeId && request.status === 'approved' &&
     (request.leaveType === 'wfh' || request.leaveType === 'external_site') && request.startDate <= record.date && request.endDate >= record.date);
+  // A punch can have been saved while its remote permit was approved. Derive
+  // its current authorization again without rewriting the historical punch.
+  const pendingLocationDecision = !record.reviewStatus || record.reviewStatus === 'pending';
+  if (!approvedRemote && ['remote_approved', 'external_approved'].includes(record.status)) {
+    const validPosition = Number.isFinite(record.checkInLatitude) && Math.abs(record.checkInLatitude!) <= 90
+      && Number.isFinite(record.checkInLongitude) && Math.abs(record.checkInLongitude!) <= 180;
+    const inside = validPosition && evaluateGeofence(record.checkInLatitude!, record.checkInLongitude!, zones).isInside;
+    const reviewed = record.reviewStatus === 'approved' || record.reviewStatus === 'rejected';
+    record = { ...record, status: reviewed ? (record.reviewStatus === 'approved' ? 'outside_exception' : 'absent')
+        : inside ? (record.lateMinutes > 0 ? 'late' : 'present_inside') : 'outside_review',
+      reviewStatus: reviewed ? record.reviewStatus : inside ? undefined : 'pending',
+      statusNotes: reviewed ? record.statusNotes : inside ? 'Remote work approval no longer applies; attendance is inside the approved workplace.'
+        : 'Remote work approval no longer applies; recorded attendance requires location review.' };
+  }
   const originalRecord = record;
-  if (approvedRemote && ['outside_review', 'present_inside', 'late'].includes(record.status) && (!record.reviewStatus || record.reviewStatus === 'pending')) {
+  if (approvedRemote && ['outside_review', 'present_inside', 'late', 'remote_approved', 'external_approved'].includes(record.status) && pendingLocationDecision) {
     record = { ...record, status: approvedRemote.leaveType === 'wfh' ? 'remote_approved' : 'external_approved', statusNotes: 'Approved work arrangement.', reviewStatus: undefined };
   }
   const approved = requests.filter((request) => request.employeeId === record.employeeId && request.status === 'approved' &&

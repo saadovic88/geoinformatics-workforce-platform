@@ -24,6 +24,7 @@ export function classifyAttendanceDay(options: {
   if (records.length) {
     if (partialVacation) return 'حضور مع إجازة جزئية معتمدة — مراجعة الساعات';
     if (vacation) return 'حضور أثناء إجازة معتمدة — مراجعة';
+    if (!work && records.some(record => record.status === 'outside_review')) return 'حضور يحتاج مراجعة الموقع';
     if (work) return work.leaveType === 'wfh' ? 'عمل عن بُعد — حضور مسجل' : 'عمل ميداني — حضور مسجل';
     return 'حضور مسجل';
   }

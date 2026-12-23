@@ -588,7 +588,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const todayAttendance = attendanceRecords.find(
     (r) => r.employeeId === currentUser?.id && r.date === todayStr
   );
-  const calculatedAttendanceRecords = useMemo(() => attendanceRecords.map((record) => applyApprovedPermissions(record, leaveRequests)), [attendanceRecords, leaveRequests]);
+  const calculatedAttendanceRecords = useMemo(() => attendanceRecords.map((record) => applyApprovedPermissions(record, leaveRequests, geofenceZones)), [attendanceRecords, leaveRequests, geofenceZones]);
   const calculatedTodayAttendance = calculatedAttendanceRecords.find((record) => record.employeeId === currentUser?.id && record.date === todayStr);
 
   // If check-in was saved without a fix, retain it unchanged and record a
@@ -881,7 +881,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       `${currentUser.nameEn} checked out. Worked: ${netWorkedHours}h, Regular: ${regularHours}h, Overtime: ${overtimeHours}h`
     );
 
-    return applyApprovedPermissions(updated, leaveRequests);
+    return applyApprovedPermissions(updated, leaveRequests, geofenceZones);
   };
 
   const resolveAttendanceException = (recordId: string, decision: 'approved' | 'rejected', notes?: string) => {
