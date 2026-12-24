@@ -24,7 +24,7 @@ import {
 } from '../data/seedData';
 import { evaluateGeofence, calculateHaversineDistanceMeters, getCurrentCoordinates } from '../utils/geoUtils';
 import { notificationActionUrl } from '../utils/notificationTarget';
-import { canSubmitOwnLeave, getLeaveApprovers, leaveRequestAction } from '../utils/leavePolicy';
+import { canSubmitOwnLeave, getLeaveApprovers, leaveRequestAction, leaveDecisionStatus } from '../utils/leavePolicy';
 import { buildTaskStageNotification, canTransitionTask, TASK_STAGE_META } from '../utils/taskWorkflow';
 import { useAuth } from './AuthContext';
 import { supabase } from '../lib/supabase';
@@ -1023,13 +1023,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ? { ...step, status: decision, actionDate: new Date().toISOString(), notes }
         : step
     );
-    const nextStatus = updatedSteps.every((step) => step.status === 'approved')
-      ? 'approved'
-      : updatedSteps.some((step) => step.status === 'rejected')
-      ? 'rejected'
-      : updatedSteps.some((step) => step.status === 'approved')
-      ? 'partially_approved'
-      : 'pending_approval';
+    const nextStatus = leaveDecisionStatus({ ...target, approvalSteps: updatedSteps }, users.find(user => user.id === target.employeeId));
     const wasApproved = target.status === 'approved';
     const isApproved = nextStatus === 'approved';
 
