@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { LeaveRequest } from '../src/types';
 import { leaveDecisionStatus, requiredLeaveApprovals } from '../src/utils/leavePolicy';
 
-test('vacations and hourly permissions need one authorized approval for all staff, with reversible decisions', () => {
+test('vacations, permissions and remote work need one authorized approval for all staff, with reversible decisions', () => {
   const user = { email: 'saad.barghouth@geoinformatics.com' };
   const request = (statuses: string[], leaveType = 'annual') => ({ leaveType, approvalSteps: statuses.map((status, i) => ({ approverId: String(i), status })) } as LeaveRequest);
   assert.equal(leaveDecisionStatus(request(['approved','pending']), user), 'approved');
@@ -12,12 +12,9 @@ test('vacations and hourly permissions need one authorized approval for all staf
   assert.equal(leaveDecisionStatus(request(['pending','pending']), user), 'pending_approval');
   assert.equal(leaveDecisionStatus(request(['approved','approved']), user), 'approved');
   assert.equal(leaveDecisionStatus(request(['approved','pending']), { email: 'another@geoinformatics.com' }), 'approved');
-  for (const type of ['wfh','external_site']) {
-    assert.equal(requiredLeaveApprovals(request(['pending','pending'], type), user), 2);
-    assert.equal(leaveDecisionStatus(request(['approved','pending'], type), user), 'partially_approved');
-  }
-  for (const type of ['annual','casual','sick','emergency','unpaid','late_arrival','early_leave','short_hourly']) {
+  for (const type of ['annual','casual','sick','emergency','unpaid','late_arrival','early_leave','short_hourly','wfh','external_site']) {
     for (const person of [user, {email:'another@geoinformatics.com'}]) {
+      assert.equal(requiredLeaveApprovals(request(['pending','pending'], type), person), 1);
       assert.equal(leaveDecisionStatus(request(['approved','pending'], type), person), 'approved');
       assert.equal(leaveDecisionStatus(request(['rejected','approved'], type), person), 'approved');
       assert.equal(leaveDecisionStatus(request(['rejected','pending'], type), person), 'rejected');

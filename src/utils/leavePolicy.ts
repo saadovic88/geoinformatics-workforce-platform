@@ -1,7 +1,7 @@
 import { User, LeaveRequest } from '../types';
 
 export function requiredLeaveApprovals(request: Pick<LeaveRequest, 'leaveType' | 'approvalSteps'>, _requester?: Pick<User, 'email'>) {
-  const oneApproval = ['annual', 'casual', 'sick', 'emergency', 'unpaid', 'late_arrival', 'early_leave', 'short_hourly'].includes(request.leaveType);
+  const oneApproval = ['annual', 'casual', 'sick', 'emergency', 'unpaid', 'late_arrival', 'early_leave', 'short_hourly', 'wfh', 'external_site'].includes(request.leaveType);
   return oneApproval ? 1 : Math.max(1, request.approvalSteps.length);
 }
 

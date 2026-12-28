@@ -3,13 +3,38 @@ import assert from 'node:assert/strict';
 import type { AttendanceRecord, GeofenceZone, LeaveRequest } from '../src/types';
 import { applyApprovedPermissions, calculateAttendanceHours } from '../src/utils/attendanceHours';
 import { classifyAttendanceDay } from '../src/utils/attendanceReportDay';
-import { isApprovedVacationOnDate } from '../src/utils/leavePolicy';
+import { isApprovedVacationOnDate, leaveDecisionStatus } from '../src/utils/leavePolicy';
 
 const date = '2026-12-23';
 const permit = { id: 'remote', employeeId: 'person', leaveType: 'wfh', status: 'approved', unit: 'days', durationUnits: 1, startDate: date, endDate: date, approvalSteps: [] } as unknown as LeaveRequest;
 const clock = (status: AttendanceRecord['status'] = 'outside_review', end = 1020) => ({ id: 'attendance', employeeId: 'person', date, checkInTime: '09:15:00', checkOutTime: `${Math.floor(end / 60)}:00:00`, checkInLatitude: 29.8258876, checkInLongitude: 31.3645385, status, totalDurationMinutes: end - 555, requiredDailyHours: 8, lateMinutes: 0, ...calculateAttendanceHours(end - 555, 555, end) } as AttendanceRecord);
 const payroll = (records: AttendanceRecord[], requests: LeaveRequest[]) => classifyAttendanceDay({ date, today: date, joiningDate: '2026-01-01', exempt: false, records, requests, scheduleKnown: true, workday: true });
 const headquarters: GeofenceZone = { id: 'hq', nameAr: 'المقر', nameEn: 'HQ', isActive: true, isPrimary: true, latitude: 30.0351022, longitude: 31.2175823, radiusMeters: 250 };
+
+test('one authorized remote signature flows through attendance and payroll; reversal restores only its effects', () => {
+  const raw = Object.freeze({ ...clock(), checkInTime: '10:04:02', lateMinutes: 34, employeeNote: 'Keep original note' });
+  for (const leaveType of ['wfh', 'external_site'] as const) {
+    const approvalSteps = [{ approverId: 'amr', approverName: 'Amr', status: 'approved' as const }, { approverId: 'badr', approverName: 'Badr', status: 'pending' as const }];
+    const signed: LeaveRequest = { ...permit, leaveType, approvalSteps };
+    const approved = { ...signed, status: leaveDecisionStatus(signed) };
+    assert.equal(approved.status, 'approved');
+    const worked = applyApprovedPermissions(raw, [approved], [headquarters]);
+    assert.equal(worked.status, leaveType === 'wfh' ? 'remote_approved' : 'external_approved');
+    assert.equal(worked.lateMinutes, 34, 'remote approval alone is not a late-arrival permit');
+    assert.equal(worked.netWorkedHours, raw.netWorkedHours);
+    assert.equal(isApprovedVacationOnDate(approved, date), false);
+    assert.match(payroll([worked], [approved]), leaveType === 'wfh' ? /عمل عن بُعد/ : /عمل ميداني/);
+    const reversed = { ...signed, approvalSteps: approvalSteps.map(step => ({ ...step, status: 'pending' as const })) };
+    const withdrawn = { ...reversed, status: leaveDecisionStatus(reversed) };
+    const reviewed = applyApprovedPermissions(worked, [withdrawn], [headquarters]);
+    assert.equal(reviewed.status, 'outside_review');
+    assert.equal(reviewed.lateMinutes, 34);
+    assert.equal(reviewed.employeeNote, raw.employeeNote);
+    assert.equal(payroll([reviewed], [withdrawn]), 'حضور يحتاج مراجعة الموقع');
+    assert.equal(applyApprovedPermissions(reviewed, [approved], [headquarters]).status, worked.status);
+    assert.equal(raw.status, 'outside_review');
+  }
+});
 
 test('revoking an approval saved at check-in updates attendance and payroll without mutating the punch', () => {
   const raw = Object.freeze({ ...clock('remote_approved'), employeeNote: 'Retained note' });
