@@ -29,11 +29,39 @@ export function approvedVacationEmployeeIds(requests: LeaveRequest[], date: stri
   return new Set(requests.filter(request => isApprovedVacationOnDate(request, date, true)).map(request => request.employeeId));
 }
 
-export const leaveRequestAction = (request: Pick<LeaveRequest, 'id' | 'leaveType'>) => {
-  const page = ['late_arrival','early_leave','short_hourly'].includes(request.leaveType) ? 'permission'
-    : ['wfh','external_site'].includes(request.leaveType) ? 'remote' : 'leave';
-  return `${page}:${request.id}`;
-};
+export type ApprovalFilter = 'all' | 'permission' | 'leave' | 'remote';
+
+function requestCategory(type: LeaveRequest['leaveType']) {
+  if (type === 'late_arrival' || type === 'early_leave' || type === 'short_hourly') return 'permission';
+  if (type === 'wfh' || type === 'external_site') return 'remote';
+  return 'leave';
+}
+
+export const leaveRequestAction = (request: Pick<LeaveRequest, 'id' | 'leaveType'>) =>
+  `${requestCategory(request.leaveType)}:${request.id}`;
+
+/** Only pass requests already authorized for this account. A notification may
+ * target one read-only record outside the reviewer's normal decision queue. */
+export function filterApprovalRequests(authorized: LeaveRequest[], filter: ApprovalFilter, reviewerId: string, focusedRequestId?: string) {
+  const counts: Record<ApprovalFilter, number> = { all: 0, permission: 0, leave: 0, remote: 0 };
+  const rows: LeaveRequest[] = [];
+  let pending = 0;
+  for (const request of authorized) {
+    if (focusedRequestId) {
+      if (request.id !== focusedRequestId) continue;
+    } else if (request.status === 'cancelled' || !request.approvalSteps.some(step => step.approverId === reviewerId)) {
+      continue;
+    }
+    const category = requestCategory(request.leaveType);
+    counts.all++;
+    counts[category]++;
+    if (focusedRequestId || filter === 'all' || filter === category) {
+      rows.push(request);
+      if (awaitsMyDecision(request, reviewerId)) pending++;
+    }
+  }
+  return { rows, counts, pending };
+}
 
 /** Leaders whose work pattern is not governed by the employee leave clock. */
 const LEAVE_EXEMPT_EMAILS = new Set([

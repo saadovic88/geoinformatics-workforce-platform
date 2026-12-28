@@ -72,7 +72,10 @@ test('department filters include shared employees without inflating company tota
   assert.equal(company.stats.totalEmployees, 3);
   assert.equal(company.stats.eligibleEmployees, 3);
   assert.equal(company.stats.averageScore, 80);
-  assert.deepEqual(kpiDepartments(users).map(d => d.nameEn).sort(), ['Business Development', 'Remote Sensing']);
+  assert.deepEqual(kpiDepartments(users).map(d => d.nameEn).sort(), ['Administration', 'Business Development', 'Executive Management', 'Remote Sensing']);
+  for (const departmentFilter of ['administrative', 'executive']) {
+    assert.deepEqual(quarterlyExportRows({ ...options, departmentFilter }).map(r => r.employee.id), ['manager']);
+  }
   assert.deepEqual(kpiDepartments([users[1]]).map(d => d.id).sort(), ['business', 'remote_sensing']);
   assert.deepEqual(quarterlyExportRows(options).map(r => r.departmentRank), [1, 1, 2]);
   assert.deepEqual(quarterlyExportRows(business).map(r => [r.employee.id, r.departmentRank]), [['manager', 1], ['shared', 2]]);

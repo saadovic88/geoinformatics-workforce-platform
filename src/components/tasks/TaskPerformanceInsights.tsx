@@ -3,7 +3,8 @@ import { useCompanyDate } from '../../hooks/useCompanyDate';
 import { activityInPeriod, completedWorkHours, departmentWorkload, loggedHours, taskActivityDate } from '../../utils/taskAnalytics';
 import { DEPARTMENT_IDS, departmentName, memberOf, taskDepartment } from '../../utils/departments';
 import { isTaskArchived } from '../../utils/taskWorkflow';
-import type { Task } from '../../types';
+import type { DepartmentId, Task } from '../../types';
+import { Drilldown, Next } from '../dashboards/DashboardElements';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../i18n/LanguageContext';
@@ -24,6 +25,7 @@ interface TaskPerformanceInsightsProps {
   embeddedInDashboard?: boolean;
   allowExport?: boolean;
   assistantDockRef?: React.Ref<HTMLDivElement>;
+  onOpenDepartment?: (departmentId: DepartmentId) => void;
 }
 
 const FALLBACK_PROJECT_LABEL = 'Untitled project';
@@ -88,6 +90,7 @@ export const TaskPerformanceInsights: React.FC<TaskPerformanceInsightsProps> = (
   embeddedInDashboard = false,
   allowExport = true,
   assistantDockRef,
+  onOpenDepartment,
 }) => {
   const { tasks } = useData();
   const { users } = useAuth();
@@ -347,16 +350,21 @@ export const TaskPerformanceInsights: React.FC<TaskPerformanceInsightsProps> = (
                     const value = byHours ? dept.hours : dept.taskCount;
                     const percent = byHours ? dept.percent : dept.countPercent;
                     return <li key={dept.id}>
-                      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-[13px]">
-                        <span className="font-semibold text-slate-800">{departmentName(dept.id, isRtl)}</span>
-                        <span className="flex items-baseline gap-2 text-xs text-slate-600">
-                          {byHours && !value
-                            ? tr('غير مسجّل', 'Unlogged')
-                            : <span><bdi dir="ltr">{value} / {byHours ? totalHours : total}</bdi>{byHours && ' ' + hourUnit}</span>}
-                          <bdi dir="ltr" className="min-w-10 text-end font-bold text-blue-700">{percent}%</bdi>
+                      <Drilldown onOpen={onOpenDepartment && (() => onOpenDepartment(dept.id))}
+                        className={onOpenDepartment ? 'group block min-h-11 w-full rounded-lg py-1 text-start' : ''}>
+                        <span className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-[13px]">
+                          <span className="inline-flex items-center gap-1 font-semibold text-slate-800">
+                            {departmentName(dept.id, isRtl)}{onOpenDepartment && <Next />}
+                          </span>
+                          <span className="flex items-baseline gap-2 text-xs text-slate-600">
+                            {byHours && !value
+                              ? tr('غير مسجّل', 'Unlogged')
+                              : <span><bdi dir="ltr">{value} / {byHours ? totalHours : total}</bdi>{byHours && ' ' + hourUnit}</span>}
+                            <bdi dir="ltr" className="min-w-10 text-end font-bold text-blue-700">{percent}%</bdi>
+                          </span>
                         </span>
-                      </div>
-                      <DataBar percent={percent} color="bg-blue-600 dark:bg-blue-300" />
+                        <DataBar percent={percent} color="bg-blue-600 dark:bg-blue-300" />
+                      </Drilldown>
                     </li>;
                   })}
                 </ul>

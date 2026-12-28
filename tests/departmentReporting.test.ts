@@ -18,7 +18,10 @@ const assignment = (creator: number, targets: number[], actualHours = 0): Task =
 test('shared Business and RS teams never duplicate company headcount or change base profiles', () => {
   assert.deepEqual(codes('business'), ['GEO-004','GEO-008','GEO-009','GEO-010']);
   assert.deepEqual(codes('remote_sensing'), ['GEO-008','GEO-009','GEO-010','GEO-011']);
-  assert.deepEqual(codes('administration'), ['GEO-017']);
+  assert.deepEqual(codes('administration'), ['GEO-004','GEO-017']);
+  assert.equal(codes('executive').filter(code => code === 'GEO-004').length, 1);
+  assert.deepEqual(employeeDepartments({ ...employee(4), reportingDepartments: ['business'] }),
+    ['business', 'administrative', 'executive']);
   assert.equal(codes('gis').length, 7);
   assert.equal(employee(4).departmentId, 'administrative');
   assert.equal(departmentNames(employee(8), false), 'Remote Sensing · Business Development');

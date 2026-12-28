@@ -1,4 +1,4 @@
-import type { AttendanceRecord, GeofenceZone, Holiday, LeaveRequest, User, WorkSchedule } from '../types';
+import type { AttendanceRecord, DepartmentId, GeofenceZone, Holiday, LeaveRequest, User, WorkSchedule } from '../types';
 import { tracksPersonalAttendance } from './accountNavigation';
 import { workCalendar } from './workCalendar';
 import { isSystemAccount } from './employeeEligibility';
@@ -9,7 +9,7 @@ export { approvedVacationEmployeeIds };
 
 export type AttendanceMetric = 'inside' | 'remote' | 'outside' | 'unknown' | 'overtime';
 export type DashboardTarget =
-  | { page: 'directory'; departmentId?: string; vacationDate?: string; missingDate?: string }
+  | { page: 'directory'; departmentId?: DepartmentId; detailsFor?: DepartmentId; vacationDate?: string; missingDate?: string }
   | { page: 'attendance_team'; metric: AttendanceMetric; date: string }
   | { page: 'attendance_my' }
   | { page: 'tasks_my'; action: 'open' | 'create' }

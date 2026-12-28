@@ -40,7 +40,7 @@ export function employeeDepartments(user: User): DepartmentId[] {
   if (isSystemAccount(user)) return [];
   // Leadership profiles predate the operational teams. Keep their original
   // department_id intact for permission checks and historic references.
-  if (isBusinessManager(user)) return ['business'];
+  if (isBusinessManager(user)) return ['business', 'administrative', 'executive'];
   if (user.employeeCode === 'GEO-005') return ['executive'];
   if (user.reportingDepartments?.length) return user.reportingDepartments;
   // Same plan when using the local directory or an older installation.

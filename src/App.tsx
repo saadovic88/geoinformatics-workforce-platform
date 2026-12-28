@@ -23,6 +23,7 @@ const CheckOutSummaryModal = React.lazy(() => import('./components/attendance/Ch
 const EmployeeDashboard = React.lazy(() => import('./components/dashboards/EmployeeDashboard').then((module) => ({ default: module.EmployeeDashboard })));
 const ExecutiveDashboard = React.lazy(() => import('./components/dashboards/ExecutiveDashboard').then((module) => ({ default: module.ExecutiveDashboard })));
 const EmployeeDirectory = React.lazy(() => import('./components/directory/EmployeeDirectory').then((module) => ({ default: module.EmployeeDirectory })));
+const DepartmentDetails = React.lazy(() => import('./components/dashboards/DepartmentDetails').then((module) => ({ default: module.DepartmentDetails })));
 const MyCVView = React.lazy(() => import('./components/profile/MyCVView').then((module) => ({ default: module.MyCVView })));
 const AttendanceDashboard = React.lazy(() => import('./components/attendance/AttendanceDashboard').then((module) => ({ default: module.AttendanceDashboard })));
 const GeofenceSettingsView = React.lazy(() => import('./components/admin/GeofenceSettingsView').then((module) => ({ default: module.GeofenceSettingsView })));
@@ -158,8 +159,19 @@ const MainAppContent: React.FC = () => {
               onOpenTask={(id) => handleNotificationAction(`task:${id}`)}
               onOpenKpi={(id) => handleNotificationAction(`kpi:${id}`)}
             />;
-      case 'directory':
+      case 'directory': {
+        const departmentId = directory?.detailsFor;
+        if (departmentId && isFullAccessUser) {
+          return <DepartmentDetails
+            departmentId={departmentId}
+            assistantDockRef={setAssistantDock}
+            onBack={() => navigateTo('dashboard')}
+            onDirectory={() => openDashboardTarget({ page: 'directory', departmentId })}
+            onOpenTask={pages.tasks_team ? taskId => openDashboardTarget({ page: 'tasks_team', taskId }) : undefined}
+          />;
+        }
         return <EmployeeDirectory assistantDockRef={setAssistantDock} initialDepartmentId={directory?.departmentId} initialVacationDate={directory?.vacationDate} initialMissingDate={directory?.missingDate} />;
+      }
       case 'my_cv':
         return <MyCVView />;
       case 'attendance_my':
@@ -187,7 +199,7 @@ const MainAppContent: React.FC = () => {
       case 'leaves_balances':
         return <LeaveManagement key={`${activePage}-${notificationAction?.sequence || 0}`} initialTab="balances" initialRequestId={notificationTarget?.itemId} />;
       case 'leaves_dual_approval':
-        return <LeaveManagement key={`${activePage}-${notificationAction?.sequence || 0}`} initialTab="dual_approval" initialRequestId={dashboard?.page === 'leaves_dual_approval' ? dashboard.requestId : notificationTarget?.itemId} />;
+        return <LeaveManagement key={`${activePage}-${notificationAction?.sequence || 0}`} assistantDockRef={setAssistantDock} initialTab="dual_approval" initialRequestId={dashboard?.page === 'leaves_dual_approval' ? dashboard.requestId : notificationTarget?.itemId} />;
       case 'leaves_wfh_field':
         return <LeaveManagement key={`${activePage}-${notificationAction?.sequence || 0}`} initialTab="wfh_field" initialRequestId={notificationTarget?.itemId} />;
       case 'kpi_my':

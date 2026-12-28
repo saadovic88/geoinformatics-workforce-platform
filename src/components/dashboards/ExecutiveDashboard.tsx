@@ -8,6 +8,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../i18n/LanguageContext';
+import type { DepartmentId } from '../../types';
 import { DEPARTMENT_IDS, departmentName, departmentNames, isBusinessManager, memberOf } from '../../utils/departments';
 import { hasPersonalKpi, tracksPersonalAttendance } from '../../utils/accountNavigation';
 import { useCompanyDate } from '../../hooks/useCompanyDate';
@@ -43,6 +44,9 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ assistan
   const { t, isRtl } = useLanguage();
   const tr = (ar: string, en: string) => isRtl ? ar : en;
   const open = (target: DashboardTarget) => isFullAccessUser ? () => onNavigate(target) : undefined;
+  const openDepartment = isFullAccessUser
+    ? (detailsFor: DepartmentId) => onNavigate({ page: 'directory', detailsFor })
+    : undefined;
 
   const today = useCompanyDate();
   if (!dataReady) return <DashboardLoading />;
@@ -77,12 +81,11 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ assistan
   const departments = DEPARTMENT_IDS.map(id => {
     const members = staff.filter(user => memberOf(user, id));
     const manager = id === 'business' ? members.find(isBusinessManager) : undefined;
-    const shared = id === 'business' ? members.filter(user => memberOf(user, 'remote_sensing')).length : 0;
     const tracked = members.filter(user => expectedIds.has(user.id));
     const checkedIn = tracked.filter(user => presentIds.has(user.id)).length;
     const scores = members.map(user => latestKpi.get(user.id)?.totalScore).filter(score => score !== undefined);
     const average = meanScore(scores) ?? null;
-    return { id, count: members.length, trackedCount: tracked.length, checkedIn, average, manager, shared };
+    return { id, count: members.length, trackedCount: tracked.length, checkedIn, average, manager };
   }).filter(dept => dept.count);
 
   const handleExport = () => {
@@ -214,14 +217,11 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ assistan
             </div>
             {departments.length === 0 && <p className="py-6 text-center text-sm text-slate-600">{tr('لا توجد أقسام نشطة', 'No active departments')}</p>}
             {departments.map(dept => (
-              <Drilldown key={dept.id} onOpen={open({ page: 'directory', departmentId: dept.id })} className={row}>
+              <Drilldown key={dept.id} onOpen={openDepartment && (() => openDepartment(dept.id))} className={row}>
                 <span className="min-w-0 flex-1 text-[13px] font-semibold text-slate-800">
                   <span className="block">{departmentName(dept.id, isRtl)}</span>
                   {dept.manager && <span className="mt-1 block text-xs font-medium text-slate-600">
                     {tr('مدير القسم', 'Manager')} · <bdi>{dept.manager.nameEn}</bdi>
-                  </span>}
-                  {dept.id === 'business' && dept.shared > 0 && <span className="mt-1 block text-xs font-semibold text-blue-700">
-                    {dept.shared} {tr('مشتركون مع الاستشعار عن بُعد', 'also in Remote Sensing')}
                   </span>}
                 </span>
                 <span className="w-14 shrink-0 text-center @[38rem]:w-20">
@@ -240,8 +240,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ assistan
             ))}
           </div>
           {departments.length > 0 && <div className="space-y-1 border-t border-slate-100 px-4 py-3 text-xs leading-relaxed text-slate-600 dark:border-slate-700 sm:px-5">
-            <p>{tr('عدد من سجّلوا الحضور من إجمالي المقرّر حضورهم اليوم.', 'Check-ins are shown out of staff scheduled today.')}
-              {departments.some(dept => dept.shared > 0) && tr(' يُحسب الموظف المشترك مرة واحدة في إجمالي الشركة.', ' Shared staff count once in company totals.')}</p>
+            <p>{tr('عدد من سجّلوا الحضور من إجمالي المقرّر حضورهم اليوم.', 'Check-ins are shown out of staff scheduled today.')}</p>
             {latestKpi.size > 0 && <p>{tr('المتوسط يشمل آخر شهر له تقييم منشور لكل موظف.', 'Average KPI uses each employee’s latest published month.')}</p>}
           </div>}
         </section>
@@ -281,8 +280,8 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ assistan
         </div>}
       </div>
 
-      <DepartmentKPITrendsVisualizer allowExport={isFullAccessUser} />
-      {canViewTasks && <TaskPerformanceInsights embeddedInDashboard allowExport={isFullAccessUser} />}
+      <DepartmentKPITrendsVisualizer allowExport={isFullAccessUser} onOpenDepartment={openDepartment} />
+      {canViewTasks && <TaskPerformanceInsights embeddedInDashboard allowExport={isFullAccessUser} onOpenDepartment={openDepartment} />}
     </div>
   );
 };

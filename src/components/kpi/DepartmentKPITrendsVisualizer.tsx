@@ -9,14 +9,21 @@ import { publishedMonthlyScores, meanScore } from '../../utils/kpiSummary';
 import { hasPersonalKpi } from '../../utils/accountNavigation';
 import { DEPARTMENT_IDS, departmentName, employeeDepartments } from '../../utils/departments';
 import type { DepartmentId } from '../../types';
+import { Drilldown, Next } from '../dashboards/DashboardElements';
 
-export interface DepartmentKPITrendsVisualizerProps { year?: number; className?: string; onOpenQuarterlyModal?: () => void; allowExport?: boolean }
+export interface DepartmentKPITrendsVisualizerProps {
+  year?: number;
+  className?: string;
+  onOpenQuarterlyModal?: () => void;
+  allowExport?: boolean;
+  onOpenDepartment?: (departmentId: DepartmentId) => void;
+}
 export const KPI_DEPARTMENT_COLORS: Record<DepartmentId, string> = {
   gis: '#2563eb', remote_sensing: '#7c3aed', business: '#db2777', administrative: '#059669',
   executive: '#64748b', technical: '#0891b2', management: '#b45309', training: '#d97706', hr: '#9333ea',
 };
 
-export const DepartmentKPITrendsVisualizer: React.FC<DepartmentKPITrendsVisualizerProps> = ({ className = '', year: selectedYear }) => {
+export const DepartmentKPITrendsVisualizer: React.FC<DepartmentKPITrendsVisualizerProps> = ({ className = '', year: selectedYear, onOpenDepartment }) => {
   const { isRtl } = useLanguage();
   const { kpiRecords } = useData();
   const { users } = useAuth();
@@ -83,13 +90,14 @@ export const DepartmentKPITrendsVisualizer: React.FC<DepartmentKPITrendsVisualiz
             {new Intl.DateTimeFormat(isRtl ? 'ar-EG' : 'en', { month: 'long', year: 'numeric', timeZone: 'UTC' })
               .format(Date.UTC(year, Number(singleMonth.month) - 1, 1))}
           </h3>
-          <dl className="space-y-4">
+          <ul className={onOpenDepartment ? 'space-y-1' : 'space-y-4'}>
             {displayed.map(dept => {
               const value = singleMonth[dept.id];
               return (
-                <div key={dept.id} className="grid grid-cols-[minmax(0,1fr)_4rem] items-center gap-x-3 gap-y-2 @[33rem]:grid-cols-[11rem_minmax(0,1fr)_4rem]">
-                  <dt className="text-[13px] font-semibold text-slate-700">{dept.name}</dt>
-                  <dd className="contents">
+                <li key={dept.id}>
+                  <Drilldown onOpen={onOpenDepartment && (() => onOpenDepartment(dept.id))}
+                    className={'group grid w-full grid-cols-[minmax(0,1fr)_4rem] items-center gap-x-3 gap-y-2 rounded-lg text-start @[33rem]:grid-cols-[11rem_minmax(0,1fr)_4rem]' + (onOpenDepartment ? ' min-h-11 py-2' : '')}>
+                    <span className="flex items-center gap-1 text-[13px] font-semibold text-slate-700">{dept.name}{onOpenDepartment && <Next />}</span>
                     <span aria-hidden className="order-last col-span-2 block h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-700 @[33rem]:order-none @[33rem]:col-span-1">
                       {typeof value === 'number' && <span className="block h-full rounded-full motion-safe:transition-[width] motion-safe:duration-300"
                         style={{ width: value + '%', backgroundColor: dept.color }} />}
@@ -99,17 +107,18 @@ export const DepartmentKPITrendsVisualizer: React.FC<DepartmentKPITrendsVisualiz
                         ? <bdi dir="ltr">{value.toFixed(1)}%</bdi>
                         : <span className="font-normal text-slate-500" title={isRtl ? 'لا توجد تقييمات منشورة' : 'No published evaluations'}>—</span>}
                     </span>
-                  </dd>
-                </div>
+                  </Drilldown>
+                </li>
               );
             })}
-          </dl>
+          </ul>
         </div>
       ) : monthsWithScores.length ? <>
         <div className="mt-5 flex flex-wrap gap-x-4 gap-y-2">
-          {plotted.map(d => <span key={d.id} className="flex items-center gap-2 text-xs font-medium text-slate-700">
-            <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: d.color }} />{d.name}
-          </span>)}
+          {plotted.map(d => <Drilldown key={d.id} onOpen={onOpenDepartment && (() => onOpenDepartment(d.id))}
+            className={'group flex items-center gap-2 rounded-lg text-start text-xs font-medium text-slate-700' + (onOpenDepartment ? ' min-h-11 px-1.5' : '')}>
+            <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: d.color }} />{d.name}{onOpenDepartment && <Next />}
+          </Drilldown>)}
         </div>
         <div className="mt-4 h-60 w-full min-w-0 text-slate-600 @[33rem]:h-72" dir="ltr">
           <ResponsiveContainer width="100%" height="100%">
