@@ -40,6 +40,7 @@ import {
   TASK_STAGE_META,
   TaskPeriod,
   taskMatchesPeriod,
+  isOpenTask,
 } from "../../utils/taskWorkflow";
 import { TaskPerformanceInsights } from "./TaskPerformanceInsights";
 import {
@@ -55,6 +56,7 @@ interface TasksViewProps {
   initialViewMode?: "kanban" | "list" | "insights";
   filterScope?: "my" | "team";
   initialTaskId?: string;
+  initialAction?: 'open' | 'create';
 }
 type ViewMode = "kanban" | "list" | "insights";
 type DetailTab = "overview" | "execution" | "discussion" | "history";
@@ -94,10 +96,59 @@ const stageTone: Record<string, string> = {
   emerald: "border-emerald-200 bg-emerald-50 text-emerald-700",
 };
 
+// Native modal dialogs live above the app shell and keep Tab and Escape within
+// the task workflow. The visual viewport also accounts for the phone keyboard.
+function TaskDialog({ children, titleId, onDismiss, details = false }: React.PropsWithChildren<{
+  titleId: string;
+  onDismiss: () => void;
+  details?: boolean;
+}>) {
+  const ref = React.useRef<HTMLDialogElement>(null);
+  React.useLayoutEffect(() => {
+    const dialog = ref.current!;
+    const viewport = window.visualViewport;
+    const fitViewport = () => {
+      const height = viewport?.height ?? window.innerHeight;
+      dialog.style.setProperty('--task-sheet-height', `${Math.max(0, height - 18)}px`);
+      dialog.style.top = `${(viewport?.offsetTop ?? 0) + height / 2}px`;
+    };
+    fitViewport();
+    dialog.showModal();
+    viewport?.addEventListener("resize", fitViewport);
+    viewport?.addEventListener("scroll", fitViewport);
+    window.addEventListener("resize", fitViewport);
+    return () => {
+      viewport?.removeEventListener("resize", fitViewport);
+      viewport?.removeEventListener("scroll", fitViewport);
+      window.removeEventListener("resize", fitViewport);
+      dialog.close();
+    };
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      style={{ marginBlock: 0, maxHeight: "none" }}
+      onCancel={event => { event.preventDefault(); onDismiss(); }}
+      onMouseDown={event => {
+        if (!details || event.target !== event.currentTarget) return;
+        const box = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) onDismiss();
+      }}
+      className={`fixed inset-x-0 bottom-auto mx-auto max-h-none w-[calc(100vw-1rem)] -translate-y-1/2 overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 backdrop:backdrop-blur-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${details ? "max-w-5xl" : "max-w-2xl"}`}
+    >
+      {children}
+    </dialog>
+  );
+}
+
 export const TasksView: React.FC<TasksViewProps> = ({
   initialViewMode = "kanban",
   filterScope = "my",
   initialTaskId,
+  initialAction,
 }) => {
   const { currentUser, users, isFullAccessUser } = useAuth();
   const {
@@ -122,11 +173,12 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const [period, setPeriod] = useState<TaskPeriod>("all");
   const [query, setQuery] = useState("");
   const [priority, setPriority] = useState<"all" | TaskPriority>("all");
-  const [status, setStatus] = useState<"all" | TaskStatus>("all");
+  const [status, setStatus] = useState<"all" | "open" | TaskStatus>(initialAction === "open" ? "open" : "all");
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const openedTaskId = React.useRef<string | undefined>(undefined);
   const [taskPeople, setTaskPeople] = useState<Record<string, { name_en: string; name_ar: string }>>({});
   const [detailTab, setDetailTab] = useState<DetailTab>("overview");
-  const [showCreate, setShowCreate] = useState(false);
+  const [showCreate, setShowCreate] = useState(initialAction === 'create');
   const [working, setWorking] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [note, setNote] = useState("");
@@ -192,9 +244,10 @@ export const TasksView: React.FC<TasksViewProps> = ({
   }, [selectedTaskId]);
 
   useEffect(() => {
-    if (!initialTaskId) return;
+    if (!initialTaskId || openedTaskId.current === initialTaskId) return;
     const task = tasks.find((item) => item.id === initialTaskId);
     if (task && canSeeTask(task)) {
+      openedTaskId.current = initialTaskId;
       setSelectedTaskId(task.id);
       setDetailTab("overview");
     }
@@ -209,7 +262,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
           return false;
         if (!taskMatchesPeriod(task, period)) return false;
         if (priority !== "all" && task.priority !== priority) return false;
-        if (status !== "all" && task.status !== status) return false;
+        if (status === "open" ? !isOpenTask(task) : status !== "all" && task.status !== status) return false;
         return (
           !query.trim() ||
           `${task.title} ${task.projectName} ${task.description}`
@@ -617,11 +670,12 @@ export const TasksView: React.FC<TasksViewProps> = ({
             aria-label={c("تصفية حسب المرحلة", "Filter by stage")}
             value={status}
             onChange={(event) =>
-              setStatus(event.target.value as "all" | TaskStatus)
+              setStatus(event.target.value as typeof status)
             }
             className="min-h-10 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
           >
             <option value="all">{c("كل المراحل", "All stages")}</option>
+            <option value="open">{c("المهام المفتوحة", "Open tasks")}</option>
             {(
               [...ACTIVE_TASK_STAGES, "cancelled", "overdue"] as TaskStatus[]
             ).map((item) => (
@@ -822,19 +876,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
     );
     const returnReasonRequired = Boolean(returnStageTarget) || hasDirectReturn;
     return (
-      <div
-        className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
-        onMouseDown={(event) => {
-          if (event.target === event.currentTarget) setSelectedTaskId(null);
-        }}
-      >
-        <article
-          role="dialog"
-          aria-modal="true"
-          aria-label={c("تفاصيل المهمة", "Task details")}
-          className="max-h-[96dvh] w-full max-w-5xl overflow-y-auto rounded-t-2xl border border-slate-200 bg-white shadow-2xl sm:rounded-2xl"
-        >
-          <header className="sticky top-0 z-20 flex items-start justify-between gap-3 border-b border-slate-200 bg-white/95 p-4 backdrop-blur">
+      <TaskDialog details titleId="task-detail-title" onDismiss={() => setSelectedTaskId(null)}>
+        <article className="flex max-h-[var(--task-sheet-height)] flex-col">
+          <header className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-700">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span
@@ -859,7 +903,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
                   </span>
                 )}
               </div>
-              <h2 className="mt-2 truncate text-lg font-bold">
+              <h2 id="task-detail-title" className="mt-2 truncate text-lg font-bold">
+                <span className="sr-only">{c("تفاصيل المهمة", "Task details")} · </span>
                 {selectedTask.title}
               </h2>
               <p className="truncate text-xs text-slate-500">
@@ -899,7 +944,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
               </button>
             </div>
           </header>
-          <div className="space-y-4 p-4 sm:p-5">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5">
             {stageRail(selectedTask)}
             {feedback && (
               <div
@@ -1629,7 +1674,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
             )}
           </div>
         </article>
-      </div>
+      </TaskDialog>
     );
   }
   const selectAttachmentFiles = (files: FileList | null, forCreate = false) => {
@@ -1663,38 +1708,28 @@ export const TasksView: React.FC<TasksViewProps> = ({
   // TasksView. A nested React component gets a new identity on each keystroke,
   // which remounts its inputs and causes focus to be lost while typing.
   function renderCreateTaskModal() {
+    if (!canAssign) return null;
     return (
-      <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 sm:items-center sm:p-4">
+      <TaskDialog titleId="task-create-title" onDismiss={() => setShowCreate(false)}>
         <form
           onSubmit={submitCreate}
-          className="max-h-[95dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl"
+          className="flex max-h-[var(--task-sheet-height)] min-h-0 flex-col"
         >
-          <header className="flex items-center justify-between border-b border-slate-200 p-4">
-            <div>
-              <h2 className="text-base font-bold">
-                {c("إنشاء مهمة جديدة", "Create a new task")}
-              </h2>
-              <p className="mt-1 text-[11px] text-slate-500">
-                {c(
-                  "اكتب نتيجة واضحة وخطوات تنفيذ قابلة للمتابعة. سيصل تنبيه تفصيلي للموظف المكلّف.",
-                  "Set a clear outcome and trackable steps. The assignee receives a detailed alert.",
-                )}
-              </p>
-            </div>
+          <header className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 px-3 py-1.5 dark:border-slate-700 sm:px-5 sm:py-2">
+            <h2 id="task-create-title" className="flex items-center gap-2 text-base font-bold">
+              <CheckSquare2 className="size-5 text-blue-600 dark:text-blue-300" />
+              {c("إنشاء مهمة جديدة", "Create a new task")}
+            </h2>
             <button
               type="button"
               onClick={() => setShowCreate(false)}
               aria-label={c("إغلاق", "Close")}
+              className="grid size-11 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               <X className="h-5 w-5" />
             </button>
           </header>
-          <div className="space-y-3 p-4">
-            {feedback && (
-              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-                {feedback}
-              </div>
-            )}
+          <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto overscroll-contain p-3 sm:grid-cols-2 sm:p-5">
             <label className="block text-xs font-bold">
               {c("عنوان المهمة", "Task title")}
               <input
@@ -1757,8 +1792,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5 font-normal"
               />
             </label>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <fieldset className="text-xs font-bold">
+            <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
+              <fieldset className="min-w-0 text-xs font-bold">
                 <legend>{c("الموظفون المكلفون", "Assignees")} ({draft.assigneeIds.length})</legend>
                 <div className="mt-1 max-h-40 space-y-1 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-2">
                   {assignableUsers.map((user) => (
@@ -1769,6 +1804,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                   ))}
                 </div>
               </fieldset>
+              <div className="flex flex-col gap-3">
               <label className="text-xs font-bold">
                 {c("الأولوية", "Priority")}
                 <select
@@ -1788,8 +1824,24 @@ export const TasksView: React.FC<TasksViewProps> = ({
                   ))}
                 </select>
               </label>
+              <label className="text-xs font-bold">
+                {c("الساعات المقدرة", "Estimated hours")}
+                <input
+                  type="number"
+                  min="1"
+                  value={draft.estimatedHours}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      estimatedHours: Number(event.target.value),
+                    })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5 font-normal"
+                />
+              </label>
+              </div>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
               <label className="text-xs font-bold">
                 {c("تاريخ البداية", "Start date")}
                 <input type="date" required value={draft.startDate} onChange={(event) => setDraft({ ...draft, startDate: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5 font-normal" />
@@ -1807,23 +1859,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
                   className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5 font-normal"
                 />
               </label>
-              <label className="text-xs font-bold">
-                {c("الساعات المقدرة", "Estimated hours")}
-                <input
-                  type="number"
-                  min="1"
-                  value={draft.estimatedHours}
-                  onChange={(event) =>
-                    setDraft({
-                      ...draft,
-                      estimatedHours: Number(event.target.value),
-                    })
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5 font-normal"
-                />
-              </label>
             </div>
-            <section className="rounded-xl border border-dashed border-blue-200 bg-blue-50/50 p-3">
+            <section className="min-w-0 rounded-xl border border-dashed border-blue-200 bg-blue-50/50 p-3 sm:col-span-2">
               <label className="block cursor-pointer text-xs font-bold text-slate-800">
                 {c("مرفقات صغيرة (اختياري)", "Small attachments (optional)")}
                 <input
@@ -1868,26 +1905,33 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 </ul>
               )}
             </section>
-            <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:justify-end">
+          </div>
+          <footer className="shrink-0 border-t border-slate-200 px-3 py-2 dark:border-slate-700 sm:px-5">
+            {feedback && (
+              <div role="alert" className="mb-2 max-h-14 overflow-y-auto rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                {feedback}
+              </div>
+            )}
+            <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowCreate(false)}
-                className="rounded-lg px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100"
+                className="min-h-11 rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100"
               >
                 {c("إلغاء", "Cancel")}
               </button>
               <button
                 disabled={working}
                 type="submit"
-                className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-xs font-bold text-white disabled:opacity-60"
+                className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60 sm:px-5"
               >
                 {working && <LoaderCircle className="h-4 w-4 animate-spin" />}
                 {c("إنشاء وإرسال المهمة", "Create and send task")}
               </button>
             </div>
-          </div>
+          </footer>
         </form>
-      </div>
+      </TaskDialog>
     );
   }
 };

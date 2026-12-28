@@ -15,18 +15,26 @@ import {
   Camera,
   ShieldAlert,
   ScanSearch,
+  X,
 } from 'lucide-react';
 import { EmployeeProfileModal } from './EmployeeProfileModal';
 import { exportToExcel, exportIndividualEmployeeDossierWord } from '../../utils/exportUtils';
 import { UserAvatar } from '../common/UserAvatar';
+import { approvedVacationEmployeeIds, isActiveStaff } from '../../utils/executiveSummary';
 
-export const EmployeeDirectory: React.FC = () => {
+interface EmployeeDirectoryProps {
+  initialDepartmentId?: string;
+  initialVacationDate?: string;
+}
+
+export const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ initialDepartmentId, initialVacationDate }) => {
   const { users, uploadAvatar, isFullAccessUser } = useAuth();
   const { attendanceRecords, kpiRecords, leaveBalances, leaveRequests, tasks, geofenceZones } = useData();
   const { t, isRtl } = useLanguage();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedDept, setSelectedDept] = useState<string>('all');
+  const [selectedDept, setSelectedDept] = useState(initialDepartmentId ?? 'all');
+  const [vacationDate, setVacationDate] = useState(initialVacationDate);
   const [selectedUserForModal, setSelectedUserForModal] = useState<User | null>(null);
   const [uploadingEmpId, setUploadingEmpId] = useState<string | null>(null);
   const cardFileInputRef = React.useRef<HTMLInputElement>(null);
@@ -57,8 +65,9 @@ export const EmployeeDirectory: React.FC = () => {
     }
   };
 
+  const vacationers = vacationDate ? approvedVacationEmployeeIds(leaveRequests, vacationDate) : undefined;
   const filteredUsers = users.filter((u) => {
-    if (u.status !== 'active' || u.employeeCode === 'SYS-ADMIN' || u.email.toLowerCase() === 'platform.admin@geoinformatics.invalid') return false;
+    if (!isActiveStaff(u) || (vacationers && !vacationers.has(u.id))) return false;
     const matchesSearch =
       u.nameEn.toLowerCase().includes(searchQuery.toLowerCase()) ||
       u.nameAr.includes(searchQuery) ||
@@ -91,7 +100,10 @@ export const EmployeeDirectory: React.FC = () => {
     { id: 'technical', label: isRtl ? 'التقنية' : 'Technical' },
     { id: 'training', label: isRtl ? 'التدريب' : 'Training' },
     { id: 'administrative', label: isRtl ? 'الإدارية' : 'Administrative' },
-  ];
+    { id: 'management', label: isRtl ? 'الإدارة' : 'Management' },
+    { id: 'hr', label: isRtl ? 'الموارد البشرية' : 'Human resources' },
+  ].filter(dept => !['management', 'hr'].includes(dept.id) || users.some(user => isActiveStaff(user) && user.departmentId === dept.id));
+  const currentDepartment = departments.find(dept => dept.id === selectedDept);
 
   return (
     <div className="space-y-5" dir={isRtl ? 'rtl' : 'ltr'}>
@@ -104,11 +116,40 @@ export const EmployeeDirectory: React.FC = () => {
               {filteredUsers.length} {isRtl ? 'موظفاً' : 'Employees'}
             </span>
           </div>
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-            {isRtl
-              ? 'ابحث عن زميل، بيانات الاتصال، أو ملف الموظف.'
-              : 'Find a colleague, contact details, or an employee record.'}
-          </p>
+          {vacationDate || selectedDept !== 'all' ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm font-semibold text-blue-800 dark:text-blue-200">
+              <Filter aria-hidden="true" className="h-4 w-4" />
+              {vacationDate && (
+                <button
+                  type="button"
+                  onClick={() => setVacationDate(undefined)}
+                  aria-label={isRtl ? 'إزالة فلتر الإجازات' : 'Remove vacation filter'}
+                  className="flex min-h-10 items-center gap-2 rounded-lg bg-blue-50 px-3 hover:bg-blue-100 dark:bg-blue-950 dark:hover:bg-blue-900"
+                >
+                  {isRtl ? 'في إجازة معتمدة' : 'On approved leave'}
+                  <bdi className="tabular-nums">{vacationDate}</bdi>
+                  <X aria-hidden="true" className="h-4 w-4" />
+                </button>
+              )}
+              {selectedDept !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDept('all')}
+                  aria-label={isRtl ? 'إزالة فلتر القسم' : 'Remove department filter'}
+                  className="flex min-h-10 items-center gap-2 rounded-lg bg-blue-50 px-3 hover:bg-blue-100 dark:bg-blue-950 dark:hover:bg-blue-900"
+                >
+                  {currentDepartment?.label ?? selectedDept}
+                  <X aria-hidden="true" className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          ) : (
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+              {isRtl
+                ? 'ابحث عن زميل، بيانات الاتصال، أو ملف الموظف.'
+                : 'Find a colleague, contact details, or an employee record.'}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-3 lg:w-auto">

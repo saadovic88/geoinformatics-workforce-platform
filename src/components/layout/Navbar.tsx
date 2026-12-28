@@ -1,3 +1,4 @@
+import { tracksPersonalAttendance } from '../../utils/accountNavigation';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
@@ -152,7 +153,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
 
   const isCheckedIn = !!todayAttendance;
   const isCheckedOut = !!todayAttendance?.checkOutTime;
-  const tracksAttendance = currentUser.roleId !== 'co_founder' && !['m.badawy@geoinformatics.com', 'platform.admin@geoinformatics.invalid'].includes(currentUser.email.toLowerCase());
+  const tracksAttendance = tracksPersonalAttendance(currentUser);
   const canViewGeofenceTelemetry = isFullAccessUser;
   const [timerNow, setTimerNow] = useState(() => Date.now());
 
@@ -182,10 +183,10 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
   };
 
   return (
-    <header className="platform-topbar sticky top-0 z-40 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 px-3 sm:px-6 py-2 transition-colors">
+    <header className="platform-topbar @container sticky top-0 z-40 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 px-3 sm:px-6 py-2 transition-colors">
       <div className="flex min-w-0 items-center justify-between gap-1.5 sm:gap-4">
         {/* Left: Mobile Toggle & Brand */}
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-1 @[22rem]:gap-3">
           <button
             onClick={onToggleSidebar}
             className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 lg:hidden"
@@ -194,8 +195,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
             <Menu className="w-5 h-5" />
           </button>
 
-          <div className="hidden whitespace-nowrap sm:block"><CompanyLogo size="md" showText={true} /></div>
-          <div className="sm:hidden"><CompanyLogo size="sm" showText={false} /></div>
+          <div className="hidden whitespace-nowrap @[43rem]:block"><CompanyLogo size="md" showText={true} /></div>
+          <div className="@[43rem]:hidden"><CompanyLogo size="sm" showText={false} /></div>
         </div>
 
         {/* Center: Live Attendance Chip & Quick Actions */}
@@ -206,7 +207,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
               </span>
-              <span className="font-medium">
+              <span className="hidden font-medium @[55rem]:inline">
                 {t('checkedInAt')} {todayAttendance.checkInTime}
               </span>
               <span className="font-mono font-bold tabular-nums text-emerald-900" title={isRtl ? 'مدة العمل المستمرة' : 'Live work duration'}>
@@ -237,7 +238,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
           ))}
 
           {/* Office Geofence Status Pill */}
-          {canViewGeofenceTelemetry && <div className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium border border-slate-200 lg:flex">
+          {canViewGeofenceTelemetry && <div className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium border border-slate-200 @[62rem]:flex">
             <MapPin className="w-3 h-3 text-blue-600" />
             <span>{isRtl ? `نطاق ${geofenceZones.find(zone => zone.isPrimary && zone.isActive)?.radiusMeters ?? 300}م نشط` : `${geofenceZones.find(zone => zone.isPrimary && zone.isActive)?.radiusMeters ?? 300}m Geofence Active`}</span>
           </div>}
@@ -443,6 +444,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
           <div ref={userMenuRef} className="relative">
             <button
               onClick={() => { setShowNotifMenu(false); setShowSwitchMenu(false); setShowUserMenu(!showUserMenu); }}
+              aria-label={isRtl ? currentUser.nameAr : currentUser.nameEn}
+              aria-expanded={showUserMenu}
               className="flex h-10 items-center gap-2 p-1 pl-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <UserAvatar
@@ -452,10 +455,10 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
                 size="sm"
                 rounded="full"
               />
-              <span className="hidden md:block text-xs font-semibold text-slate-800 dark:text-slate-200 pr-1">
+              <span className="hidden max-w-36 truncate @[68rem]:block text-xs font-semibold text-slate-800 dark:text-slate-200 pr-1">
                 {isRtl ? currentUser.nameAr : currentUser.nameEn}
               </span>
-              <ChevronDown className="w-3 h-3 text-slate-400 mr-1" />
+              <ChevronDown className="hidden @[22rem]:block w-3 h-3 text-slate-400 mr-1" />
             </button>
 
             {showUserMenu && (

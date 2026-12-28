@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Bell, CheckSquare, ChevronLeft, MessageCircle, Sparkles, Settings2, ChevronDown, Check, Coffee, Laptop, Smartphone, Hand, UserRound, WandSparkles, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
@@ -19,10 +20,11 @@ const writeLocal = (key: string, value: string) => { try { localStorage.setItem(
 interface PersonalAssistantProps {
   onOpenNotification: (actionUrl?: string) => void;
   hidden?: boolean;
+  dock?: HTMLElement | null;
 }
 
 /** A personal, in-app companion: it only uses the signed-in user's photo and notifications. */
-const PersonalAssistantContent: React.FC<PersonalAssistantProps> = ({ onOpenNotification, hidden = false }) => {
+const PersonalAssistantContent: React.FC<PersonalAssistantProps> = ({ onOpenNotification, hidden = false, dock }) => {
   const { currentUser, hasPermission } = useAuth();
   const { notifications, markNotificationRead, tasks, todayAttendance, leaveRequests } = useData();
   const { isRtl } = useLanguage();
@@ -104,8 +106,8 @@ const PersonalAssistantContent: React.FC<PersonalAssistantProps> = ({ onOpenNoti
 
   if (hidden) return null;
   const name = isRtl ? currentUser.nameAr : currentUser.nameEn;
-  if (minimized) return <button ref={launcher} type="button" onClick={() => { setMinimized(false); setOpen(true); setNewNotice(false); setCheckInPrompt(false); }} className="personal-assistant fixed bottom-4 z-40 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-blue-700 shadow-md dark:border-slate-700 dark:bg-slate-900 dark:text-blue-200" aria-label={isRtl ? 'فتح المساعد الشخصي' : 'Open personal assistant'}>{isRtl ? 'المساعد' : 'Assistant'}{unread.length ? ` (${unread.length})` : ''}</button>;
-  return <aside ref={shell} className="personal-assistant fixed bottom-4 z-40 flex flex-col items-start gap-3 sm:bottom-6" dir={isRtl ? 'rtl' : 'ltr'} aria-label={isRtl ? 'مساعدك الشخصي' : 'Personal assistant'}>
+  const assistant = minimized ? <button ref={launcher} type="button" onClick={() => { setMinimized(false); setOpen(true); setNewNotice(false); setCheckInPrompt(false); }} className="personal-assistant fixed bottom-4 z-40 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-blue-700 shadow-md dark:border-slate-700 dark:bg-slate-900 dark:text-blue-200" aria-label={isRtl ? 'فتح المساعد الشخصي' : 'Open personal assistant'}>{isRtl ? 'المساعد' : 'Assistant'}{unread.length ? ` (${unread.length})` : ''}</button> :
+  <aside ref={shell} className="personal-assistant fixed bottom-4 z-40 flex flex-col items-start gap-3 sm:bottom-6" dir={isRtl ? 'rtl' : 'ltr'} aria-label={isRtl ? 'مساعدك الشخصي' : 'Personal assistant'}>
     {open && <section id="personal-assistant-panel" role="region" aria-label={isRtl ? 'رسائل مساعدك' : 'Your assistant messages'} className="assistant-panel w-[min(23rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_60px_-20px_rgba(15,23,42,.35)] dark:border-slate-700 dark:bg-slate-900">
       <header className="gi-work-header">
         <div className="flex min-w-0 items-center gap-3"><UserAvatar src={currentUser.avatarUrl} name={name} size="md" rounded="full" /><div className="min-w-0"><h2 className="text-sm font-bold">{isRtl ? 'مساعد العمل' : 'Work assistant'}</h2><p className="mt-1 truncate text-xs opacity-75"><bdi>{name}</bdi></p></div></div>
@@ -124,7 +126,7 @@ const PersonalAssistantContent: React.FC<PersonalAssistantProps> = ({ onOpenNoti
           <div className="gi-pose-outfit"><span>{isRtl ? 'مظهر الوقوف والتحية' : 'Standing & waving outfit'}</span><div role="group" aria-label={isRtl ? 'المظهر' : 'Outfit'}>{(['office', 'casual'] as const).map((outfit, i) => <button type="button" key={outfit} aria-pressed={settings.outfit === outfit} onClick={() => setSettings(p => ({...p, outfit}))}>{(isRtl ? ['رسمي', 'كاجوال'] : ['Office', 'Casual'])[i]}</button>)}</div></div>
           <label><span>{isRtl ? 'تذكير متابعة المهام' : 'Daily task reminder'}</span><input type="checkbox" checked={!settings.quiet} onChange={e => { setSettings(p => ({...p, quiet: !e.target.checked})); setCheckInPrompt(false); }} /></label>
         </div>}
-        {hasPermission('tasks', 'view') && <button type="button" onClick={() => { setOpen(false); onOpenNotification('tasks_my'); }} className="mb-4 flex w-full items-center gap-3 rounded-xl border border-blue-100 bg-blue-50/70 p-3 text-start transition hover:border-blue-300 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-blue-900 dark:bg-blue-950/40">
+        {!isSystemAccount(currentUser) && hasPermission('tasks', 'view') && <button type="button" onClick={() => { setOpen(false); onOpenNotification('tasks_my'); }} className="mb-4 flex w-full items-center gap-3 rounded-xl border border-blue-100 bg-blue-50/70 p-3 text-start transition hover:border-blue-300 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-blue-900 dark:bg-blue-950/40">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white text-blue-700 shadow-sm dark:bg-slate-800 dark:text-blue-300"><CheckSquare className="h-4 w-4" /></span><span className="min-w-0 flex-1"><span className="block text-xs font-bold text-slate-900 dark:text-white">{isRtl ? 'متابعة المهام' : 'Task overview'}</span><span className="mt-1 block text-[11px] text-slate-600 dark:text-slate-300">{activeTasks.length ? (isRtl ? `لديك ${activeTasks.length} مهمة غير مكتملة` : `${activeTasks.length} unfinished task${activeTasks.length === 1 ? '' : 's'}`) : (isRtl ? 'لا توجد مهام غير مكتملة' : 'No unfinished tasks')}</span></span><ChevronLeft className={`h-4 w-4 text-blue-500 ${isRtl ? '' : 'rotate-180'}`} />
         </button>}
         <div className="flex items-center justify-between gap-2"><p className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-100"><Bell className="h-4 w-4 text-blue-600" />{isRtl ? 'آخر إشعاراتك' : 'Your latest notifications'}</p>{unread.length > 0 && <span className="rounded-full bg-blue-50 px-2 py-1 text-[10px] font-bold text-blue-700 dark:bg-blue-950 dark:text-blue-200">{unread.length} {isRtl ? 'جديد' : 'new'}</span>}</div>
@@ -145,6 +147,7 @@ const PersonalAssistantContent: React.FC<PersonalAssistantProps> = ({ onOpenNoti
       {unread.length > 0 && <span className="absolute -top-1 -left-1 grid min-h-5 min-w-5 place-items-center rounded-full border-2 border-white bg-rose-600 px-1 text-[10px] font-bold text-white dark:border-slate-800">{unread.length > 99 ? '99+' : unread.length}</span>}
     </button>
   </aside>;
+  return dock ? createPortal(assistant, dock) : assistant;
 };
 
 // Remount every account-scoped state on account switches.

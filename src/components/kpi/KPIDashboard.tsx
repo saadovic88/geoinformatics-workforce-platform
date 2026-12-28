@@ -26,6 +26,7 @@ import { QuarterlyReviewExportModal } from './QuarterlyReviewExportModal';
 import { QuarterlyRawDataExportModal } from './QuarterlyRawDataExportModal';
 import { QuarterlyTeamTrendChart } from './QuarterlyTeamTrendChart';
 import { exportRawQuarterlyPerformanceCSV } from '../../utils/kpiQuarterlyExport';
+import { hasPersonalKpi } from '../../utils/accountNavigation';
 
 interface KPIDashboardProps {
   initialMode?: 'my' | 'team' | 'reports';
@@ -36,7 +37,10 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
   const { currentUser, users, isFullAccessUser } = useAuth();
   const { kpiRecords, updateKPIRecord, attendanceRecords, tasks } = useData();
   const { t, isRtl } = useLanguage();
-  const notificationRecord = initialRecordId ? kpiRecords.find(record => record.id === initialRecordId && (record.employeeId === currentUser.id || isFullAccessUser)) : undefined;
+  const showPersonalKpi = hasPersonalKpi(currentUser);
+  const notificationRecord = initialRecordId ? kpiRecords.find(record =>
+    record.id === initialRecordId && (record.employeeId === currentUser.id ? showPersonalKpi : isFullAccessUser)
+  ) : undefined;
   const openedNotificationRecord = useRef<string | undefined>(undefined);
 
   const actorEmail = currentUser.email.toLowerCase();
@@ -50,7 +54,11 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
   };
   const managedUsers = users.filter(canEvaluate);
   const hasKpiAuthority = managedUsers.length > 0;
-  const [mode, setMode] = useState<'my' | 'team' | 'reports'>(hasKpiAuthority ? initialMode : 'my');
+  const [mode, setMode] = useState<'my' | 'team' | 'reports'>(() => {
+    if (notificationRecord) return 'my'; // Shared detail view for an authorized review.
+    if (hasKpiAuthority && initialMode !== 'my') return initialMode;
+    return showPersonalKpi ? 'my' : 'team';
+  });
   const [selectedYear, setSelectedYear] = useState(notificationRecord?.year || 2026);
   const [selectedMonth, setSelectedMonth] = useState<number>(notificationRecord?.month || 9);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>(notificationRecord?.employeeId || currentUser.id);
@@ -261,7 +269,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
 
         <div className="flex flex-wrap items-center gap-2">
           <div hidden className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-semibold">
-            <button
+            {showPersonalKpi && <button
               onClick={() => {
                 setMode('my');
                 setSelectedEmployeeId(currentUser.id);
@@ -271,7 +279,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
               }`}
             >
               {t('navMyKPI')}
-            </button>
+            </button>}
             {isManager && (
               <button
                 onClick={() => setMode('team')}
@@ -372,7 +380,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
       </div>
 
       {/* MODE 1: MY KPI / EMPLOYEE DETAIL VIEW */}
-      {mode === 'my' && (
+      {mode === 'my' && (showPersonalKpi || notificationRecord) && (
         <div className="space-y-6">
           {/* Main KPI Card */}
           <div className="rounded-xl border border-slate-700 bg-slate-900 p-5 text-white sm:p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sm:gap-6">

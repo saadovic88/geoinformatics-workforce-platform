@@ -1,339 +1,273 @@
-import React, { useState } from 'react';
+import { awaitsMyDecision } from '../../utils/leavePolicy';
+import React from 'react';
+import {
+  ArrowRight, Building2, CalendarDays, CalendarRange, CheckCheck, ChevronRight, ClockPlus,
+  Download, Laptop, ListChecks, MapPinCheck, MapPinOff, MapPinX, ShieldCheck, Users,
+  type LucideIcon,
+} from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../i18n/LanguageContext';
-import {
-  Users,
-  CheckCircle2,
-  AlertTriangle,
-  Clock,
-  Send,
-  Building,
-  BarChart,
-  ShieldCheck,
-  TrendingUp,
-  FileSpreadsheet,
-  Download,
-} from 'lucide-react';
+import type { DepartmentId } from '../../types';
+import { hasPersonalKpi, tracksPersonalAttendance } from '../../utils/accountNavigation';
+import { isSystemAccount } from '../../utils/employeeEligibility';
+import { companyDate, COMPANY_TIME_ZONE } from '../../utils/companyDate';
+import { executiveSummary, type DashboardTarget } from '../../utils/executiveSummary';
 import { exportToCSV } from '../../utils/exportUtils';
-import { TaskPerformanceInsights } from '../tasks/TaskPerformanceInsights';
-import { DepartmentKPITrendsVisualizer } from '../kpi/DepartmentKPITrendsVisualizer';
 import { displayedAttendanceStatus, isAttendanceLocationUnknown } from '../../utils/geoUtils';
-import { companyDate } from '../../utils/companyDate';
+import { newestFirst } from '../../utils/newestFirst';
+import { TASK_STAGE_META } from '../../utils/taskWorkflow';
 import { DailyAttendanceCard } from '../attendance/DailyAttendanceCard';
-import { approvedVacationEmployeeIds } from '../../utils/leavePolicy';
+import { UserAvatar } from '../common/UserAvatar';
+import { DepartmentKPITrendsVisualizer } from '../kpi/DepartmentKPITrendsVisualizer';
+import { TaskPerformanceInsights } from '../tasks/TaskPerformanceInsights';
 
 interface ExecutiveDashboardProps {
-  onNavigate: (page: any) => void;
+  assistantDockRef: React.Ref<HTMLDivElement>;
+  onNavigate: (target: DashboardTarget) => void;
   onOpenCheckOutModal: () => void;
 }
 
-export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNavigate, onOpenCheckOutModal }) => {
-  const { users, currentUser, isFullAccessUser } = useAuth();
-  const { attendanceRecords, leaveRequests, tasks, kpiRecords, geofenceZones } = useData();
-  const { t, isRtl } = useLanguage();
+interface Metric {
+  label: string;
+  value: number | string;
+  icon: LucideIcon;
+  tone: string;
+  target: DashboardTarget;
+}
 
-  const [selectedDept, setSelectedDept] = useState<string>('all');
+const panel = 'min-w-0 rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900';
+const panelHeader = 'flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-700 sm:px-5';
+const panelTitle = 'flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white';
+const row = 'group flex min-h-14 w-full items-center gap-3 rounded-lg p-2 text-start';
+const link = 'inline-flex items-center gap-1 rounded-md px-1.5 py-2 text-xs font-bold text-blue-700 hover:bg-blue-50 dark:text-blue-200 dark:hover:bg-blue-900';
 
-  const todayStr = companyDate();
-  const todayAttendance = attendanceRecords.filter((r) => r.date === todayStr);
-
-  const presentInsideCount = todayAttendance.filter((r) => ['present_inside', 'late'].includes(displayedAttendanceStatus(r, geofenceZones))).length;
-  const remoteFieldCount = todayAttendance.filter((r) => r.status === 'remote_approved' || r.status === 'external_approved').length;
-  const outsideReviewCount = todayAttendance.filter((r) => !isAttendanceLocationUnknown(r) && ['outside_review', 'outside_exception'].includes(displayedAttendanceStatus(r, geofenceZones))).length;
-  const unknownLocationCount = todayAttendance.filter(isAttendanceLocationUnknown).length;
-  const onLeaveCount = [...approvedVacationEmployeeIds(leaveRequests, todayStr)].filter(id => users.some(user => user.id === id)).length;
-  const totalEmployees = users.filter((user) => user.email.toLowerCase() !== 'platform.admin@geoinformatics.invalid').length;
-  const absentCount = Math.max(0, totalEmployees - (presentInsideCount + remoteFieldCount + outsideReviewCount + unknownLocationCount + onLeaveCount));
-
-  // Overtime accumulated
-  const totalOvertime = attendanceRecords.reduce((acc, r) => acc + (r.overtimeHours || 0), 0);
-
-  // Even leaders with broad dashboard access see only leave requests directly
-  // assigned to them. Leave ownership never follows executive visibility.
-  const pendingLeaves = leaveRequests.filter((request) =>
-    (request.status === 'pending_approval' || request.status === 'partially_approved') &&
-    request.approvalSteps.some((step) => step.approverId === currentUser.id && step.status === 'pending')
+// The monitoring view shares the same figures, without controls for restricted pages.
+function Drilldown({ onOpen, className, children }: React.PropsWithChildren<{ onOpen?: () => void; className: string }>) {
+  if (!onOpen) return <div className={className}>{children}</div>;
+  return (
+    <button type="button" onClick={onOpen}
+      className={`${className} cursor-pointer hover:bg-blue-50 focus-visible:bg-blue-50 dark:hover:bg-blue-900/60 dark:focus-visible:bg-blue-900/60`}>
+      {children}
+    </button>
   );
+}
 
-  // Department statistics
-  const departments = [
-    { id: 'gis', nameEn: 'GIS & Geomatics', nameAr: 'نظم المعلومات الجغرافية' },
-    { id: 'remote_sensing', nameEn: 'Remote Sensing & Satellites', nameAr: 'الاستشعار عن بعد' },
-    { id: 'technical', nameEn: 'Technical & Architecture', nameAr: 'البنية التقنية' },
-    { id: 'administrative', nameEn: 'Administration & HR', nameAr: 'الشؤون الإدارية' },
+function Next() {
+  return <ChevronRight size={16} className="shrink-0 text-slate-500 group-hover:text-blue-700 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5 rtl:rotate-180 rtl:motion-safe:group-hover:-translate-x-0.5 dark:text-slate-400 dark:group-hover:text-blue-200" />;
+}
+
+export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ assistantDockRef, onNavigate, onOpenCheckOutModal }) => {
+  const { users, currentUser, isFullAccessUser, hasPermission } = useAuth();
+  const { attendanceRecords, leaveRequests, tasks, kpiRecords, geofenceZones, isSyncing } = useData();
+  const { t, isRtl } = useLanguage();
+  const tr = (ar: string, en: string) => isRtl ? ar : en;
+  const open = (target: DashboardTarget) => isFullAccessUser ? () => onNavigate(target) : undefined;
+
+  const now = new Date();
+  const today = companyDate(now);
+  const formattedDate = new Intl.DateTimeFormat(tr('ar-EG', 'en-GB'), { dateStyle: 'full', timeZone: COMPANY_TIME_ZONE }).format(now);
+  const { staff, todayAttendance, inside, remote, outside, unknown, vacationers, totalOvertime } =
+    executiveSummary(users, attendanceRecords, leaveRequests, geofenceZones, today);
+  const metrics: Metric[] = [
+    { label: tr('إجمالي الموظفين', 'Active staff'), value: staff.length, icon: Users,
+      tone: 'text-blue-700 bg-blue-50', target: { page: 'directory' } },
+    { label: tr('داخل مواقع العمل', 'On site'), value: inside.length, icon: MapPinCheck,
+      tone: 'text-emerald-700 bg-emerald-50', target: { page: 'attendance_team', metric: 'inside', date: today } },
+    { label: tr('عن بُعد أو ميداني', 'Remote or field'), value: remote.length, icon: Laptop,
+      tone: 'text-blue-700 bg-blue-50', target: { page: 'attendance_team', metric: 'remote', date: today } },
+    { label: tr('خارج النطاق', 'Outside zone'), value: outside.length, icon: MapPinX,
+      tone: 'text-amber-700 bg-amber-50', target: { page: 'attendance_team', metric: 'outside', date: today } },
+    { label: tr('في إجازة', 'On leave'), value: vacationers.length, icon: CalendarRange,
+      tone: 'text-violet-700 bg-violet-50', target: { page: 'directory', vacationDate: today } },
+    { label: tr('ساعات إضافية', 'Overtime hours'), value: totalOvertime.toFixed(1), icon: ClockPlus,
+      tone: 'text-blue-700 bg-blue-50', target: { page: 'attendance_team', metric: 'overtime', date: today } },
   ];
 
-  const handleExportExecutiveReport = () => {
+  // The approval inbox belongs to its assigned reviewer, even with company-wide access.
+  const pending = leaveRequests.filter(request => awaitsMyDecision(request, currentUser.id)).sort(newestFirst);
+  const showApprovals = isFullAccessUser && (!isSystemAccount(currentUser) || pending.length > 0);
+  const canViewTasks = hasPermission('tasks', 'view');
+  const recentTasks = canViewTasks ? tasks.filter(task => !task.archivedAt && task.status !== 'cancelled').sort(newestFirst).slice(0, 4) : [];
+  const presentIds = new Set(todayAttendance.filter(record => record.checkInTime && !['absent', 'on_leave'].includes(record.status)).map(record => record.employeeId));
+  const latestKpi = new Map<string, number>();
+  const kpiEligible = new Set(staff.filter(hasPersonalKpi).map(user => user.id));
+  kpiRecords.filter(kpi => kpiEligible.has(kpi.employeeId) && kpi.status === 'published' && Number.isFinite(kpi.totalScore))
+    .sort((a, b) => b.year - a.year || b.month - a.month)
+    .forEach(kpi => { if (!latestKpi.has(kpi.employeeId)) latestKpi.set(kpi.employeeId, kpi.totalScore); });
+  const departmentIds: DepartmentId[] = ['gis', 'remote_sensing', 'technical', 'administrative', 'training', 'executive', 'management', 'hr'];
+  const departments = departmentIds.map(id => {
+    const members = staff.filter(user => user.departmentId === id);
+    const tracked = members.filter(tracksPersonalAttendance);
+    const checkedIn = tracked.filter(user => presentIds.has(user.id)).length;
+    const scores = members.map(user => latestKpi.get(user.id)).filter(score => score !== undefined);
+    const average = scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null;
+    return { id, count: members.length, trackedCount: tracked.length, checkedIn, average };
+  }).filter(dept => dept.count);
+
+  const handleExport = () => {
     const headers = ['Employee Code', 'Name', 'Department', 'Role', 'Status Today', 'Latest published KPI'];
-    const rows = users.map((u) => {
-      const att = todayAttendance.find((a) => a.employeeId === u.id);
-      const kpi = kpiRecords.filter((k) => k.employeeId === u.id && k.status === 'published').sort((a, b) => b.year - a.year || b.month - a.month)[0];
-      return [
-        u.employeeCode,
-        isRtl ? u.nameAr : u.nameEn,
-        u.departmentId,
-        isRtl ? u.jobTitleAr : u.jobTitleEn,
-        att ? (isAttendanceLocationUnknown(att) ? (isRtl ? 'الموقع غير متاح - يتطلب مراجعة' : 'Location unavailable - review required') : t(displayedAttendanceStatus(att, geofenceZones) as any)) : 'Absent',
-        kpi ? `${kpi.totalScore}%` : '',
-      ];
+    const rows = staff.map(user => {
+      const record = todayAttendance.find(item => item.employeeId === user.id);
+      const score = latestKpi.get(user.id);
+      const status = !tracksPersonalAttendance(user) ? tr('معفى من تسجيل الحضور', 'Attendance exempt') : record
+        ? isAttendanceLocationUnknown(record) ? tr('الموقع غير متاح', 'Location unavailable') : t(displayedAttendanceStatus(record, geofenceZones))
+        : vacationers.some(item => item.id === user.id) ? t('on_leave') : tr('لم يسجل الحضور', 'No check-in');
+      return [user.employeeCode, tr(user.nameAr, user.nameEn), user.departmentId, tr(user.jobTitleAr, user.jobTitleEn), status, score === undefined ? '' : `${score}%`];
     });
-    exportToCSV(`Geoinformatics_Executive_Summary_${todayStr}`, headers, rows);
+    exportToCSV(`Geoinformatics_Executive_Summary_${today}`, headers, rows);
   };
 
   return (
-    <div className="space-y-8">
-      {/* Executive Header */}
-      <div className="flex flex-col items-start justify-between gap-5 border-b border-slate-200 pb-6 dark:border-slate-700 md:flex-row md:items-center">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2.5">
-            <span className="text-xs font-semibold text-blue-700 dark:text-blue-300">
-              {isRtl ? 'الإدارة العليا' : 'Executive Overview'}
-            </span>
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
-            {isRtl ? 'نظرة على أعمال الشركة' : 'Company overview'}
-          </h1>
-          <p className="text-xs text-slate-500 max-w-2xl leading-relaxed">
-            {isRtl
-              ? 'تابع الحضور والمهام ومؤشرات الأداء.'
-              : 'Attendance, tasks and team performance.'}
-          </p>
+    <div className="@container space-y-4 sm:space-y-5" dir={isRtl ? 'rtl' : 'ltr'}>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white sm:text-3xl">{tr('نظرة على أعمال الشركة', 'Company overview')}</h1>
+          <time dateTime={today} className="mt-1.5 flex items-center gap-2 text-sm font-medium text-slate-600">
+            <CalendarDays size={15} />{formattedDate}
+          </time>
         </div>
-
-        {isFullAccessUser && <div className="flex flex-wrap items-center gap-3">
-          <button
-            onClick={handleExportExecutiveReport}
-            className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition flex items-center gap-2 border border-slate-300 shadow-2xs hover:shadow-xs"
-          >
-            <Download className="w-4 h-4 text-slate-600" />
-            <span>{t('exportCsv')}</span>
-          </button>
-          <button
-            onClick={() => onNavigate('leaves_dual_approval')}
-            className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs hover:shadow-md transition flex items-center gap-2"
-          >
-            <ShieldCheck className="w-4 h-4" />
-            <span>{isRtl ? 'اعتمادات قسمي' : 'My Department Approvals'} ({pendingLeaves.length})</span>
-          </button>
-        </div>}
-      </div>
-
-      {['badr.ibrahim@geoinformatics.com', 'amr.soghayar@geoinformatics.com'].includes(currentUser.email.toLowerCase()) && <DailyAttendanceCard onOpenCheckOutModal={onOpenCheckOutModal} />}
-      {/* KPI Stats Grid */}
-      <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 dark:border-slate-700 dark:bg-slate-700 min-[380px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
-        {/* Total Workforce */}
-        <div className="bg-white p-5 dark:bg-slate-900">
-          <span className="text-xs text-slate-500 font-medium block mb-2">{isRtl ? 'إجمالي الموظفين' : 'Total Staff'}</span>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">{totalEmployees}</span>
-            <span className="text-xs text-slate-400 font-medium">{isRtl ? 'نشط' : 'active'}</span>
-          </div>
-        </div>
-
-        {/* Present Inside Geofence */}
-        <div className="bg-white p-5 dark:bg-slate-900">
-          <span className="text-xs text-emerald-800 font-medium block mb-2">{isRtl ? 'داخل مواقع العمل' : 'At approved worksites'}</span>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold text-emerald-700 tracking-tight">{presentInsideCount}</span>
-            <span className="text-xs text-emerald-600 font-medium">{isRtl ? 'موظفاً' : 'staff'}</span>
-          </div>
-        </div>
-
-        {/* Remote / Field Approved */}
-        <div className="bg-white p-5 dark:bg-slate-900">
-          <span className="text-xs text-blue-800 font-medium block mb-2">{isRtl ? 'عمل عن بُعد' : 'Remote / Field'}</span>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold text-blue-700 tracking-tight">{remoteFieldCount}</span>
-            <span className="text-xs text-blue-600 font-medium">{isRtl ? 'معتمد' : 'approved'}</span>
-          </div>
-        </div>
-
-        {/* Outside Zone Review */}
-        <div className="bg-white p-5 dark:bg-slate-900">
-          <span className="text-xs text-amber-800 font-medium block mb-2">{isRtl ? 'خارج النطاق' : 'Outside Zone'}</span>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold text-amber-700 tracking-tight">{outsideReviewCount}</span>
-            <span className="text-xs text-amber-600 font-medium">{isRtl ? 'مراجعة' : 'review'}</span>
-          </div>
-          {unknownLocationCount > 0 && <div className="mt-2 text-xs text-slate-600">{isRtl ? `الموقع غير متاح: ${unknownLocationCount}` : `Location unavailable: ${unknownLocationCount}`}</div>}
-        </div>
-
-        {/* On Leave */}
-        <div className="bg-white p-5 dark:bg-slate-900">
-          <span className="text-xs text-purple-800 font-medium block mb-2">{isRtl ? 'في إجازة' : 'On Leave'}</span>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold text-purple-700 tracking-tight">{onLeaveCount}</span>
-            <span className="text-xs text-purple-600 font-medium">{isRtl ? 'إجازة' : 'vacation'}</span>
-          </div>
-        </div>
-
-        {/* Overtime Total */}
-        <div className="bg-white p-5 dark:bg-slate-900">
-          <span className="mb-2 block text-xs font-semibold text-slate-500 dark:text-slate-400">{isRtl ? 'ساعات إضافية' : 'Overtime'}</span>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">{totalOvertime.toFixed(1)}</span>
-            <span className="text-xs text-slate-400 font-medium">{isRtl ? 'ساعة' : 'hours'}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Two-Column Layout */}
-      <div className={`grid grid-cols-1 gap-6 ${isFullAccessUser ? 'lg:grid-cols-3' : ''}`}>
-        {/* Left 2 Cols: Department Health & Performance */}
-        <div className={`${isFullAccessUser ? 'lg:col-span-2' : ''} space-y-6`}>
-          {/* Department Breakdown */}
-          <div className="bg-white rounded-xl p-4 sm:p-6 border border-slate-200/80 shadow-xs transition-colors space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-              <h2 className="font-bold text-slate-900 text-base tracking-tight">
-                {isRtl ? 'مؤشرات الأداء والحضور حسب الأقسام' : 'Department Workforce & KPI Benchmarks'}
-              </h2>
-              <span className="text-xs text-slate-500 font-medium">{departments.length} {isRtl ? 'أقسام' : 'departments'}</span>
-            </div>
-
-            <div className="space-y-4">
-              {departments.map((dept) => {
-                const deptUsers = users.filter((u) => u.departmentId === dept.id);
-                const latest = deptUsers.map((user) => kpiRecords.filter((record) => record.employeeId === user.id && record.status === 'published').sort((a, b) => b.year - a.year || b.month - a.month)[0]).filter((record) => record && Number.isFinite(record.totalScore));
-                const avgKpi = latest.length ? Math.round(latest.reduce((sum, record) => sum + record.totalScore, 0) / latest.length * 10) / 10 : null;
-
-                return (
-                  <div key={dept.id} className="p-4 rounded-xl border border-slate-100 bg-slate-50/60 hover:bg-slate-50 transition-colors space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2.5">
-                        <Building className="w-4 h-4 text-blue-600" />
-                        <span className="font-bold text-slate-800 text-sm">
-                          {isRtl ? dept.nameAr : dept.nameEn}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-3 text-xs">
-                        <span className="text-slate-500 font-medium">{deptUsers.length} {isRtl ? 'أعضاء' : 'members'}</span>
-                        <span className="font-bold text-blue-900 bg-blue-100 px-2.5 py-0.5 rounded-lg">
-                          KPI: {avgKpi === null ? (isRtl ? 'غير متاح' : 'Not available') : `${avgKpi}%`}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Progress Bar */}
-                    {avgKpi !== null && <div className="w-full bg-slate-200 h-2.5 rounded-full overflow-hidden">
-                      <div className="bg-blue-600 h-full rounded-full transition-all duration-500" style={{ width: `${avgKpi}%` }} />
-                    </div>}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Active Spatial Tasks Progress */}
-          <div className="bg-white rounded-xl p-4 sm:p-6 border border-slate-200/80 shadow-xs transition-colors space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-              <h2 className="font-bold text-slate-900 text-base tracking-tight">
-                {isRtl ? 'أبرز مشاريع ومهام الاستشعار و GIS' : 'High-Priority GIS & Earth Observation Projects'}
-              </h2>
-              {isFullAccessUser && <button
-                onClick={() => onNavigate('tasks_team')}
-                className="text-xs text-blue-600 hover:text-blue-800 font-bold transition"
-              >
-                {isRtl ? 'عرض كافة المشاريع' : 'Manage All'}
-              </button>}
-            </div>
-
-            <div className="space-y-3">
-              {tasks.slice(0, 4).map((task) => (
-                <div key={task.id} className="p-3.5 rounded-xl border border-slate-100 bg-slate-50/50 hover:bg-slate-50 transition-colors flex items-center justify-between text-xs">
-                  <div className="space-y-0.5 max-w-md truncate">
-                    <span className="font-bold text-slate-800 text-sm truncate block">{task.title}</span>
-                    <span className="text-slate-500 text-xs block">{task.projectName}</span>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="font-bold text-blue-700 text-sm">{task.progressPercent}%</span>
-                    <span
-                      className={`px-2.5 py-1 rounded-lg font-bold text-[11px] ${
-                        task.status === 'completed'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : task.status === 'submitted'
-                          ? 'bg-purple-100 text-purple-800'
-                          : 'bg-amber-100 text-amber-800'
-                      }`}
-                    >
-                      {t(`status_${task.status}` as any)}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Right Col: Department-owned approvals queue */}
-        {isFullAccessUser && <div className="space-y-6">
-          <div className="bg-white rounded-xl p-4 sm:p-6 border border-slate-200/80 shadow-xs transition-colors space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-emerald-600" />
-                <h2 className="font-bold text-slate-900 text-base tracking-tight">
-                  {isRtl ? 'طلبات قسمي بانتظار الاعتماد' : 'My Department Approval Queue'}
-                </h2>
-              </div>
-              <span className="text-xs px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 font-bold">
-                {pendingLeaves.length} {isRtl ? 'معلق' : 'pending'}
-              </span>
-            </div>
-
-            <div className="space-y-3.5">
-              {pendingLeaves.length === 0 ? (
-                <p className="text-xs text-slate-400 py-6 text-center">
-                  {isRtl ? 'لا توجد طلبات معلقة حالياً' : 'All leave requests processed.'}
-                </p>
-              ) : (
-                pendingLeaves.map((lr) => {
-                  const requester = users.find((u) => u.id === lr.employeeId);
-                  return (
-                    <div key={lr.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 space-y-2.5 text-xs shadow-2xs">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-900 text-sm">
-                          {requester ? (isRtl ? requester.nameAr : requester.nameEn) : 'Employee'}
-                        </span>
-                        <span className="px-2.5 py-1 rounded-lg bg-blue-100 text-blue-800 font-bold text-[10px]">
-                          {isRtl ? t(`leave_${lr.leaveType}` as any) : lr.leaveType.toUpperCase()} ({lr.durationUnits} {isRtl ? (lr.unit === 'hours' ? 'ساعة' : 'يوم') : lr.unit})
-                        </span>
-                      </div>
-                      <p className="text-slate-600 text-xs line-clamp-2 leading-relaxed">{lr.reason}</p>
-
-                      {/* Assigned department approver */}
-                      <div className="pt-2.5 border-t border-slate-200/80 flex items-center justify-between text-xs font-medium">
-                        <span className="text-slate-600">
-                          {isRtl ? 'المسؤول: ' : 'Owner: '}
-                          <b className="text-amber-600 font-bold">
-                            {currentUser.nameEn || (isRtl ? 'مسؤول القسم' : 'Department owner')}
-                          </b>
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            <button
-              onClick={() => onNavigate('leaves_dual_approval')}
-              className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm hover:shadow-md transition"
-            >
-              {isRtl ? 'فتح مركز اعتماد القسم' : 'Open Department Approval Center'}
+        <div className="flex max-w-full flex-wrap items-center gap-2 max-sm:w-full">
+          {isFullAccessUser && <>
+            <button type="button" onClick={handleExport} aria-label={t('exportCsv')} className="flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 @[26rem]:px-3 @[26rem]:text-sm">
+              <Download size={16} /><span className="hidden @[26rem]:inline">{t('exportCsv')}</span><span className="@[26rem]:hidden">CSV</span>
             </button>
+            {showApprovals && <button type="button" onClick={open({ page: 'leaves_dual_approval' })} className="flex min-h-11 items-center gap-1.5 rounded-lg bg-blue-600 px-2 text-xs font-bold text-white hover:bg-blue-700 @[26rem]:px-3 @[26rem]:text-sm">
+              <ShieldCheck size={17} className="hidden @[21rem]:block" />{tr('اعتمادات قسمي', 'My approvals')}
+              <span className="rounded-md bg-white/15 px-2 py-0.5 text-xs tabular-nums">{pending.length}</span>
+            </button>}
+          </>}
+          <div ref={assistantDockRef} className="executive-assistant-dock ms-auto" />
+        </div>
+      </header>
+
+      {tracksPersonalAttendance(currentUser) && (
+        <DailyAttendanceCard onOpenCheckOutModal={onOpenCheckOutModal} onOpenAttendance={() => onNavigate({ page: 'attendance_my' })} />
+      )}
+
+      <section aria-label={tr('ملخص الفريق', 'Team overview')} aria-busy={isSyncing}>
+        <div className="grid grid-cols-2 gap-2.5 @[29rem]:grid-cols-3 @[58rem]:grid-cols-6">
+          {metrics.map(({ label, value, icon: Icon, tone, target }) => (
+            <Drilldown key={label} onOpen={open(target)}
+              className="group flex min-w-0 flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 text-start shadow-xs enabled:hover:border-blue-300 enabled:hover:shadow-md motion-safe:enabled:hover:-translate-y-0.5 dark:border-slate-700 dark:bg-slate-900 @[65rem]:p-4">
+              <span className="flex w-full items-center justify-between">
+                <span className={`grid size-8 place-items-center rounded-lg ${tone}`}><Icon size={18} /></span>
+                {isFullAccessUser && <ArrowRight size={16} className="text-slate-500 motion-safe:transition-transform motion-safe:group-hover:translate-x-1 rtl:rotate-180 rtl:motion-safe:group-hover:-translate-x-1 dark:text-slate-400" />}
+              </span>
+              <span className="text-[13px] font-semibold text-slate-600">{label}</span>
+              <span className="mt-auto flex flex-wrap items-baseline gap-x-1.5">
+                <b dir="ltr" className="text-[1.8rem] leading-none font-bold tracking-tight text-slate-900 tabular-nums dark:text-white">{value}</b>
+                {target.page === 'attendance_team' && target.metric === 'overtime' && <span className="text-xs text-slate-600">{tr('كل الفترات', 'All dates')}</span>}
+              </span>
+            </Drilldown>
+          ))}
+        </div>
+        {unknown.length > 0 && (
+          <Drilldown onOpen={open({ page: 'attendance_team', metric: 'unknown', date: today })}
+            className="group mt-2 flex min-h-11 w-full items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 text-start text-sm font-semibold text-amber-800 dark:border-amber-800">
+            <MapPinOff size={17} /><span className="flex-1">{tr('سجلات بدون موقع محدد', 'Records without a location')} · {unknown.length}</span>
+            {isFullAccessUser && <Next />}
+          </Drilldown>
+        )}
+      </section>
+
+      <div className={`grid items-start gap-4 ${showApprovals ? '@[48rem]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]' : ''}`}>
+        <section className={panel}>
+          <div className={panelHeader}>
+            <h2 className={panelTitle}><Building2 size={18} className="text-blue-600" />{tr('حضور الأقسام وأداؤها', 'Department overview')}</h2>
+            <span className="text-xs font-medium text-slate-600">{departments.length} {tr('أقسام', 'departments')}</span>
           </div>
-        </div>}
+          <div className="p-2 sm:p-3">
+            <div className="flex items-center gap-3 px-2 pb-1 text-xs font-medium text-slate-600">
+              <span className="flex-1">{tr('القسم', 'Department')}</span>
+              <span className="w-16 text-center @[38rem]:w-24">{tr('حضور اليوم', 'Check-ins')}</span>
+              <span className="w-14 text-center @[38rem]:w-20">{tr('متوسط الأداء', 'Avg. KPI')}</span>
+              {isFullAccessUser && <span className="w-4" />}
+            </div>
+            {departments.length === 0 && <p className="py-6 text-center text-sm text-slate-600">{tr('لا توجد أقسام نشطة', 'No active departments')}</p>}
+            {departments.map(dept => (
+              <Drilldown key={dept.id} onOpen={open({ page: 'directory', departmentId: dept.id })} className={row}>
+                <span className="min-w-0 flex-1 text-[13px] font-semibold text-slate-800">{t(`dept_${dept.id}`)}</span>
+                <span className="w-16 shrink-0 text-center @[38rem]:w-24">
+                  {dept.trackedCount > 0 ? <>
+                    <span dir="ltr" className="block text-sm font-semibold text-slate-800 tabular-nums">{dept.checkedIn} / {dept.trackedCount}</span>
+                    <span className="mt-1.5 block h-1 overflow-hidden rounded-sm bg-slate-100">
+                      <span className="block h-full rounded-sm bg-blue-500 dark:bg-blue-300" style={{ width: `${dept.checkedIn / dept.trackedCount * 100}%` }} />
+                    </span>
+                  </> : <span className="text-xs text-slate-600">{tr('معفى', 'Exempt')}</span>}
+                </span>
+                <span className="w-14 shrink-0 text-center text-sm font-bold text-blue-700 tabular-nums @[38rem]:w-20">
+                  {dept.average === null ? <span className="font-normal text-slate-500" title={tr('لا توجد تقييمات منشورة', 'No published scores')}>—</span> : <bdi dir="ltr">{dept.average.toFixed(1)}%</bdi>}
+                </span>
+                {isFullAccessUser && <Next />}
+              </Drilldown>
+            ))}
+          </div>
+        </section>
+
+        {showApprovals && (
+          <section className={panel}>
+            <div className={panelHeader}>
+              <h2 className={panelTitle}><ShieldCheck size={19} className="text-blue-600" />{tr('بانتظار اعتمادك', 'Awaiting your approval')}</h2>
+              <button type="button" className={link} onClick={open({ page: 'leaves_dual_approval' })}>
+                {tr('عرض الكل', 'View all')}<ArrowRight size={15} className="rtl:rotate-180" />
+              </button>
+            </div>
+            {pending.length === 0 ? (
+              <button type="button" onClick={open({ page: 'leaves_dual_approval' })} className="flex w-full flex-col items-center gap-2 rounded-b-2xl px-3 py-8 text-sm font-semibold text-slate-700 hover:bg-blue-50">
+                <CheckCheck size={24} className="text-emerald-700" />
+                {tr('لا توجد طلبات معلقة', 'No pending requests')}
+                <span className="text-xs text-blue-700">{tr('فتح سجل الاعتمادات', 'Open approval history')}</span>
+              </button>
+            ) : (
+              <div className="p-2 sm:p-3">
+                {pending.slice(0, 5).map(request => {
+                  const requester = users.find(user => user.id === request.employeeId);
+                  const name = requester ? tr(requester.nameAr, requester.nameEn) : tr('موظف', 'Employee');
+                  const type = request.leaveType === 'unpaid' ? tr('إجازة بدون أجر', 'Unpaid leave') : t(`leave_${request.leaveType}`);
+                  return (
+                    <Drilldown key={request.id} onOpen={open({ page: 'leaves_dual_approval', requestId: request.id })} className={row}>
+                      <UserAvatar size="sm" rounded="full" name={name} src={requester?.avatarUrl} alt="" />
+                      <span className="min-w-0 flex-1">
+                        <bdi className="block truncate text-sm font-semibold text-slate-900">{name}</bdi>
+                        <span className="mt-1 block text-xs text-slate-600">{type} · {request.durationUnits} {request.unit === 'hours' ? tr('س', 'h') : tr('يوم', 'd')}</span>
+                        <time className="text-xs text-slate-600" dir="ltr">{request.startDate}{request.endDate !== request.startDate && ` – ${request.endDate}`}</time>
+                      </span>
+                      <Next />
+                    </Drilldown>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
       </div>
 
-      {/* Department KPI 12-Month Trends & Seasonal Diagnostics (Multi-Line Chart) */}
-      <div className="pt-2">
-        <DepartmentKPITrendsVisualizer allowExport={isFullAccessUser} />
-      </div>
+      {canViewTasks && <section className={panel}>
+        <div className={panelHeader}>
+          <h2 className={panelTitle}><ListChecks size={19} className="text-blue-600" />{tr('أحدث المهام', 'Recent tasks')}</h2>
+          {isFullAccessUser && <button type="button" className={link} onClick={open({ page: 'tasks_team' })}>
+            {tr('كل المهام', 'All tasks')}<ArrowRight size={15} className="rtl:rotate-180" />
+          </button>}
+        </div>
+        <div className="p-2 sm:p-3">
+          {!recentTasks.length && <p className="py-6 text-center text-sm text-slate-600">{tr('لا توجد مهام حالياً', 'No recent tasks')}</p>}
+          {recentTasks.map(task => (
+            <Drilldown key={task.id} onOpen={open({ page: 'tasks_team', taskId: task.id })} className={row}>
+              <span className="min-w-0 flex-1">
+                <span dir="auto" className="block truncate text-sm font-semibold text-slate-900">{task.title}</span>
+                {task.projectName && <span dir="auto" className="mt-1 block truncate text-xs text-slate-600">{task.projectName}</span>}
+              </span>
+              <span dir="ltr" className="text-sm font-bold text-blue-700 tabular-nums">{task.progressPercent}%</span>
+              <span className="w-20 text-center text-xs font-semibold text-slate-700 @[38rem]:w-32">{TASK_STAGE_META[task.status]?.[isRtl ? 'ar' : 'en'] ?? task.status}</span>
+              {isFullAccessUser && <Next />}
+            </Drilldown>
+          ))}
+        </div>
+      </section>}
 
-      {/* Task Performance Insights: Recharts Analytics */}
-      <div className="pt-2">
-        <TaskPerformanceInsights embeddedInDashboard={true} allowExport={isFullAccessUser} />
-      </div>
+      <DepartmentKPITrendsVisualizer allowExport={isFullAccessUser} />
+      {canViewTasks && <TaskPerformanceInsights embeddedInDashboard allowExport={isFullAccessUser} />}
     </div>
   );
 };

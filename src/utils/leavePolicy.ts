@@ -1,5 +1,11 @@
 import { User, LeaveRequest } from '../types';
 
+export function awaitsMyDecision(request: LeaveRequest, reviewerId: string) {
+  return request.employeeId !== reviewerId &&
+    (request.status === 'pending_approval' || request.status === 'partially_approved') &&
+    request.approvalSteps.some(step => step.approverId === reviewerId && step.status === 'pending');
+}
+
 export function requiredLeaveApprovals(request: Pick<LeaveRequest, 'leaveType' | 'approvalSteps'>, _requester?: Pick<User, 'email'>) {
   const oneApproval = ['annual', 'casual', 'sick', 'emergency', 'unpaid', 'late_arrival', 'early_leave', 'short_hourly', 'wfh', 'external_site'].includes(request.leaveType);
   return oneApproval ? 1 : Math.max(1, request.approvalSteps.length);

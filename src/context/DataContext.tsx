@@ -1,3 +1,4 @@
+import { tracksPersonalAttendance } from '../utils/accountNavigation';
 import { canAssignTeamTask } from '../utils/leadershipTaskAssignment';
 import React, { createContext, useContext, useState, useEffect, useRef, useMemo } from 'react';
 import {
@@ -656,7 +657,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const performCheckIn = async (
     coords?: { latitude: number; longitude: number }, forceStatus?: AttendanceStatus, notes?: string
   ): Promise<AttendanceRecord> => {
-    if (!currentUser || currentUser.roleId === 'co_founder' || ['m.badawy@geoinformatics.com', 'platform.admin@geoinformatics.invalid'].includes(currentUser.email.toLowerCase())) throw new Error('Attendance is not required for this account.');
+    if (!currentUser || !tracksPersonalAttendance(currentUser)) throw new Error('Attendance is not required for this account.');
     if (!cloudReady) throw new Error('Company data is still loading. Please try again.');
     const now = new Date();
     const checkInDate = companyDate(now);

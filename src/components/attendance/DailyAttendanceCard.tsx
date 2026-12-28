@@ -1,10 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Clock } from 'lucide-react';
+import { ArrowRight, CheckCircle2, LogIn, LogOut } from 'lucide-react';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { companyDateTimeToEpoch } from '../../utils/companyDate';
 
-export const DailyAttendanceCard: React.FC<{ onOpenCheckOutModal: () => void }> = ({ onOpenCheckOutModal }) => {
+interface DailyAttendanceCardProps {
+  onOpenCheckOutModal: () => void;
+  /** The executive strip links to personal records independently of clocking in. */
+  onOpenAttendance: () => void;
+}
+
+export const DailyAttendanceCard: React.FC<DailyAttendanceCardProps> = ({ onOpenCheckOutModal, onOpenAttendance }) => {
   const { todayAttendance: record, checkIn } = useData();
   const { isRtl } = useLanguage();
   const [pending, setPending] = useState(false);
@@ -24,11 +30,57 @@ export const DailyAttendanceCard: React.FC<{ onOpenCheckOutModal: () => void }> 
     const total = Math.max(0, Math.floor((end - start) / 1000));
     return [Math.floor(total / 3600), Math.floor(total % 3600 / 60), total % 60].map((value) => String(value).padStart(2, '0')).join(':');
   })();
-  return <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900 sm:p-6">
-    <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-700"><h2 className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100"><Clock className="h-4 w-4 text-blue-600" />{isRtl ? 'حضوري وانصرافي' : 'My attendance'}</h2><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{!record ? (isRtl ? 'لم يبدأ اليوم' : 'Not started') : record.checkOutTime ? (isRtl ? 'انتهى اليوم' : 'Day completed') : (isRtl ? 'اليوم جارٍ' : 'Day in progress')}</span></div>
-    <div className="grid grid-cols-2 gap-3 text-xs"><div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800"><span className="block text-slate-500">{isRtl ? 'وقت الحضور' : 'Check-in'}</span><b className="mt-1 block text-sm text-slate-900 dark:text-white" dir="ltr">{record?.checkInTime || '--:--'}</b></div><div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800"><span className="block text-slate-500">{isRtl ? 'وقت الانصراف' : 'Check-out'}</span><b className="mt-1 block text-sm text-slate-900 dark:text-white" dir="ltr">{record?.checkOutTime || '--:--'}</b></div></div>
-    <div className="border-y border-slate-100 py-5 dark:border-slate-700"><p className="text-xs font-medium text-slate-500 dark:text-slate-400">{isRtl ? 'الوقت منذ تسجيل الحضور' : 'Time since check-in'}</p><p dir="ltr" className="mt-2 text-start font-mono text-4xl font-semibold tabular-nums tracking-tight text-slate-900 dark:text-white">{elapsed || '00:00:00'}</p></div>
-    {!record ? <button type="button" disabled={pending} onClick={async () => { if (pending) return; setPending(true); setError(''); try { await checkIn(); } catch { setError(isRtl ? 'تعذر تسجيل الحضور. تحقق من الموقع والاتصال وحاول مرة أخرى.' : 'Could not check in. Check location and connection, then try again.'); } finally { setPending(false); } }} className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-base font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-60"><Clock className="h-5 w-5" />{pending ? (isRtl ? 'جارٍ تسجيل الحضور…' : 'Checking in…') : (isRtl ? 'تسجيل الحضور وبدء اليوم' : 'Check in and start the day')}</button> : !record.checkOutTime ? <button type="button" onClick={onOpenCheckOutModal} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-sm font-bold text-white hover:bg-blue-700"><Clock className="h-4 w-4" />{isRtl ? 'تسجيل الانصراف وعرض الملخص' : 'Check out and view summary'}</button> : <p className="rounded-xl bg-emerald-50 p-3 text-center text-xs font-semibold text-emerald-800">{isRtl ? 'تم إنهاء ساعات العمل لليوم' : 'Today’s attendance is complete'}</p>}
-    {error && <p role="alert" className="text-xs text-rose-700">{error}</p>}
-  </section>;
+  const handleCheckIn = async () => {
+    if (pending) return;
+    setPending(true);
+    setError('');
+    try {
+      await checkIn();
+    } catch {
+      setError(isRtl ? 'تعذر تسجيل الحضور. تحقق من الموقع والاتصال وحاول مرة أخرى.' : 'Could not check in. Check location and connection, then try again.');
+    } finally {
+      setPending(false);
+    }
+  };
+  const tr = (ar: string, en: string) => isRtl ? ar : en;
+  const completed = Boolean(record?.checkOutTime);
+  const ActionIcon = record ? LogOut : LogIn;
+  return (
+    <section className="@container rounded-2xl border border-blue-800 bg-[#153752] text-white shadow-sm dark:border-blue-700 dark:bg-[#10314b]">
+      <div className="flex flex-col gap-3 p-3 @[47rem]:flex-row @[47rem]:items-center @[47rem]:pe-5">
+        <button type="button" onClick={onOpenAttendance} className="group grid min-w-0 flex-1 grid-cols-2 items-center gap-y-3 rounded-xl px-2 py-2 text-start hover:bg-white/5 focus-visible:bg-white/5 @[32rem]:grid-cols-[1.5fr_1.4fr_1fr_1fr] @[55rem]:px-4">
+          <span>
+            <span className="flex items-center gap-1.5 text-sm font-bold">
+              {tr('حضوري وانصرافي', 'My attendance')}
+              <ArrowRight size={15} className="text-blue-200 group-hover:text-white rtl:rotate-180" />
+            </span>
+            <span className="mt-1 flex items-center gap-2 text-xs text-blue-100">
+              <span className={`size-2 rounded-full ${record && !completed ? 'bg-emerald-300' : 'bg-blue-300'}`} />
+              {!record ? tr('لم يبدأ اليوم', 'Not started') : completed ? tr('انتهى اليوم', 'Day complete') : tr('اليوم جارٍ', 'In progress')}
+            </span>
+          </span>
+          <span className="border-s border-white/20 text-center">
+            <span className="block text-xs text-blue-100">{tr('الوقت المنقضي', 'Elapsed time')}</span>
+            <b dir="ltr" className="block font-mono text-[clamp(1.3rem,5cqw,1.85rem)] font-semibold leading-tight tracking-tight tabular-nums">{elapsed || '00:00:00'}</b>
+          </span>
+          {[[tr('وقت الحضور', 'Check-in'), record?.checkInTime], [tr('وقت الانصراف', 'Check-out'), record?.checkOutTime]].map(([label, time]) => (
+            <span key={label} className="border-white/20 text-center last:border-s @[32rem]:border-s">
+              <span className="block text-xs text-blue-100">{label}</span>
+              <b dir="ltr" className="mt-1 block font-mono text-base font-medium tabular-nums">{time || '--:--'}</b>
+            </span>
+          ))}
+        </button>
+        {completed ? (
+          <p className="flex min-h-12 items-center justify-center gap-2 px-3 text-sm font-bold text-emerald-200"><CheckCircle2 size={18} />{tr('تم تسجيل الانصراف', 'Checked out')}</p>
+        ) : (
+          <button type="button" disabled={pending} onClick={record ? onOpenCheckOutModal : handleCheckIn}
+            className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#eef8ff] px-5 text-sm font-bold text-[#153752] hover:bg-[#cce8f8] disabled:opacity-70">
+            <ActionIcon size={18} className="rtl:-scale-x-100" />
+            {record ? tr('تسجيل الانصراف', 'Check out') : pending ? tr('جارٍ التسجيل…', 'Checking in…') : tr('تسجيل الحضور وبدء اليوم', 'Check in and start the day')}
+          </button>
+        )}
+      </div>
+      {error && <p role="alert" className="px-5 pb-4 text-sm text-rose-100">{error}</p>}
+    </section>
+  );
 };

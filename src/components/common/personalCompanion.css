@@ -33,3 +33,24 @@
 
 .gi-companion-fallback > *{width:100%;height:100%}
 @media(max-width:640px){.personal-assistant .assistant-panel{max-height:calc(100dvh - 240px)}}
+
+/* The executive console reserves space for the launcher in the page header.
+   Only its expanded panel and temporary notices float over the workspace. */
+.executive-assistant-dock .personal-assistant { position: static; }
+.executive-assistant-dock .personal-assistant .assistant-panel,
+.executive-assistant-dock .personal-assistant > div:has(.assistant-bubble) {
+  position: fixed;
+  z-index: 45;
+  inset-inline-end: 1rem;
+  top: 5rem;
+  max-height: calc(100dvh - 6rem);
+}
+.executive-assistant-dock .personal-assistant .assistant-panel { transform-origin: top center; }
+.executive-assistant-dock .personal-assistant .gi-companion-launcher {
+  width: 44px !important;
+  height: 48px !important;
+}
+.executive-assistant-dock .gi-companion-launcher .gi-companion-character { width: 41px; height: 56px; }
+.executive-assistant-dock .gi-companion-launcher .gi-companion-fallback { width: 42px; height: 42px; }
+.executive-assistant-dock .gi-companion-launcher > .absolute { width: 18px; height: 18px; }
+.executive-assistant-dock .gi-companion-launcher > .absolute > svg { width: 10px; height: 10px; }

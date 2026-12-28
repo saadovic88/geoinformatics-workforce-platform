@@ -5,6 +5,7 @@ import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { Clock, CheckCircle, LogOut, ShieldCheck, X, MessageSquareText, ChevronDown, ArrowLeft, LoaderCircle } from 'lucide-react';
 import type { AttendanceRecord } from '../../types';
+import { tracksPersonalAttendance } from '../../utils/accountNavigation';
 
 interface CheckOutSummaryModalProps {
   isOpen: boolean;
@@ -67,12 +68,36 @@ export const CheckOutSummaryModal: React.FC<CheckOutSummaryModalProps> = ({ isOp
     } finally { processingRef.current = false; setIsProcessing(false); }
   };
   const handleFinish = () => { if (isLogoutFlow) completeLogout(); else onClose(); };
+  const signOutOnly = isLogoutFlow && (!tracksPersonalAttendance(currentUser) || !todayAttendance);
   const record = summaryData || todayAttendance;
   const isAlreadyCheckedOut = !!record?.checkOutTime;
   const transition = { duration: reducedMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] as const };
 
   return <AnimatePresence>{isOpen && <motion.div key="checkout-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition} className="fixed inset-0 z-[80] grid place-items-center overflow-y-auto bg-slate-950/65 p-3 backdrop-blur-sm sm:p-5">
     <motion.div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="checkout-dialog-title" dir={isRtl ? 'rtl' : 'ltr'} initial={{ opacity: 0, y: reducedMotion ? 0 : 18, scale: reducedMotion ? 1 : 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: reducedMotion ? 0 : 8 }} transition={transition} className="checkout-dialog my-auto w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 max-h-[calc(100dvh-1.5rem)]">
+      {signOutOnly ? (
+        <div className="space-y-6 p-5 sm:p-6">
+          <header className="flex items-center gap-3">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-200">
+              <LogOut aria-hidden="true" className={`h-5 w-5 ${isRtl ? 'rotate-180' : ''}`} />
+            </span>
+            <h2 id="checkout-dialog-title" className="flex-1 text-lg font-bold">
+              {tr('هل تريد تسجيل الخروج؟', 'Sign out of your account?')}
+            </h2>
+            <button type="button" onClick={onClose} aria-label={tr('إغلاق', 'Close')} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
+              <X aria-hidden="true" className="h-5 w-5" />
+            </button>
+          </header>
+          <footer className="flex items-center justify-end gap-3">
+            <button type="button" onClick={onClose} className="min-h-11 rounded-lg border border-slate-300 px-5 text-sm font-semibold hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800">
+              {tr('إلغاء', 'Cancel')}
+            </button>
+            <button type="button" onClick={completeLogout} className="min-h-11 rounded-lg bg-blue-600 px-5 text-sm font-bold text-white hover:bg-blue-700">
+              {t('signOut')}
+            </button>
+          </footer>
+        </div>
+      ) : <>
       <header className="checkout-dialog-header flex items-start justify-between gap-4 px-5 py-5 text-white sm:px-6">
         <div className="flex items-center gap-3"><div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-white/15 bg-white/10"><Clock className="h-5 w-5" /></div><div><p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-blue-100">{tr('ختام يوم العمل', 'END OF WORKDAY')}</p><h2 id="checkout-dialog-title" className="mt-1 text-lg font-bold">{isAlreadyCheckedOut ? tr('ملخص يومك', 'Your day summary') : tr('إنهاء يوم العمل', 'Finish your workday')}</h2><p className="mt-1 text-xs text-blue-100">{isRtl ? currentUser.nameAr : currentUser.nameEn} · {currentUser.employeeCode}</p></div></div>
         <button type="button" disabled={isProcessing} onClick={onClose} aria-label={tr('إغلاق', 'Close')} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-blue-50 transition hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-40"><X className="h-5 w-5" /></button>
@@ -97,6 +122,7 @@ export const CheckOutSummaryModal: React.FC<CheckOutSummaryModalProps> = ({ isOp
         </>}
       </div>
       <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-5 py-4 dark:border-slate-700 dark:bg-slate-900 sm:px-6"><button type="button" disabled={isProcessing} onClick={onClose} className="inline-flex min-h-10 items-center gap-2 rounded-lg px-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800"><ArrowLeft className={`h-3.5 w-3.5 ${isRtl ? 'rotate-180' : ''}`} />{tr('رجوع', 'Back')}</button>{isAlreadyCheckedOut ? <button type="button" onClick={handleFinish} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">{isLogoutFlow && <LogOut className="h-4 w-4" />}{isLogoutFlow ? t('signOut') : t('confirm')}</button> : isLogoutFlow && <button type="button" disabled={isProcessing} onClick={completeLogout} className="min-h-10 rounded-lg px-3 text-xs text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200">{tr('تسجيل خروج دون انصراف', 'Sign out without check-out')}</button>}</footer>
+      </>}
     </motion.div>
   </motion.div>}</AnimatePresence>;
 };

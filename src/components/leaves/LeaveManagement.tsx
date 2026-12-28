@@ -21,12 +21,13 @@ import {
   Building,
 } from 'lucide-react';
 import { UserAvatar } from '../common/UserAvatar';
-import { canSubmitOwnLeave, isLeaveExempt, isLeaveObserver, requiredLeaveApprovals } from '../../utils/leavePolicy';
+import { awaitsMyDecision, canSubmitOwnLeave, requiredLeaveApprovals } from '../../utils/leavePolicy';
 import { supabase } from '../../lib/supabase';
 import { companyDate, isCompanyDateRange } from '../../utils/companyDate';
 
 interface LeaveManagementProps {
   initialRequestId?: string;
+  initialCreate?: boolean;
   initialTab?: 'requests' | 'permissions' | 'balances' | 'dual_approval' | 'wfh_field';
 }
 
@@ -38,7 +39,7 @@ type ProxyCandidate = {
   jobTitleAr: string;
 };
 
-export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = 'requests', initialRequestId }) => {
+export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = 'requests', initialRequestId, initialCreate }) => {
   const { currentUser, users, isFullAccessUser } = useAuth();
   const {
     leaveRequests,
@@ -54,7 +55,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
   const focusNotice = useRef<HTMLDivElement>(null);
   const reduceMotion = useReducedMotion();
   const [savedDecisions, setSavedDecisions] = useState<Record<string, 'approved' | 'rejected'>>({});
-  const [showNewModal, setShowNewModal] = useState(false);
+  const [showNewModal, setShowNewModal] = useState(() => !!initialCreate && initialTab === 'requests' && canSubmitOwnLeave(currentUser));
 
   // Form states
   const [leaveType, setLeaveType] = useState<LeaveType>(initialTab === 'permissions' ? 'late_arrival' : 'annual');
@@ -278,12 +279,12 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
     const result = await cancelLeaveRequest(id);
     if (!result.ok) setApprovalError(isRtl ? 'تعذر إلغاء الطلب، تأكد من تحديث قاعدة البيانات وحاول مرة أخرى.' : (result.message || 'Could not cancel the request.'));
   };
-  const sectionCount = activeTab === 'requests' ? myVacations.length : activeTab === 'permissions' ? myPermissions.length : activeTab === 'balances' ? myBalances.length : activeTab === 'dual_approval' ? pendingDual.filter((r) => r.approvalSteps.some((s) => s.approverId === currentUser.id && s.status === 'pending')).length : myRemoteRequests.length;
+  const sectionCount = activeTab === 'requests' ? myVacations.length : activeTab === 'permissions' ? myPermissions.length : activeTab === 'balances' ? myBalances.length : activeTab === 'dual_approval' ? pendingForReview.filter(request => awaitsMyDecision(request, currentUser.id)).length : myRemoteRequests.length;
 
   return (
     <div className="space-y-6">
       {focusedRequestId && <div ref={focusNotice} tabIndex={-1} role="status" className="rounded-xl border-2 border-[#2e6186] bg-blue-50 p-4 text-sm text-slate-800 outline-none dark:bg-slate-900 dark:text-slate-100">
-        <div className="flex flex-wrap items-center justify-between gap-3"><p className="font-semibold">{focusedRequest ? (isRtl ? 'الطلب المرتبط بالإشعار' : 'Request linked to this notification') : (isRtl ? 'الطلب غير متاح حاليًا أو ليس لديك صلاحية عرضه. سيظهر هنا عند تحميله.' : 'This request is currently unavailable or you do not have access. It will appear here when loaded.')}</p><button type="button" onClick={() => setFocusedRequestId(undefined)} className="rounded-lg border border-[#2e6186] px-3 py-2 font-semibold text-[#2e6186] dark:text-blue-200">{isRtl ? 'عرض جميع الطلبات' : 'Show all requests'}</button></div>
+        <div className="flex flex-wrap items-center justify-between gap-3"><p className="font-semibold">{focusedRequest ? (isRtl ? 'تفاصيل الطلب' : 'Request details') : (isRtl ? 'الطلب غير متاح حاليًا أو ليس لديك صلاحية عرضه. سيظهر هنا عند تحميله.' : 'This request is currently unavailable or you do not have access. It will appear here when loaded.')}</p><button type="button" onClick={() => setFocusedRequestId(undefined)} className="rounded-lg border border-[#2e6186] px-3 py-2 font-semibold text-[#2e6186] dark:text-blue-200">{isRtl ? 'عرض جميع الطلبات' : 'Show all requests'}</button></div>
       </div>}
       {/* Header */}
       <header className={`flex flex-col items-stretch justify-between gap-5 border-b pb-5 md:flex-row md:items-center ${activeTab === 'permissions' ? 'border-amber-200 dark:border-amber-900' : activeTab === 'balances' ? 'border-emerald-200 dark:border-emerald-900' : activeTab === 'wfh_field' ? 'border-cyan-200 dark:border-cyan-900' : 'border-slate-200 dark:border-slate-700'}`}>
@@ -310,16 +311,6 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
             </button>}
         </div>
       </header>
-
-      {!canRequestLeave && !focusedRequestId && (
-        <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-800">
-          {isLeaveExempt(currentUser)
-            ? (isRtl ? 'لا يتطلب دورك التنفيذي تقديم طلبات إجازة أو أذونات عبر المنصة.' : 'Your executive role is exempt from submitting leave or permission requests in this platform.')
-            : isLeaveObserver(currentUser)
-            ? (isRtl ? 'حسابك للمراقبة فقط: لا يمكنك تقديم أو اعتماد طلبات الإجازة.' : 'This is a monitoring-only account: leave requests and approvals are unavailable.')
-            : null}
-        </div>
-      )}
 
       {/* Tabs */}
       <div hidden className="flex items-center gap-2 border-b border-slate-200">
@@ -520,7 +511,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
               {isRtl ? 'الطلبات المسندة إليك' : 'Requests assigned to you'}
             </h3>
             <span className="text-xs text-slate-500">
-              {pendingForReview.filter((request) => request.approvalSteps.some((step) => step.approverId === currentUser.id && step.status === 'pending')).length} {isRtl ? 'بانتظار قرارك' : 'awaiting your decision'}
+              {sectionCount} {isRtl ? 'بانتظار قرارك' : 'awaiting your decision'}
             </span>
           </div>}
 

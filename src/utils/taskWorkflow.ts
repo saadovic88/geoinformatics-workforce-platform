@@ -43,6 +43,7 @@ export const isTaskReturnTransition = (from: TaskStatus, to: TaskStatus) => {
 export const getReturnTaskStages = (status: TaskStatus) =>
   getAllowedTaskTransitions(status).filter((next) => isTaskReturnTransition(status, next));
 export const isTaskArchived = (task: Task) => task.status === 'cancelled' || Boolean(task.archivedAt);
+export const isOpenTask = (task: Task) => !isTaskArchived(task) && task.status !== 'completed';
 export const isTaskOverdue = (task: Task, now = new Date()) =>
   !['completed', 'cancelled'].includes(task.status) && task.dueDate < companyDate(now);
 

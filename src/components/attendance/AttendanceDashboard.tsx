@@ -24,6 +24,7 @@ import { displayedAttendanceStatus, isAttendanceLocationUnknown } from '../../ut
 import { companyDate } from '../../utils/companyDate';
 import { attendancePosition, attendanceNewestFirst } from '../../utils/attendanceMap';
 import { attendanceWorksite, attendanceWorksiteLabel, matchesAttendanceWorksiteFilter } from '../../utils/attendanceWorksite';
+import { matchesDashboardEmployee, matchesDashboardMetric, type AttendanceMetric, type DashboardTarget } from '../../utils/executiveSummary';
 
 const formatCaptureTime = (value: string | undefined, isRtl: boolean) => {
   if (!value || !Number.isFinite(Date.parse(value))) return isRtl ? 'الوقت غير متاح' : 'Time unavailable';
@@ -33,9 +34,10 @@ const formatCaptureTime = (value: string | undefined, isRtl: boolean) => {
 interface AttendanceDashboardProps {
   scope?: 'my' | 'team';
   initialRecordId?: string;
+  initialDashboardFilter?: Extract<DashboardTarget, { page: 'attendance_team' }>;
 }
 
-export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope = 'my', initialRecordId }) => {
+export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope = 'my', initialRecordId, initialDashboardFilter }) => {
   const { users, currentUser, isFullAccessUser } = useAuth();
   const {
     attendanceRecords,
@@ -48,13 +50,15 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
   } = useData();
   const { t, isRtl } = useLanguage();
 
+  const initialFilter = scope === 'team' && isFullAccessUser && !initialRecordId ? initialDashboardFilter : undefined;
+  const [dashboardMetric, setDashboardMetric] = useState<AttendanceMetric | undefined>(initialFilter?.metric);
   const [searchEmployee, setSearchEmployee] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [employeeFilter, setEmployeeFilter] = useState('all');
   const [worksiteFilter, setWorksiteFilter] = useState('all');
   const [focusedRecordId, setFocusedRecordId] = useState(initialRecordId);
   const openedNotificationRecord = useRef<string | undefined>(undefined);
-  const [selectedDay, setSelectedDay] = useState(companyDate);
+  const [selectedDay, setSelectedDay] = useState(() => initialFilter?.metric === 'overtime' ? '' : initialFilter?.date ?? companyDate());
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [selectedException, setSelectedException] = useState<AttendanceRecord | null>(null);
@@ -102,6 +106,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
   };
   const filteredRecords = useMemo(() => visibleRecords.filter((rec) => {
     const emp = users.find((u) => u.id === rec.employeeId);
+    if (dashboardMetric && (!matchesDashboardEmployee(emp, dashboardMetric) || !matchesDashboardMetric(rec, geofenceZones, dashboardMetric))) return false;
     const matchesSearch =
       !searchEmployee ||
       emp?.nameEn.toLowerCase().includes(searchEmployee.toLowerCase()) ||
@@ -110,7 +115,14 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
     const matchesStatus = statusFilter === 'all' || (statusFilter === 'location_unknown' ? isAttendanceLocationUnknown(rec) : !isAttendanceLocationUnknown(rec) && displayedAttendanceStatus(rec, geofenceZones) === statusFilter);
     const matchesWorksite = !canFilterWorksite || matchesAttendanceWorksiteFilter(rec, geofenceZones, worksiteFilter);
     return (!focusedRecordId || rec.id === focusedRecordId) && matchesSearch && matchesStatus && matchesWorksite && (employeeFilter === 'all' || rec.employeeId === employeeFilter) && (!selectedDay || rec.date === selectedDay) && (!fromDate || rec.date >= fromDate) && (!toDate || rec.date <= toDate);
-  }).sort(attendanceNewestFirst), [visibleRecords, users, searchEmployee, statusFilter, employeeFilter, selectedDay, fromDate, toDate, geofenceZones, canFilterWorksite, worksiteFilter, focusedRecordId]);
+  }).sort(attendanceNewestFirst), [visibleRecords, users, searchEmployee, statusFilter, employeeFilter, selectedDay, fromDate, toDate, geofenceZones, canFilterWorksite, worksiteFilter, focusedRecordId, dashboardMetric]);
+  const metricLabels: Record<AttendanceMetric, string> = {
+    inside: isRtl ? 'داخل مواقع العمل' : 'At approved worksites',
+    remote: isRtl ? 'عمل عن بُعد أو ميداني' : 'Remote or field work',
+    outside: isRtl ? 'خارج النطاق' : 'Outside worksites',
+    unknown: isRtl ? 'الموقع غير متاح' : 'Location unavailable',
+    overtime: isRtl ? 'ساعات إضافية' : 'Overtime',
+  };
   const points = useMemo(() => !canViewLocationTelemetry ? [] : filteredRecords.filter((record) =>
     attendancePosition(record)
   ).map((record) => {
@@ -131,6 +143,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
     const record = visibleRecords.find(item => item.id === initialRecordId);
     if (!record) return;
     openedNotificationRecord.current = initialRecordId;
+    setDashboardMetric(undefined);
     setFocusedRecordId(record.id);
     setSelectedDay(record.date);
     setFromDate(''); setToDate(''); setEmployeeFilter('all'); setWorksiteFilter('all'); setStatusFilter('all'); setSearchEmployee('');
@@ -202,7 +215,30 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
               {filteredRecords.length} {isRtl ? 'سجلاً' : 'Records'}
             </span>
           </div>
-          <p className="text-xs text-slate-500">
+          {dashboardMetric ? (
+            <div className="mt-2 flex flex-wrap items-center gap-3 text-sm font-semibold text-blue-800 dark:text-blue-200">
+              <button
+                type="button"
+                onClick={() => setDashboardMetric(undefined)}
+                aria-label={isRtl ? `إزالة فلتر ${metricLabels[dashboardMetric]}` : `Remove filter for ${metricLabels[dashboardMetric]}`}
+                className="flex min-h-10 items-center gap-2 rounded-lg bg-blue-50 px-3 hover:bg-blue-100 dark:bg-blue-950 dark:hover:bg-blue-900"
+              >
+                <Filter aria-hidden="true" className="h-4 w-4" />
+                {metricLabels[dashboardMetric]}
+                <X aria-hidden="true" className="h-4 w-4" />
+              </button>
+              <span className="tabular-nums text-slate-600 dark:text-slate-300">
+                {selectedDay ? <bdi>{selectedDay}</bdi> : fromDate || toDate ? (
+                  <>{fromDate && <>{isRtl ? 'من' : 'From'} <bdi>{fromDate}</bdi></>} {toDate && <>{isRtl ? 'إلى' : 'To'} <bdi>{toDate}</bdi></>}</>
+                ) : (isRtl ? 'كل التواريخ' : 'All dates')}
+              </span>
+              {dashboardMetric === 'overtime' && (
+                <span role="status" className="border-s border-slate-300 ps-3 tabular-nums dark:border-slate-600">
+                  {filteredRecords.reduce((sum, record) => sum + record.overtimeHours, 0).toFixed(1)} {isRtl ? 'ساعة' : 'hours'}
+                </span>
+              )}
+            </div>
+          ) : <p className="text-xs text-slate-500">
             {canViewLocationTelemetry
               ? (isRtl
                 ? 'متابعة الحضور والانصراف والنطاق الجغرافي وساعات العمل الإضافي.'
@@ -210,7 +246,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
               : (isRtl
                 ? 'سجل الحضور والانصراف وساعات العمل الخاصة بك.'
                 : 'Your attendance, clock-in/out, and working-hours record.')}
-          </p>
+          </p>}
         </div>
 
         <div className="flex items-center gap-2.5">
@@ -273,9 +309,10 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
           {(canViewLocationTelemetry ? ['all', 'present_inside', 'remote_approved', 'external_approved', 'outside_review', 'location_unknown', 'late'] : ['all', 'present_inside', 'remote_approved', 'external_approved', 'late']).map((st) => (
             <button
               key={st}
-              onClick={() => setStatusFilter(st)}
+              onClick={() => { setDashboardMetric(undefined); setStatusFilter(st); }}
+              aria-pressed={!dashboardMetric && statusFilter === st}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition ${
-                statusFilter === st
+                !dashboardMetric && statusFilter === st
                   ? 'bg-blue-600 text-white font-bold'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
@@ -300,7 +337,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
         </label>}
         <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">{isRtl ? 'من تاريخ' : 'From'}<input type="date" value={fromDate} max={toDate || undefined} onChange={(e) => { setSelectedDay(''); setFromDate(e.target.value); }} className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm" /></label>
         <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">{isRtl ? 'إلى تاريخ' : 'To'}<input type="date" value={toDate} min={fromDate || undefined} onChange={(e) => { setSelectedDay(''); setToDate(e.target.value); }} className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm" /></label>
-        <button type="button" onClick={() => { setFocusedRecordId(undefined); setEmployeeFilter('all'); setWorksiteFilter('all'); setSelectedDay(''); setFromDate(''); setToDate(''); setSearchEmployee(''); setStatusFilter('all'); }} className="rounded-lg px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50">{isRtl ? 'مسح الفلاتر' : 'Clear filters'}</button>
+        <button type="button" onClick={() => { setDashboardMetric(undefined); setFocusedRecordId(undefined); setEmployeeFilter('all'); setWorksiteFilter('all'); setSelectedDay(''); setFromDate(''); setToDate(''); setSearchEmployee(''); setStatusFilter('all'); }} className="rounded-lg px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50">{isRtl ? 'مسح الفلاتر' : 'Clear filters'}</button>
       </div>
 
       {/* Attendance Records Table */}

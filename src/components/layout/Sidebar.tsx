@@ -33,7 +33,7 @@ import {
 import { useTheme } from '../../context/ThemeContext';
 import { CompanyLogo } from '../common/CompanyLogo';
 import { UserAvatar } from '../common/UserAvatar';
-import { canAccessPM } from '../../utils/pmAccess';
+import type { accountNavigation } from '../../utils/accountNavigation';
 
 export type ActivePage =
   | 'dashboard'
@@ -64,6 +64,7 @@ export type ActivePage =
   | 'notification_detail';
 
 interface SidebarProps {
+  pages: ReturnType<typeof accountNavigation>;
   activePage: ActivePage;
   onSelectPage: (page: ActivePage) => void;
   isOpenMobile?: boolean;
@@ -75,19 +76,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectPage,
   isOpenMobile,
   onCloseMobile,
+  pages,
 }) => {
-  const { currentUser, hasPermission, isFullAccessUser } = useAuth();
+  const { currentUser } = useAuth();
   const { t, isRtl, language, setLanguage } = useLanguage();
 
-  const isPlatformAdmin = isFullAccessUser;
-  const isReadOnlyObserver = currentUser.roleId === 'co_founder';
-  const canViewTeamOperations = isFullAccessUser || isReadOnlyObserver;
-  // Leave authority is department-specific; platform-wide access must not make
-  // a leader an approver for every employee.
-  const canApproveLeave = ['ceo', 'admin_manager', 'tech_manager', 'gis_manager', 'rs_manager', 'training_manager'].includes(currentUser.roleId);
-  const canViewPeopleDirectory = isPlatformAdmin || isReadOnlyObserver;
-  const canManageSettings = isPlatformAdmin;
-  const canViewTasks = hasPermission('tasks', 'view');
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
 
   const navGroups = [
@@ -95,65 +88,65 @@ export const Sidebar: React.FC<SidebarProps> = ({
       titleEn: 'Dashboards',
       titleAr: 'لوحات القيادة',
       items: [
-        { id: 'dashboard' as ActivePage, label: t('navDashboard'), icon: LayoutDashboard, show: true },
+        { id: 'dashboard' as ActivePage, label: t('navDashboard'), icon: LayoutDashboard },
       ],
     },
     {
       titleEn: 'Workforce & Org',
       titleAr: 'الموظفون والهيكل',
       items: [
-        { id: 'directory' as ActivePage, label: t('navEmployeeDir'), icon: Users, show: canViewPeopleDirectory },
-        { id: 'my_cv' as ActivePage, label: isRtl ? 'سيرتي الذاتية' : 'My CV', icon: FileUser, show: true },
+        { id: 'directory' as ActivePage, label: t('navEmployeeDir'), icon: Users },
+        { id: 'my_cv' as ActivePage, label: isRtl ? 'سيرتي الذاتية' : 'My CV', icon: FileUser },
       ],
     },
     {
       titleEn: 'Attendance & GIS Zones',
       titleAr: 'الحضور والنطاقات الجغرافية',
       items: [
-        { id: 'attendance_my' as ActivePage, label: t('navMyAttendance'), icon: Clock, show: !isReadOnlyObserver && !['m.badawy@geoinformatics.com', 'platform.admin@geoinformatics.invalid'].includes(currentUser.email.toLowerCase()) },
-        { id: 'attendance_team' as ActivePage, label: t('navTeamAttendance'), icon: CalendarCheck, show: canViewTeamOperations },
-        { id: 'geofence_settings' as ActivePage, label: t('navGeofenceSettings'), icon: MapPin, show: canManageSettings },
-        { id: 'schedules' as ActivePage, label: t('navSchedules'), icon: Calendar, show: canManageSettings },
+        { id: 'attendance_my' as ActivePage, label: t('navMyAttendance'), icon: Clock },
+        { id: 'attendance_team' as ActivePage, label: t('navTeamAttendance'), icon: CalendarCheck },
+        { id: 'geofence_settings' as ActivePage, label: t('navGeofenceSettings'), icon: MapPin },
+        { id: 'schedules' as ActivePage, label: t('navSchedules'), icon: Calendar },
       ],
     },
     {
       titleEn: 'Tasks & GIS Projects',
       titleAr: 'المهام ومشاريع GIS',
       items: [
-        { id: 'tasks_my' as ActivePage, label: t('navMyTasks'), icon: CheckSquare, show: canViewTasks },
-        { id: 'tasks_team' as ActivePage, label: t('navTeamTasks'), icon: ListTodo, show: canViewTasks && (canViewTeamOperations || currentUser.email.toLowerCase() === 'sherif.younes@geoinformatics.com') },
-        { id: 'tasks_kanban' as ActivePage, label: t('navKanban'), icon: Kanban, show: canViewTasks },
-        { id: 'task_insights' as ActivePage, label: t('navTaskInsights'), icon: BarChart3, show: canViewTasks && canViewTeamOperations },
-        { id: 'pm_room' as ActivePage, label: isRtl ? 'غرفة المشاريع PM' : 'PM project room', icon: Building, show: canAccessPM(currentUser.email) },
+        { id: 'tasks_my' as ActivePage, label: t('navMyTasks'), icon: CheckSquare },
+        { id: 'tasks_team' as ActivePage, label: t('navTeamTasks'), icon: ListTodo },
+        { id: 'tasks_kanban' as ActivePage, label: t('navKanban'), icon: Kanban },
+        { id: 'task_insights' as ActivePage, label: t('navTaskInsights'), icon: BarChart3 },
+        { id: 'pm_room' as ActivePage, label: isRtl ? 'غرفة المشاريع PM' : 'PM project room', icon: Building },
       ],
     },
     {
-      titleEn: 'Leaves & Permissions',
-      titleAr: 'الإجازات والاعتماد الثنائي',
+      titleEn: pages.leaves_requests ? 'Leaves & Permissions' : 'Approvals',
+      titleAr: pages.leaves_requests ? 'الإجازات والأذونات' : 'الاعتمادات',
       items: [
-        { id: 'leaves_requests' as ActivePage, label: t('navLeaveRequests'), icon: FileText, show: !isReadOnlyObserver },
-        { id: 'permissions_requests' as ActivePage, label: isRtl ? 'الأذونات' : 'Permissions', icon: Clock, show: !isReadOnlyObserver },
-        { id: 'leaves_balances' as ActivePage, label: t('navLeaveBalances'), icon: Wallet, show: !isReadOnlyObserver },
-        { id: 'leaves_dual_approval' as ActivePage, label: isRtl ? 'مركز اعتماد القسم' : 'Department Approval Center', icon: ShieldCheck, show: canApproveLeave },
-        { id: 'leaves_wfh_field' as ActivePage, label: isRtl ? 'العمل عن بُعد' : 'Remote work', icon: Send, show: !isReadOnlyObserver },
+        { id: 'leaves_requests' as ActivePage, label: t('navLeaveRequests'), icon: FileText },
+        { id: 'permissions_requests' as ActivePage, label: isRtl ? 'الأذونات' : 'Permissions', icon: Clock },
+        { id: 'leaves_balances' as ActivePage, label: t('navLeaveBalances'), icon: Wallet },
+        { id: 'leaves_dual_approval' as ActivePage, label: isRtl ? 'مركز اعتماد القسم' : 'Department Approval Center', icon: ShieldCheck },
+        { id: 'leaves_wfh_field' as ActivePage, label: isRtl ? 'العمل عن بُعد' : 'Remote work', icon: Send },
       ],
     },
     {
       titleEn: 'KPI & Performance',
       titleAr: 'تقييم الأداء KPI',
       items: [
-        { id: 'kpi_my' as ActivePage, label: t('navMyKPI'), icon: Award, show: !isReadOnlyObserver && !['m.badawy@geoinformatics.com', 'platform.admin@geoinformatics.invalid'].includes(currentUser.email.toLowerCase()) },
-        { id: 'kpi_team' as ActivePage, label: t('navTeamKPI'), icon: Sliders, show: canViewTeamOperations },
-        { id: 'kpi_reports' as ActivePage, label: t('navKPIReports'), icon: TrendingUp, show: canViewTeamOperations },
+        { id: 'kpi_my' as ActivePage, label: t('navMyKPI'), icon: Award },
+        { id: 'kpi_team' as ActivePage, label: t('navTeamKPI'), icon: Sliders },
+        { id: 'kpi_reports' as ActivePage, label: t('navKPIReports'), icon: TrendingUp },
       ],
     },
     {
       titleEn: 'Reports & Governance',
       titleAr: 'التقارير والإدارة النظامية',
       items: [
-        { id: 'reports_center' as ActivePage, label: t('navReports'), icon: FileSpreadsheet, show: canViewTeamOperations },
-        { id: 'roles_matrix' as ActivePage, label: t('navRolesPerms'), icon: Lock, show: isPlatformAdmin },
-        { id: 'audit_logs' as ActivePage, label: t('navAuditLogs'), icon: History, show: isPlatformAdmin },
+        { id: 'reports_center' as ActivePage, label: t('navReports'), icon: FileSpreadsheet },
+        { id: 'roles_matrix' as ActivePage, label: t('navRolesPerms'), icon: Lock },
+        { id: 'audit_logs' as ActivePage, label: t('navAuditLogs'), icon: History },
       ],
     },
   ];
@@ -191,7 +184,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Scrollable Nav Groups */}
         <nav aria-label={isRtl ? 'التنقل الرئيسي' : 'Main navigation'} className="platform-sidebar-nav flex-1 overflow-y-auto overscroll-contain p-3 pb-5 space-y-4">
           {navGroups.map((group, idx) => {
-            const visibleItems = group.items.filter((item) => item.show);
+            const visibleItems = group.items.filter((item) => pages[item.id]);
             if (visibleItems.length === 0) return null;
             const isExpanded = expandedGroups[group.titleEn] !== false;
 
