@@ -1,4 +1,4 @@
-import { isLeadershipTaskPeer } from '../utils/leadershipTaskAssignment';
+import { canAssignTeamTask } from '../utils/leadershipTaskAssignment';
 import React, { createContext, useContext, useState, useEffect, useRef, useMemo } from 'react';
 import {
   AttendanceRecord,
@@ -1235,28 +1235,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (taskData.assigneeIds.some((id) => users.find((user) => user.id === id)?.roleId === 'co_founder')) {
       return { ok: false, message: 'Monitoring-only co-founders cannot be assigned operational tasks.' };
     }
-    const actorEmail = currentUser?.email?.toLowerCase();
-    const activeAssignees = taskData.assigneeIds
-      .map((id) => users.find((user) => user.id === id))
-      .filter((user): user is User => !!user && user.status === 'active');
-    const isGisOrRsMember = (user: User) =>
-      user.departmentId === 'gis' || user.departmentId === 'remote_sensing';
-    const businessMemberEmails = new Set([
-      'sherif.younes@geoinformatics.com',
-      'abdelrahman.nassar@geoinformatics.com',
-      'ahmed.salah@geoinformatics.com',
-    ]);
-    const hasOnlyApprovedAssignees = activeAssignees.length === taskData.assigneeIds.length;
-    const canCreateForAssignees = hasOnlyApprovedAssignees && (
-      currentUser?.roleId === 'sys_admin' ||
-      (actorEmail === 'm.badawy@geoinformatics.com' && activeAssignees.every((user) =>
-        ['badr.ibrahim@geoinformatics.com', 'amr.soghayar@geoinformatics.com'].includes(user.email.toLowerCase())
-      )) ||
-      (actorEmail === 'badr.ibrahim@geoinformatics.com' && activeAssignees.every(user => isGisOrRsMember(user) || isLeadershipTaskPeer(actorEmail, user.email))) ||
-      (actorEmail === 'sherif.younes@geoinformatics.com' && activeAssignees.every((user) => user.departmentId === 'remote_sensing' && user.id !== currentUser.id)) ||
-      (actorEmail === 'amr.soghayar@geoinformatics.com' && activeAssignees.every((user) =>
-        user.email.toLowerCase() === 'adel.ahmed@geoinformatics.com' || businessMemberEmails.has(user.email.toLowerCase()) || isLeadershipTaskPeer(actorEmail, user.email)
-      )));
+    const canCreateForAssignees = taskData.assigneeIds.length > 0 && taskData.assigneeIds.every(
+      id => canAssignTeamTask(currentUser, users.find(user => user.id === id))
+    );
     if (!canCreateForAssignees) {
       return { ok: false, message: 'Your approved task route does not include one or more selected employees.' };
     }

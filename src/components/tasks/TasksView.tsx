@@ -1,7 +1,6 @@
-import { isLeadershipTaskPeer } from '../../utils/leadershipTaskAssignment';
+import { canAssignTeamTask } from '../../utils/leadershipTaskAssignment';
 import React, { useEffect, useMemo, useState } from "react";
 import { newestFirst } from '../../utils/newestFirst';
-import { isSystemAccount } from '../../utils/employeeEligibility';
 import {
   AlertTriangle,
   Archive,
@@ -165,25 +164,10 @@ export const TasksView: React.FC<TasksViewProps> = ({
     priority: "medium" as TaskPriority,
   });
 
-  const assignableUsers = useMemo(() => {
-    const email = currentUser.email.toLowerCase();
-    const active = users.filter((user) => user.status === "active" && user.roleId !== "co_founder" && !isSystemAccount(user));
-    if (isSystemAccount(currentUser)) return active;
-    if (email === "m.badawy@geoinformatics.com") {
-      return active.filter((user) => ["badr.ibrahim@geoinformatics.com", "amr.soghayar@geoinformatics.com"].includes(user.email.toLowerCase()));
-    }
-    if (email === "badr.ibrahim@geoinformatics.com") {
-      return active.filter((user) => ["gis", "remote_sensing"].includes(user.departmentId) || isLeadershipTaskPeer(email, user.email));
-    }
-    if (email === "amr.soghayar@geoinformatics.com") {
-      const businessMembers = new Set(["sherif.younes@geoinformatics.com", "abdelrahman.nassar@geoinformatics.com", "ahmed.salah@geoinformatics.com"]);
-      return active.filter((user) => user.departmentId === "administrative" || businessMembers.has(user.email.toLowerCase()) || isLeadershipTaskPeer(email, user.email));
-    }
-    if (email === "sherif.younes@geoinformatics.com") {
-      return active.filter((user) => user.departmentId === "remote_sensing" && user.id !== currentUser.id);
-    }
-    return [];
-  }, [currentUser.email, currentUser.id, users]);
+  const assignableUsers = useMemo(
+    () => users.filter((user) => canAssignTeamTask(currentUser, user)),
+    [currentUser, users],
+  );
   const canAssign = assignableUsers.length > 0;
   const employeeName = (id: string) => {
     const user = users.find((item) => item.id === id);
