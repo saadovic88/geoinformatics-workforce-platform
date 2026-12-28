@@ -1,4 +1,5 @@
 import { requireSupabase } from './supabase';
+import { isStaffCandidate } from '../utils/employeeEligibility';
 
 export type PMStatus = 'planned' | 'active' | 'on_hold' | 'completed';
 export type PMPriority = 'low' | 'medium' | 'high' | 'urgent';
@@ -20,7 +21,7 @@ export type PMProjectInput = Pick<PMProject, 'title' | 'description' | 'status' 
 export async function listPMMembers(): Promise<PMMember[]> {
   const { data, error } = await requireSupabase().rpc('list_pm_room_members');
   if (error) throw error;
-  return data as PMMember[];
+  return ((data ?? []) as PMMember[]).filter(isStaffCandidate);
 }
 
 export async function listPMProjects(): Promise<PMProject[]> {

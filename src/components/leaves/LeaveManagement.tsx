@@ -3,9 +3,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../i18n/LanguageContext';
-import { LeaveType, LeaveRequest } from '../../types';
+import { LeaveType, LeaveRequest, LeaveApprovalStep } from '../../types';
 import { newestFirst } from '../../utils/newestFirst';
-import { isSystemAccount } from '../../utils/employeeEligibility';
+import { isStaffCandidate, isSystemAccount, staffActorName } from '../../utils/employeeEligibility';
 import {
   ShieldCheck,
   Send,
@@ -122,7 +122,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
     void supabase.rpc('list_active_proxy_candidates').then(({ data, error }) => {
       if (!isCurrent) return;
       if (!error && Array.isArray(data)) {
-        setProxyCandidates(data.filter(candidate => !isSystemAccount({id:candidate.id})).map((candidate) => ({
+        setProxyCandidates(data.filter(candidate => candidate.id !== currentUser.id && isStaffCandidate(candidate)).map((candidate) => ({
           id: candidate.id,
           nameEn: candidate.name_en,
           nameAr: candidate.name_ar,
@@ -255,12 +255,18 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
     }
   };
 
+  const approverName = (step: LeaveApprovalStep) => {
+    const approver = users.find(user => user.id === step.approverId);
+    const name = approver && (isRtl ? approver.nameAr : approver.nameEn);
+    return staffActorName(step.approverId, name || step.approverName, isRtl);
+  };
+
   const renderRejectionNotes = (request: LeaveRequest) => {
     const rejections = request.approvalSteps.filter((step) => step.status === 'rejected' && step.notes?.trim());
     if (!rejections.length) return null;
     return <div className="mt-3 space-y-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-start dark:border-rose-900 dark:bg-rose-950/40">
       <p className="text-xs font-bold text-rose-800 dark:text-rose-200">{isRtl ? 'سبب الرفض' : 'Rejection reason'}</p>
-      {rejections.map((step) => { const approver = users.find((user) => user.id === step.approverId); return <div key={step.approverId} className="text-xs leading-5"><p className="font-semibold text-rose-900 dark:text-rose-100">{approver ? (isRtl ? approver.nameAr : approver.nameEn) : step.approverName}</p><p className="whitespace-pre-wrap break-words text-slate-700 dark:text-slate-200">{step.notes}</p></div>; })}
+      {rejections.map((step) => <div key={step.approverId} className="text-xs leading-5"><p className="font-semibold text-rose-900 dark:text-rose-100">{approverName(step)}</p><p className="whitespace-pre-wrap break-words text-slate-700 dark:text-slate-200">{step.notes}</p></div>)}
     </div>;
   };
 
@@ -464,7 +470,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                             {req.approvalSteps.map((s, i) => (
                               <div key={i} className="flex items-center gap-1.5">
                                 <span className="font-medium text-slate-700 truncate max-w-[120px]">
-                                  {users.find((user) => user.id === s.approverId)?.nameEn || s.approverName}:
+                                  {approverName(s)}:
                                 </span>
                                 <span
                                   className={`font-bold ${
@@ -630,7 +636,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
                       {req.approvalSteps.map((step) => (
                         <div key={step.approverId} className={`p-2.5 rounded-xl border ${step.status === 'approved' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : step.status === 'rejected' ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-amber-50/70 border-amber-200 text-amber-800'}`}>
-                          <span className="font-bold block truncate">{users.find((user) => user.id === step.approverId)?.nameEn || step.approverName}</span>
+                          <span className="font-bold block truncate">{approverName(step)}</span>
                           <span className="text-[10px] block mt-0.5">{isRtl ? 'الحالة: ' : 'Status: '}<b>{approvalLabel(step.status)}</b></span>
                           {step.notes && <p className="text-[10px] text-slate-500 italic mt-1">"{step.notes}"</p>}
                         </div>
@@ -660,7 +666,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                           {currentApprovalStep.status !== 'approved' && <button disabled={savingDecision} onClick={() => void actOnLeave(req.id, currentApprovalStep.approverId, 'approved', notes)} className="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shadow-xs disabled:cursor-wait disabled:opacity-60">
                             {savingDecision ? (isRtl ? 'جارٍ حفظ القرار…' : 'Saving decision…') : currentApprovalStep.status === 'rejected'
                               ? (isRtl ? 'إلغاء الرفض والموافقة' : 'Reverse rejection and approve')
-                              : (isRtl ? `اعتماد بصفتي ${users.find((user) => user.id === currentApprovalStep.approverId)?.nameEn || currentApprovalStep.approverName}` : `Approve as ${users.find((user) => user.id === currentApprovalStep.approverId)?.nameEn || currentApprovalStep.approverName}`)}
+                              : (isRtl ? `اعتماد بصفتي ${currentUser.nameAr}` : `Approve as ${currentUser.nameEn}`)}
                           </button>}
                           {currentApprovalStep.status !== 'rejected' && <button disabled={savingDecision} onClick={() => void actOnLeave(req.id, currentApprovalStep.approverId, 'rejected', notes)} className="px-3 py-2 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold text-[11px] disabled:cursor-wait disabled:opacity-60">
                             {currentApprovalStep.status === 'approved' ? (isRtl ? 'سحب الموافقة ورفض' : 'Withdraw approval and reject') : (isRtl ? 'رفض' : 'Reject')}

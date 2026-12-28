@@ -39,3 +39,22 @@ test('generic and legacy cover push payloads resolve to the exact recipient noti
     assert.equal(app.shown().data.actionUrl, 'notification:n');
   }
 });
+
+test('Arabic device alerts replace the exact technical speaker, leaving notes and links untouched', async () => {
+  for (const [notificationId, actionUrl, bodyAr, expected, titleAr] of [
+    ['comment_123', 'task:1', 'الأدمن أضاف تعليقًا على المهمة «الأدمن»: تواصل مع الأدمن', 'إدارة المنصة أضاف تعليقًا على المهمة «الأدمن»: تواصل مع الأدمن'],
+    ['comment_124', 'task:1', 'محمد أضاف تعليقًا على المهمة «الأدمن»: تواصل مع الأدمن', 'محمد أضاف تعليقًا على المهمة «الأدمن»: تواصل مع الأدمن'],
+    ['ceo_activity_2', 'pm_room:2', 'الأدمن · مدير النظام', 'الأدمن · إدارة المنصة'],
+    ['ceo_activity_3', 'notification:3', 'Admin · الأدمن', 'إدارة المنصة · الأدمن'],
+    ['ceo_activity_4', 'tasks_team:4', 'الأدمن · موظف · الأدمن', 'الأدمن · موظف · إدارة المنصة'],
+    ['notif_task_1', 'task:1', 'تم نقل مهمة «الأدمن» إلى مكتملة بواسطة الأدمن. الأولوية: عادية', 'تم نقل مهمة «الأدمن» إلى مكتملة بواسطة إدارة المنصة. الأولوية: عادية', 'تحديث مهمة · مكتملة'],
+    ['other', 'permission:5', 'تواصل مع الأدمن', 'تواصل مع الأدمن'],
+  ]) {
+    const app = harness();
+    let pending = Promise.resolve();
+    app.listeners.push({ data: { json: () => ({ actionUrl, notificationId, bodyAr, titleAr }) }, waitUntil: (p: Promise<void>) => { pending = p; } });
+    await pending;
+    assert.equal(app.shown().body, expected);
+    assert.equal(app.shown().data.actionUrl, actionUrl);
+  }
+});

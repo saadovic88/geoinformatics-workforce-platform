@@ -1,5 +1,6 @@
 import { canAssignTeamTask } from '../../utils/leadershipTaskAssignment';
 import { deliveryDepartment } from '../../utils/departments';
+import { isStaffCandidate, staffActorName } from '../../utils/employeeEligibility';
 import React, { useEffect, useMemo, useState } from "react";
 import { newestFirst } from '../../utils/newestFirst';
 import {
@@ -223,10 +224,11 @@ export const TasksView: React.FC<TasksViewProps> = ({
     [currentUser, users],
   );
   const canAssign = assignableUsers.length > 0;
-  const employeeName = (id: string) => {
+  const employeeName = (id: string, historicalName?: string) => {
     const user = users.find((item) => item.id === id);
     const person = taskPeople[id];
-    return user ? c(user.nameAr, user.nameEn) : person ? c(person.name_ar, person.name_en) : c("عضو فريق", "Team member");
+    const label = user ? c(user.nameAr, user.nameEn) : person ? c(person.name_ar, person.name_en) : historicalName;
+    return staffActorName(id, label || c("عضو فريق", "Team member"), isRtl);
   };
   const canSeeTask = (task: Task) =>
     isFullAccessUser || task.creatorId === currentUser.id || task.assigneeIds.includes(currentUser.id);
@@ -240,7 +242,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
     if (!selectedTaskId || !supabase) return;
     let active = true;
     void supabase.rpc('list_task_activity_people', { task_document_id: selectedTaskId }).then(({ data }) => {
-      if (active && Array.isArray(data)) setTaskPeople(Object.fromEntries(data.map((person) => [person.id, person])));
+      if (active && Array.isArray(data)) {
+        setTaskPeople(Object.fromEntries(data.filter(isStaffCandidate).map((person) => [person.id, person])));
+      }
     });
     return () => { active = false; };
   }, [selectedTaskId]);
@@ -814,7 +818,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                   </span>
                 </div>
                 <span className="hidden truncate text-xs text-slate-600 sm:block">
-                  {task.assigneeIds.map(employeeName).join("، ")}
+                  {task.assigneeIds.map(id => employeeName(id)).join("، ")}
                 </span>
                 <span
                   className={`hidden self-center rounded-md border px-2 py-1 text-center text-[10px] font-bold sm:block ${stageTone[TASK_STAGE_META[task.status].tone]}`}
@@ -1076,7 +1080,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                   {[
                     [
                       c("المكلّفون", "Assignees"),
-                      selectedTask.assigneeIds.map(employeeName).join("، "),
+                      selectedTask.assigneeIds.map(id => employeeName(id)).join("، "),
                     ],
                     [c("تاريخ الاستحقاق", "Due date"), selectedTask.dueDate],
                     [c("تاريخ البداية", "Start date"), selectedTask.startDate],
@@ -1621,7 +1625,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                               )}
                             </p>
                             <p className="mt-1 text-[10px] text-slate-500">
-                              {taskPeople[entry.actorId] || users.some((user) => user.id === entry.actorId) ? employeeName(entry.actorId) : (entry.actorName || employeeName(entry.actorId))} ·{" "}
+                              {employeeName(entry.actorId, entry.actorName)} ·{" "}
                               {new Date(entry.timestamp).toLocaleString(locale)}
                             </p>
                             {entry.note && (
@@ -1652,7 +1656,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                         className="flex items-start justify-between gap-3 p-3 text-xs"
                       >
                         <div>
-                          <b>{taskPeople[entry.userId] || users.some((user) => user.id === entry.userId) ? employeeName(entry.userId) : (selectedTask.stageHistory?.find((stage) => stage.actorId === entry.userId)?.actorName || employeeName(entry.userId))}</b>
+                          <b>{employeeName(entry.userId, selectedTask.stageHistory?.find((stage) => stage.actorId === entry.userId)?.actorName)}</b>
                           <p className="mt-1 text-slate-600">
                             {activityText(entry.action)}
                           </p>

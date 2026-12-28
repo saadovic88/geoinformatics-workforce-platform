@@ -1,5 +1,6 @@
 import { NotificationItem, Task, TaskPriority, TaskStatus, User } from '../types';
 import { COMPANY_TIME_ZONE, companyDate } from './companyDate';
+import { staffActorName } from './employeeEligibility';
 
 export type TaskPeriod = 'week' | 'month' | 'year' | 'all' | 'archive';
 
@@ -117,8 +118,8 @@ export const buildTaskStageNotification = (args: {
     priority: ['blocked', 'needs_revision'].includes(to) || task.priority === 'critical' ? 'high' : 'medium',
     titleEn: `Task update · ${stage.en}`,
     titleAr: `تحديث مهمة · ${stage.ar}`,
-    messageEn: `“${task.title}” in ${task.projectName || 'General work'} moved from ${TASK_STAGE_META[from].en} to ${stage.en} by ${actor.nameEn}. Priority: ${task.priority}. Due: ${task.dueDate}.${noteEn} Next: ${action.en}`,
-    messageAr: `تم نقل مهمة «${task.title}» ضمن ${task.projectName || 'الأعمال العامة'} من ${TASK_STAGE_META[from].ar} إلى ${stage.ar} بواسطة ${actor.nameAr || actor.nameEn}. الأولوية: ${PRIORITY_AR[task.priority]}. الاستحقاق: ${task.dueDate}.${noteAr} الخطوة التالية: ${action.ar}`,
+    messageEn: `“${task.title}” in ${task.projectName || 'General work'} moved from ${TASK_STAGE_META[from].en} to ${stage.en} by ${staffActorName(actor.id, actor.nameEn, false)}. Priority: ${task.priority}. Due: ${task.dueDate}.${noteEn} Next: ${action.en}`,
+    messageAr: `تم نقل مهمة «${task.title}» ضمن ${task.projectName || 'الأعمال العامة'} من ${TASK_STAGE_META[from].ar} إلى ${stage.ar} بواسطة ${staffActorName(actor.id, actor.nameAr || actor.nameEn, true)}. الأولوية: ${PRIORITY_AR[task.priority]}. الاستحقاق: ${task.dueDate}.${noteAr} الخطوة التالية: ${action.ar}`,
     actionUrl: `task:${task.id}`,
   };
 };

@@ -5,15 +5,17 @@ import { RoleId } from '../../types';
 import { Lock, Shield, Check, X, Save } from 'lucide-react';
 import { DEFAULT_PERMISSION_MATRIX } from '../../data/seedData';
 
+type StaffRole = Exclude<RoleId, 'sys_admin'>;
+
 export const RolesPermissionsView: React.FC = () => {
   const { isFullAccessUser } = useAuth();
   const { t, isRtl } = useLanguage();
   const [matrix, setMatrix] = useState(DEFAULT_PERMISSION_MATRIX);
-  const [selectedRole, setSelectedRole] = useState<RoleId>('gis_manager');
+  const [selectedRole, setSelectedRole] = useState<StaffRole>('gis_manager');
   const [savedSuccess, setSavedSuccess] = useState(false);
   const canManage = false;
 
-  const roles: { id: RoleId; nameEn: string; nameAr: string }[] = [
+  const roles: { id: StaffRole; nameEn: string; nameAr: string }[] = [
     { id: 'ceo', nameEn: '1. CEO (Dr. Mohamed Badawy)', nameAr: '1. الرئيس التنفيذي (د. محمد بدوي)' },
     { id: 'co_founder', nameEn: '2. Co-Founder (View-only observers)', nameAr: '2. المؤسسون المشاركون (عرض ومراقبة فقط)' },
     { id: 'admin_manager', nameEn: '3. Administrative Manager (Mr/Amr Elsagher)', nameAr: '3. المدير الإداري (Mr/Amr Elsagher)' },
@@ -26,7 +28,6 @@ export const RolesPermissionsView: React.FC = () => {
     { id: 'rs_specialist', nameEn: '10. Remote Sensing Specialist (Eng. Ahmed Badr El Din)', nameAr: '10. أخصائي استشعار عن بعد (Eng. Ahmed Badr El Din)' },
     { id: 'admin_specialist', nameEn: '11. Administrative Specialist', nameAr: '11. أخصائي إداري' },
     { id: 'hr_officer', nameEn: '12. HR / Attendance Officer', nameAr: '12. مسؤول الموارد البشرية والحضور' },
-    { id: 'sys_admin', nameEn: '13. Admin', nameAr: '13. الأدمن' },
   ];
 
   const modules = [
@@ -112,7 +113,10 @@ export const RolesPermissionsView: React.FC = () => {
       {/* Role Selection Dropdown / Pills */}
       <label className="block max-w-xl text-sm font-semibold text-slate-700 dark:text-slate-300">
         {isRtl ? 'اختر الدور الوظيفي' : 'Select a role'}
-        <select value={selectedRole} onChange={(event) => setSelectedRole(event.target.value as RoleId)} className="mt-2 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:border-slate-600 dark:bg-slate-900 dark:text-white dark:focus:ring-blue-900">
+        <select value={selectedRole} onChange={(event) => {
+          const role = roles.find(item => item.id === event.target.value);
+          if (role) setSelectedRole(role.id);
+        }} className="mt-2 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:border-slate-600 dark:bg-slate-900 dark:text-white dark:focus:ring-blue-900">
           {roles.map((role) => <option key={role.id} value={role.id}>{isRtl ? role.nameAr : role.nameEn}</option>)}
         </select>
       </label>
@@ -145,7 +149,7 @@ export const RolesPermissionsView: React.FC = () => {
               {modules.map((mod) => {
                 // The three named leaders have broad application access. Their
                 // workflow authority remains scoped by the server policies.
-                const isLeaderRole = ['ceo', 'admin_manager', 'tech_manager', 'sys_admin'].includes(selectedRole);
+                const isLeaderRole = ['ceo', 'admin_manager', 'tech_manager'].includes(selectedRole);
                 const roleObj = isLeaderRole ? matrix.admin_manager : (matrix[selectedRole] || {});
                 const modPerms = roleObj[mod.id] || {
                   view: false,

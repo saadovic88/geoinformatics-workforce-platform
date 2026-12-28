@@ -1,3 +1,4 @@
+import { staffActorName } from './employeeEligibility';
 import { attendanceWorksiteLabel } from './attendanceWorksite';
 import { departmentNames } from './departments';
 import { User, AttendanceRecord, LeaveRequest, LeaveBalance, Task, MonthlyKPIRecord, GeofenceZone } from '../types';
@@ -30,25 +31,15 @@ async function loadExporter<T>(load: () => Promise<T>): Promise<T | null> {
 }
 
 /** A real .xlsx export with readable headings, widths, filters and Arabic-safe text. */
-export async function exportToExcel(filename: string, headers: string[], rows: ExportCell[][], sheetName = 'Report', summary?: ExportCell[][]) {
-  const XLSX = await loadExporter(() => import('xlsx'));
-  if (!XLSX) return;
-  const workbook = XLSX.utils.book_new();
-  if (summary) {
-    const overview = XLSX.utils.aoa_to_sheet(summary);
-    overview['!cols'] = [{ wch: 28 }, { wch: 45 }];
-    overview['!views'] = [{ rightToLeft: true }];
-    XLSX.utils.book_append_sheet(workbook, overview, 'ملخص الشهر');
+export async function exportToExcel(filename: string, headers: string[], rows: ExportCell[][], sheetName = 'Report', formats?: (string | undefined)[]) {
+  const exporter = await loadExporter(() => import('./monthlyWorkbook'));
+  if (!exporter) return;
+  try { await exporter.downloadTable(filename, headers, rows, sheetName, formats); }
+  catch {
+    window.alert(document.documentElement.lang === 'ar'
+      ? 'تعذّر إنشاء ملف Excel. حاول مرة أخرى.'
+      : 'Could not create the Excel file. Please try again.');
   }
-  const sheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
-  sheet['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { c: 0, r: 0 }, e: { c: Math.max(0, headers.length - 1), r: rows.length } }) };
-  sheet['!cols'] = headers.map((header, index) => ({
-    wch: Math.min(42, Math.max(13, header.length + 3, ...rows.slice(0, 250).map((row) => String(row[index] ?? '').length + 2))),
-  }));
-  sheet['!views'] = [{ rightToLeft: true, state: 'frozen', ySplit: 1 }];
-  XLSX.utils.book_append_sheet(workbook, sheet, sheetName.slice(0, 31));
-  const bytes = XLSX.write(workbook, { type: 'array', bookType: 'xlsx', compression: true });
-  downloadBlob(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${filename}.xlsx`);
 }
 
 const cleanFilePart = (value: string) => value.replace(/[^a-z0-9_-]+/gi, '_').replace(/^_+|_+$/g, '') || 'employee';
@@ -92,7 +83,7 @@ export async function exportIndividualEmployeeDossierWord(
         ...section('Leave requests | طلبات الإجازات', detailTable(['Type', 'From', 'To', 'Duration', 'Status', 'Reason'], leaves.map((leave) => [leave.leaveType, leave.startDate, leave.endDate, `${leave.durationUnits} ${leave.unit}`, leave.status, leave.reason]))),
         ...section('Tasks | المهام', detailTable(['Project', 'Task', 'Start', 'Due', 'Status', 'Progress', 'Hours'], tasks.map((task) => [task.projectName, task.title, task.startDate, task.dueDate, task.status, `${task.progressPercent}%`, `${task.actualHours} / ${task.estimatedHours}`]))),
         ...section('Attendance | الحضور والانصراف', detailTable(['Date', 'In', 'Out', 'Hours', 'Overtime', 'Late min', 'Status', 'Employee note', ...(zones ? ['Attendance location | موقع الحضور'] : [])], attendance.map((record) => [record.date, record.checkInTime, record.checkOutTime || '—', record.netWorkedHours, record.overtimeHours, record.lateMinutes, record.status, record.employeeNote || '—', ...(zones ? [attendanceWorksiteLabel(record, zones)] : [])]))),
-        ...section('KPI evaluations | تقييمات الأداء', detailTable(['Period', 'Attendance', 'Work', 'Behavior', 'Development', 'Total', 'Reviewer'], evaluations.map((item) => [`${item.month}/${item.year}`, item.attendanceScore.scoreOutOfWeight, item.workScore.scoreOutOfWeight, item.behaviorScore.scoreOutOfWeight, item.selfDevScore.scoreOutOfWeight, `${item.totalScore}%`, item.reviewedBy || '—']))),
+        ...section('KPI evaluations | تقييمات الأداء', detailTable(['Period', 'Attendance', 'Work', 'Behavior', 'Development', 'Total', 'Reviewer'], evaluations.map((item) => [`${item.month}/${item.year}`, item.attendanceScore.scoreOutOfWeight, item.workScore.scoreOutOfWeight, item.behaviorScore.scoreOutOfWeight, item.selfDevScore.scoreOutOfWeight, `${item.totalScore}%`, staffActorName(item.evaluatorId, item.reviewedBy || '—', false)]))),
       ],
     }],
   });

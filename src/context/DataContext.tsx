@@ -25,6 +25,8 @@ import {
 } from '../data/seedData';
 import { evaluateGeofence, calculateHaversineDistanceMeters, getCurrentCoordinates } from '../utils/geoUtils';
 import { notificationActionUrl } from '../utils/notificationTarget';
+import { staffActorName } from '../utils/employeeEligibility';
+import { notificationForDisplay } from '../utils/notificationPresentation';
 import { canSubmitOwnLeave, getLeaveApprovers, leaveRequestAction, leaveDecisionStatus } from '../utils/leavePolicy';
 import { buildTaskStageNotification, canTransitionTask, TASK_STAGE_META } from '../utils/taskWorkflow';
 import { useAuth } from './AuthContext';
@@ -1316,7 +1318,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         userId: uid,
         titleEn: 'New task assigned · Awaiting start',
         titleAr: 'مهمة جديدة · بانتظار البدء',
-        messageEn: `${currentUser.nameEn} assigned you “${taskData.title}” in ${taskData.projectName || 'General work'}. Priority: ${taskData.priority}. Due: ${taskData.dueDate}. Next: open the task and start work.`,
+        messageEn: `${staffActorName(currentUser.id, currentUser.nameEn, false)} assigned you “${taskData.title}” in ${taskData.projectName || 'General work'}. Priority: ${taskData.priority}. Due: ${taskData.dueDate}. Next: open the task and start work.`,
         messageAr: `تم تكليفك بمهمة «${taskData.title}» ضمن ${taskData.projectName || 'الأعمال العامة'}. الأولوية: ${taskData.priority}. تاريخ الاستحقاق: ${taskData.dueDate}. الخطوة التالية: افتح المهمة وابدأ العمل.`,
         type: 'task',
         priority: taskData.priority === 'critical' || taskData.priority === 'high' ? 'high' : 'medium',
@@ -1714,6 +1716,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   // Notifications
+  // Preserve the original documents for read receipts and cloud synchronization.
+  const visibleNotifications = useMemo(() => notifications.map(notificationForDisplay), [notifications]);
   const markNotificationRead = (id: string) => {
     setNotifications((prev) => prev.map((n) => (n.id === id && (n.userId === currentUser.id || n.userId === 'all') ? { ...n, isRead: true } : n)));
   };
@@ -1764,7 +1768,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         reviewTask,
         kpiRecords,
         updateKPIRecord,
-        notifications,
+        notifications: visibleNotifications,
         markNotificationRead,
         markAllNotificationsRead,
         auditLogs,

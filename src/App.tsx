@@ -209,9 +209,9 @@ const MainAppContent: React.FC = () => {
       case 'kpi_reports':
         return <KPIDashboard key={`${activePage}-${notificationAction?.sequence || 0}`} initialMode="reports" initialRecordId={notificationTarget?.itemId} />;
       case 'reports_center':
-        return <ReportsCenter key={activePage} />;
+        return <ReportsCenter key={activePage} assistantDockRef={setAssistantDock} />;
       case 'audit_logs':
-        return <ReportsCenter key={activePage} initialReport="audit" />;
+        return <ReportsCenter key={activePage} initialReport="audit" assistantDockRef={setAssistantDock} />;
       case 'roles_matrix':
         return <RolesPermissionsView />;
       case 'company_settings':

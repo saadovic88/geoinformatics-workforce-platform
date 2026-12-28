@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { staffActorName } from '../../utils/employeeEligibility';
 import {
   X,
   FileSpreadsheet,
@@ -114,7 +115,8 @@ export const QuarterlyReviewExportModal: React.FC<QuarterlyReviewExportModalProp
   const handleDownloadPdf = () => {
     setIsExportingPdf(true);
     try {
-      exportQuarterlyPDF(quarterlyData, currentUser.nameEn, isRtl);
+      // This PDF uses an English-only Helvetica header in both interface languages.
+      exportQuarterlyPDF(quarterlyData, staffActorName(currentUser.id, currentUser.nameEn, false), isRtl);
     } finally {
       setTimeout(() => setIsExportingPdf(false), 800);
     }

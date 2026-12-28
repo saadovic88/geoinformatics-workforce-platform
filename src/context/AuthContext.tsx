@@ -128,6 +128,9 @@ const hydrateAvatar = async (profile: ProfileRow, departments: ReturnType<typeof
   return { ...user, avatarUrl: result.url };
 };
 
+const hydrateStaffDirectory = (rows: ProfileRow[] | null, departments: ReturnType<typeof reportingDirectory>) =>
+  Promise.all((rows ?? []).filter(row => !isSystemAccount(row)).map(row => hydrateAvatar(row, departments)));
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [users, setUsers] = useState<User[]>(() => {
     if (supabase) return [];
@@ -169,8 +172,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [pendingLogoutSummary, setPendingLogoutSummary] = useState(false);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [welcomeUser, setWelcomeUser] = useState<User | null>(null);
-  // Company-wide access is deliberately limited to the three named leaders.
-  // A technical system administrator does not automatically receive HR/KPI data.
+  // Keep authorization independent of inclusion in the staff directory.
   const isFullAccessUser = FULL_ACCESS_EMAILS.has(currentUser?.email?.toLowerCase());
 
   useEffect(() => {
@@ -189,7 +191,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (profile.status !== 'active') { await client.auth.signOut(); return; }
       const [hydratedProfile, hydratedDirectory] = await Promise.all([
         hydrateAvatar(profile as ProfileRow, departments),
-        Promise.all((directory || []).map((row) => hydrateAvatar(row as ProfileRow, departments))),
+        hydrateStaffDirectory(directory, departments),
       ]);
       if (!alive) return;
       setCurrentUserState(hydratedProfile);
@@ -244,7 +246,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!profile || profile.status !== 'active') { await supabase.auth.signOut(); return false; }
       const [mapped, hydratedDirectory] = await Promise.all([
         hydrateAvatar(profile as ProfileRow, departments),
-        Promise.all((directory || []).map((row) => hydrateAvatar(row as ProfileRow, departments))),
+        hydrateStaffDirectory(directory, departments),
       ]);
       setCurrentUser(mapped);
       setUsers(hydratedDirectory);

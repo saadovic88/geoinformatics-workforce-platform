@@ -182,7 +182,7 @@ export const translations = {
     secondaryZone: 'Alexandria Coastal GIS Branch',
 
     // Roles & Matrix
-    roleMatrixTitle: 'Role-Based Access Control Matrix (13 Roles)',
+    roleMatrixTitle: 'Roles and Permissions',
     viewPerm: 'View',
     createPerm: 'Create',
     editPerm: 'Edit',
@@ -426,7 +426,7 @@ export const translations = {
     secondaryZone: 'فرع الإسكندرية الميداني الساحلي',
 
     // Roles & Matrix
-    roleMatrixTitle: 'مصفوفة التحكم في الأدوار والصلاحيات (13 دور وظيفي)',
+    roleMatrixTitle: 'الأدوار والصلاحيات',
     viewPerm: 'عرض',
     createPerm: 'إضافة',
     editPerm: 'تعديل',

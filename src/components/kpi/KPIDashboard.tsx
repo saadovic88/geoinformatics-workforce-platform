@@ -1,5 +1,6 @@
 import { useCompanyDate } from '../../hooks/useCompanyDate';
 import { publishedMonthlyScores, meanScore } from '../../utils/kpiSummary';
+import { staffActorName } from '../../utils/employeeEligibility';
 import { toCompanyCalendarDate } from '../../utils/taskWorkflow';
 import React, { useMemo, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
@@ -433,7 +434,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
                 .map(item => item.managerNotes?.trim()).filter(Boolean))];
               return <div key={review.id} className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
                 <div className="flex justify-between gap-2 font-bold">
-                  <span>{review.reviewedBy || (isRtl ? 'تقييم منشور' : 'Published review')}</span>
+                  <span>{staffActorName(review.evaluatorId, review.reviewedBy || (isRtl ? 'تقييم منشور' : 'Published review'), isRtl)}</span>
                   <bdi>{formatScore(review.totalScore)}</bdi>
                 </div>
                 {notes.map(note => <p key={note} className="mt-2 whitespace-pre-wrap break-words">{note}</p>)}

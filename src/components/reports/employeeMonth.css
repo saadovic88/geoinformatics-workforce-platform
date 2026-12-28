@@ -1,0 +1,67 @@
+/* Inside the employee statement use the available panel width, including on tablets with a sidebar. */
+.employee-statement { container-type: inline-size; }
+.employee-statement table {
+  width: 100%;
+  font-size: .8rem;
+  line-height: 1.45;
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+}
+.employee-statement :is(th,td) { padding: .65rem .75rem; text-align: start; }
+.employee-statement td { vertical-align: top; }
+.employee-statement th { font-size: .75rem; }
+.employee-statement time { white-space: nowrap; }
+.employee-statement .statement-list { max-height: 25rem; overflow: auto; }
+@media screen {
+  @container (width < 48rem) {
+    .employee-statement .statement-list { max-height: 29rem; }
+    .employee-statement :is(table,tbody) { display: block; }
+    .employee-statement thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .employee-statement tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem .4rem; padding: .875rem; }
+    .employee-statement td { padding: 0; overflow-wrap: anywhere; }
+    .employee-statement td::before { content: attr(data-label); display: block; font-size: .7rem; font-weight: 500; margin-bottom: .2rem; color: #50647b; }
+    html.dark .employee-statement td::before { color: #b8cadb; }
+    .employee-statement .line { grid-column: 1 / -1; }
+    .employee-statement .pair { grid-column: span 2; }
+  }
+  @container (width < 19rem) {
+    .employee-statement tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .employee-statement tr.statement-filtered { display: none; }
+}
+@media print {
+  @page employee-statement { size: A4 portrait; margin: 14mm 12mm; background: #fff; }
+  /* Override ThemeContext's inline color scheme so Chromium prints white page margins. */
+  html:has(.employee-statement) { page: employee-statement; color-scheme: only light !important; }
+  :is(html, body, #root, .platform-shell, .platform-shell div, main):has(.employee-statement),
+  .employee-statement, .employee-statement * {
+    background: #fff !important;
+    color: #152b40 !important;
+    border-color: #d6e0e8 !important;
+    box-shadow: none !important;
+  }
+  /* Flatten the app shell so the individual statement can flow over multiple pages. */
+  .platform-shell:has(.employee-statement),
+  .platform-shell > div:has(.employee-statement),
+  main:has(.employee-statement),
+  .platform-view:has(.employee-statement) {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    animation: none !important;
+  }
+  .platform-shell:has(.employee-statement) .platform-topbar,
+  .platform-view > div:has(.employee-statement) > :not(:has(.employee-statement)) { display: none !important; }
+  .platform-view > div > div:has(> .employee-statement) { padding: 0; border: 0; }
+  .employee-statement .statement-list { max-height: none; overflow: visible; }
+  .employee-statement :is(section, .statement-list) { display: block !important; }
+  .employee-statement section > :is(h4, p) { break-after: avoid; }
+  .employee-statement thead { position: static; display: table-header-group; }
+  .employee-statement :is(tr, thead, dl) { break-inside: avoid; }
+  .employee-statement :is(th,td) { padding: .3rem; font-size: 9pt; }
+  .employee-statement thead th { border-bottom: .6pt solid #d6e0e8; }
+  .employee-statement .statement-heading th { padding: 6pt 4pt; border-top: 1.5pt solid #2e6186 !important; }
+  .employee-statement .statement-heading span { font-size: 11pt; }
+  .employee-statement .statement-heading bdi { font-weight: 500; font-variant-numeric: tabular-nums; }
+  .employee-statement .statement-heading strong { color: #2e6186 !important; font-size: 8pt; letter-spacing: .08em; }
+}

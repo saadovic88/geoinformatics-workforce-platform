@@ -225,12 +225,12 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ assistan
                   </span>}
                 </span>
                 <span className="w-14 shrink-0 text-center @[38rem]:w-20">
-                  {dept.trackedCount > 0 ? <>
-                    <span dir="ltr" className="block text-sm font-semibold text-slate-800 tabular-nums">{dept.checkedIn} / {dept.trackedCount}</span>
-                    <span className="mt-1.5 block h-1 overflow-hidden rounded-sm bg-slate-100">
-                      <span className="dashboard-share block h-full rounded-sm bg-teal-600 dark:bg-teal-400" style={{ width: `${dept.checkedIn / dept.trackedCount * 100}%` }} />
+                  {dept.trackedCount > 0 ? (
+                    <span role="img" aria-label={tr(`سجّل الحضور اليوم ${dept.checkedIn} من أصل ${dept.trackedCount}`, `${dept.checkedIn} of ${dept.trackedCount} scheduled staff checked in today`)}
+                      className="block h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+                      <span className="dashboard-share block h-full rounded-full bg-teal-600 dark:bg-teal-400" style={{ width: `${dept.checkedIn / dept.trackedCount * 100}%` }} />
                     </span>
-                  </> : <span className="text-xs text-slate-600">{tr('غير مجدول', 'Off schedule')}</span>}
+                  ) : <span className="text-xs text-slate-600">{tr('غير مجدول', 'Off schedule')}</span>}
                 </span>
                 {latestKpi.size > 0 && <span className="w-14 shrink-0 text-center text-sm font-bold text-blue-700 tabular-nums @[38rem]:w-20">
                   {dept.average === null ? <span className="font-normal text-slate-500" title={tr('لا توجد تقييمات منشورة', 'No published scores')}>—</span> : <bdi dir="ltr">{dept.average.toFixed(1)}%</bdi>}
@@ -240,7 +240,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ assistan
             ))}
           </div>
           {departments.length > 0 && <div className="space-y-1 border-t border-slate-100 px-4 py-3 text-xs leading-relaxed text-slate-600 dark:border-slate-700 sm:px-5">
-            <p>{tr('عدد من سجّلوا الحضور من إجمالي المقرّر حضورهم اليوم.', 'Check-ins are shown out of staff scheduled today.')}</p>
+            <p>{tr('يوضّح الشريط نسبة من سجّلوا الحضور من إجمالي المقرّر حضورهم اليوم.', 'Each bar shows the share of scheduled staff who checked in today.')}</p>
             {latestKpi.size > 0 && <p>{tr('المتوسط يشمل آخر شهر له تقييم منشور لكل موظف.', 'Average KPI uses each employee’s latest published month.')}</p>}
           </div>}
         </section>
