@@ -3,6 +3,7 @@ import { User, RoleId } from '../types';
 import { INITIAL_USERS, DEFAULT_PERMISSION_MATRIX } from '../data/seedData';
 import { supabase } from '../lib/supabase';
 import { isSystemAccount } from '../utils/employeeEligibility';
+import { reportingDirectory } from '../utils/departments';
 
 interface AuthContextType {
   currentUser: User;
@@ -107,8 +108,20 @@ const getAvatarObjectUrl = async (path: string): Promise<{ url: string; error?: 
   return { url: URL.createObjectURL(data) };
 };
 
-const hydrateAvatar = async (profile: ProfileRow): Promise<User> => {
+async function loadReportingDirectory(client: NonNullable<typeof supabase>) {
+  try {
+    const { data, error, count } = await client.from('employee_operational_departments')
+      .select('employee_id, department_key, is_primary', { count: 'exact' });
+    if (!error && data && (count == null || count === data.length)) return reportingDirectory(data);
+  } catch {
+    // An older deployment may not yet expose the operational directory.
+  }
+  return reportingDirectory([]);
+}
+
+const hydrateAvatar = async (profile: ProfileRow, departments: ReturnType<typeof reportingDirectory>): Promise<User> => {
   const user = fromProfile(profile);
+  user.reportingDepartments = departments.get(user.id);
   if (!supabase || !isStoredAvatarPath(user.avatarUrl)) return user;
   const result = await getAvatarObjectUrl(user.avatarUrl);
   if (result.error) console.warn('Unable to load private avatar:', result.error);
@@ -167,15 +180,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const loadSession = async () => {
       const { data: { session } } = await client.auth.getSession();
       if (!session || !alive) return;
-      const [{ data: profile }, { data: directory }] = await Promise.all([
+      const [{ data: profile }, { data: directory }, departments] = await Promise.all([
         client.from('profiles').select('*').eq('id', session.user.id).single(),
         client.from('profiles').select('*').order('name_en'),
+        loadReportingDirectory(client),
       ]);
       if (!alive || !profile) return;
       if (profile.status !== 'active') { await client.auth.signOut(); return; }
       const [hydratedProfile, hydratedDirectory] = await Promise.all([
-        hydrateAvatar(profile as ProfileRow),
-        Promise.all((directory || []).map((row) => hydrateAvatar(row as ProfileRow))),
+        hydrateAvatar(profile as ProfileRow, departments),
+        Promise.all((directory || []).map((row) => hydrateAvatar(row as ProfileRow, departments))),
       ]);
       if (!alive) return;
       setCurrentUserState(hydratedProfile);
@@ -222,14 +236,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const email = resolvedEmail;
       const { data, error } = await supabase.auth.signInWithPassword({ email, password: pass });
       if (error || !data.user) return false;
-      const [{ data: profile }, { data: directory }] = await Promise.all([
+      const [{ data: profile }, { data: directory }, departments] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', data.user.id).single(),
         supabase.from('profiles').select('*').order('name_en'),
+        loadReportingDirectory(supabase),
       ]);
       if (!profile || profile.status !== 'active') { await supabase.auth.signOut(); return false; }
       const [mapped, hydratedDirectory] = await Promise.all([
-        hydrateAvatar(profile as ProfileRow),
-        Promise.all((directory || []).map((row) => hydrateAvatar(row as ProfileRow))),
+        hydrateAvatar(profile as ProfileRow, departments),
+        Promise.all((directory || []).map((row) => hydrateAvatar(row as ProfileRow, departments))),
       ]);
       setCurrentUser(mapped);
       setUsers(hydratedDirectory);

@@ -198,14 +198,15 @@ export const translations = {
     noNotifications: 'No unread notifications at this time',
 
     // Departments
-    dept_executive: 'Executive Leadership',
-    dept_management: 'Operations & Management',
-    dept_gis: 'GIS & Geomatics Department',
-    dept_remote_sensing: 'Remote Sensing & Earth Observation',
-    dept_training: 'Training & Academic Affairs',
-    dept_technical: 'Technical & Systems Architecture',
-    dept_administrative: 'Administration & HR',
-    dept_hr: 'Human Resources & Workforce',
+    dept_executive: 'Executive Management',
+    dept_business: 'Business Development',
+    dept_management: 'Operations',
+    dept_gis: 'Geographic Information Systems',
+    dept_remote_sensing: 'Remote Sensing',
+    dept_training: 'Training',
+    dept_technical: 'Technology',
+    dept_administrative: 'Administration',
+    dept_hr: 'Human Resources',
 
     // Task Statuses & Priorities
     status_not_started: 'Not Started',
@@ -291,7 +292,7 @@ export const translations = {
     navMyTasks: 'مهامي المكلف بها',
     navTeamTasks: 'مهام الفريق',
     navKanban: 'لوحة المهام',
-    navTaskInsights: 'تحليلات أداء المهام (Insights)',
+    navTaskInsights: 'تحليلات أداء المهام',
     navLeaves: 'الإجازات والأذونات',
     navLeaveBalances: 'أرصدة الإجازات',
     navLeaveRequests: 'طلبات الإجازة',
@@ -441,14 +442,15 @@ export const translations = {
     noNotifications: 'لا توجد إشعارات جديدة حالياً',
 
     // Departments
-    dept_executive: 'الإدارة التنفيذية العليا',
-    dept_management: 'إدارة العمليات والمشاريع',
-    dept_gis: 'قسم نظم المعلومات الجغرافية GIS',
-    dept_remote_sensing: 'قسم الاستشعار عن بعد وعلوم الفضاء',
-    dept_training: 'قسم التدريب الأكاديمي والتأهيل',
-    dept_technical: 'قسم البنية التقنية وهندسة الأنظمة',
-    dept_administrative: 'الشؤون الإدارية العامة',
-    dept_hr: 'الموارد البشرية وشؤون الموظفين',
+    dept_executive: 'الإدارة التنفيذية',
+    dept_business: 'تطوير الأعمال',
+    dept_management: 'العمليات',
+    dept_gis: 'نظم المعلومات الجغرافية',
+    dept_remote_sensing: 'الاستشعار عن بُعد',
+    dept_training: 'التدريب',
+    dept_technical: 'التقنية',
+    dept_administrative: 'الشؤون الإدارية',
+    dept_hr: 'الموارد البشرية',
 
     // Task Statuses & Priorities
     status_not_started: 'لم تبدأ بعد',

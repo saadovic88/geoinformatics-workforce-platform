@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../i18n/LanguageContext';
 import {
@@ -25,12 +25,9 @@ import {
   Building,
   FileUser,
   Globe,
-  Sun,
-  Moon,
   X,
   ChevronDown,
 } from 'lucide-react';
-import { useTheme } from '../../context/ThemeContext';
 import { CompanyLogo } from '../common/CompanyLogo';
 import { UserAvatar } from '../common/UserAvatar';
 import type { accountNavigation } from '../../utils/accountNavigation';
@@ -82,6 +79,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const { t, isRtl, language, setLanguage } = useLanguage();
 
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!isOpenMobile) return;
+    const opener = document.getElementById('platform-nav-toggle');
+    closeButton.current?.focus({ preventScroll: true });
+    return () => opener?.focus({ preventScroll: true });
+  }, [isOpenMobile]);
 
   const navGroups = [
     {
@@ -157,11 +161,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {isOpenMobile && (
         <div
           onClick={onCloseMobile}
-          className="fixed inset-0 bg-slate-950/55 backdrop-blur-sm z-40 lg:hidden"
+          className="platform-nav-shade fixed inset-0 bg-slate-950/55 z-[49] lg:hidden"
         />
       )}
 
       <aside
+        id="platform-navigation"
+        data-open={!!isOpenMobile}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && isOpenMobile) onCloseMobile?.();
+        }}
         className={`platform-sidebar fixed top-0 bottom-0 ${
           isRtl ? 'right-0' : 'left-0'
         } z-50 w-[min(22rem,calc(100vw-1rem))] bg-slate-900 text-slate-300 flex flex-col shadow-2xl transition-transform duration-300 ease-out border-slate-800 lg:w-64 lg:shadow-none ${
@@ -174,9 +183,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="platform-sidebar-brand min-h-16 p-4 border-b border-slate-800 flex items-center justify-between">
           <CompanyLogo size="sm" showText={true} textClassName="text-white [&_span.font-black]:text-white [&_span.text-blue-600]:text-blue-400" />
           {isOpenMobile && (
-            <button onClick={onCloseMobile} className="grid h-11 w-11 place-items-center rounded-xl text-[0px] text-slate-300 hover:bg-slate-800 hover:text-white focus:outline-none focus:ring-2 focus:ring-blue-400 lg:hidden" aria-label={isRtl ? 'إغلاق القائمة' : 'Close navigation'}>
+            <button ref={closeButton} onClick={onCloseMobile} className="grid h-11 w-11 place-items-center rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white focus:outline-none focus:ring-2 focus:ring-blue-400 lg:hidden" aria-label={isRtl ? 'إغلاق القائمة' : 'Close navigation'}>
               <X className="h-5 w-5" />
-              ✕
             </button>
           )}
         </div>
@@ -194,33 +202,38 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   type="button"
                   onClick={() => setExpandedGroups((previous) => ({ ...previous, [group.titleEn]: !isExpanded }))}
                   aria-expanded={isExpanded}
+                  aria-controls={`platform-nav-group-${idx}`}
                   className="w-full min-h-9 px-3 text-[11px] font-bold text-slate-400 tracking-wide mb-1 flex items-center justify-between rounded-lg hover:bg-slate-800 hover:text-slate-200 transition focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-inset"
                 >
                   <span>{isRtl ? group.titleAr : group.titleEn}</span>
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isExpanded ? '' : '-rotate-90'}`} />
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isExpanded ? '' : isRtl ? 'rotate-90' : '-rotate-90'}`} />
                 </button>
-                {isExpanded && visibleItems.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = activePage === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      aria-current={isActive ? 'page' : undefined}
-                      onClick={() => {
-                        onSelectPage(item.id);
-                        if (onCloseMobile) onCloseMobile();
-                      }}
-                      className={`platform-nav-item min-h-11 w-full flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium transition duration-150 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-inset ${
-                        isActive
-                          ? 'bg-blue-600 text-white shadow-sm ring-1 ring-blue-400/70 font-semibold'
-                          : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                      }`}
-                    >
-                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                      <span className="truncate">{item.label}</span>
-                    </button>
-                  );
-                })}
+                <div id={`platform-nav-group-${idx}`} className="platform-nav-fold" inert={!isExpanded}>
+                  <div className="min-h-0 space-y-1 overflow-hidden">
+                    {visibleItems.map((item) => {
+                      const Icon = item.icon;
+                      const isActive = activePage === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          aria-current={isActive ? 'page' : undefined}
+                          onClick={() => {
+                            onSelectPage(item.id);
+                            onCloseMobile?.();
+                          }}
+                          className={`platform-nav-item min-h-11 w-full flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium transition duration-150 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-inset ${
+                            isActive
+                              ? 'bg-blue-600 text-white shadow-sm ring-1 ring-blue-400/70 font-semibold'
+                              : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                          }`}
+                        >
+                          <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                          <span className="truncate">{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             );
           })}

@@ -760,36 +760,13 @@ html.dark #root > main:not(.platform-shell):not(.login-shell) button.text-blue-7
 .platform-shell > div.flex-1 { background-color: #f3f7fc; }
 .platform-view :is(section, article, div).bg-white:is(.rounded-xl, .rounded-2xl, .rounded-3xl) { box-shadow: var(--workspace-surface-shadow); }
 .platform-view :is(h1, h2, h3) { text-wrap: balance; }
-.platform-view :is(input, select, textarea) { transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease; }
-.platform-view :is(input, select, textarea):focus-visible { box-shadow: 0 0 0 3px rgb(37 99 235 / .15); }
-.platform-view :is(button, a) { transition-property: color, background-color, border-color, box-shadow, transform; transition-duration: .18s; transition-timing-function: ease; }
-.platform-view :is(button, a):active:not(:disabled) { transform: scale(.985); }
-.platform-nav-item { transition: background-color .18s ease, color .18s ease, box-shadow .18s ease; }
+.platform-view :is(input, select, textarea):focus-visible { box-shadow: 0 0 0 3px rgb(46 97 134 / .15); }
 .platform-nav-item:not([aria-current="page"]):hover { background-color: rgb(96 165 250 / .12); }
 html.dark .platform-shell { --workspace-surface-shadow: 0 1px 2px rgb(0 0 0 / .15), 0 12px 30px rgb(0 8 20 / .14); }
 html.dark .platform-shell > div.flex-1 { background-color: var(--console-canvas); }
 html.dark .platform-view :is(input, select, textarea):focus-visible { box-shadow: 0 0 0 3px rgb(56 189 248 / .18); }
-@media (prefers-reduced-motion: no-preference) {
-  .platform-view { animation: workspace-enter .32s cubic-bezier(.22, 1, .36, 1); }
-  .platform-view::before {
-    content: ''; position: absolute; inset-inline: 0; top: -10px; height: 2px;
-    background: linear-gradient(90deg, transparent, #2e6186, #94bfd6, transparent);
-    border-radius: 2px; pointer-events: none; transform-origin: center;
-    animation: workspace-route-accent .55s cubic-bezier(.22, 1, .36, 1) both;
-  }
-  @keyframes workspace-enter { from { opacity: .28; } to { opacity: 1; } }
-  @keyframes workspace-route-accent {
-    0% { transform: scaleX(.12); opacity: 0; }
-    30% { opacity: .85; }
-    100% { transform: scaleX(1); opacity: 0; }
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .platform-view, .platform-view :is(button, a, input, select, textarea), .platform-nav-item { animation: none; transition-duration: 0s; }
-  .platform-view :is(button, a):active:not(:disabled) { transform: none; }
-}
 .platform-shell main :is(button, a, input, select, textarea):focus-visible {
-  outline: 2px solid #2563eb; outline-offset: 2px;
+  outline: 2px solid var(--workspace-accent); outline-offset: 2px;
 }
 html.dark .platform-shell main { scrollbar-color: #51657d transparent; }
 
@@ -870,12 +847,115 @@ html.dark .platform-shell main :is(button, a, input, select, textarea):focus-vis
   outline-color: #67d9f3;
 }
 @media (max-width: 639px) {
-  .platform-topbar { min-height: 3.875rem; padding-inline: .75rem; }
+  .platform-topbar { min-height: 3.875rem; padding-inline: clamp(.5rem, 50vw - 9.5rem, .75rem); }
   .platform-sidebar-brand { padding-top: max(1rem, env(safe-area-inset-top)); }
   .platform-sidebar-nav { padding-bottom: max(1.25rem, env(safe-area-inset-bottom)); }
 }
+
+/* Workspace interactions. Keep the shell, view and scroll areas untransformed
+   so fixed dialogs, maps and sticky headers keep their viewport coordinates. */
+.platform-shell {
+  --motion-settle: cubic-bezier(.2, .8, .25, 1);
+  --motion-edge: #5087ab;
+  --motion-tint: #e8f1f8;
+}
+html.dark .platform-shell { --motion-edge: #74c9ed; --motion-tint: #173c58; }
+.platform-nav-fold { display: grid; grid-template-rows: 1fr; }
+.platform-nav-fold[inert] { grid-template-rows: 0fr; }
+.platform-topbar button[aria-expanded="true"] { background-color: var(--motion-tint); color: var(--motion-edge); }
+.platform-popover button:focus-visible { outline: 2px solid var(--motion-edge); outline-offset: -2px; }
+.platform-loading::before {
+  content: ''; height: 1.125rem; width: 1.125rem; border-radius: 50%;
+  border: 2px solid var(--motion-tint); border-inline-start-color: var(--motion-edge);
+}
+.platform-view table { --row-accent: inset 3px 0 var(--motion-edge); }
+.platform-view table:dir(rtl) { --row-accent: inset -3px 0 var(--motion-edge); }
+.platform-view table tbody tr:focus-within > td:first-child { box-shadow: var(--row-accent); }
+@media (width < 64rem) {
+  .platform-sidebar[data-open="false"] { visibility: hidden; pointer-events: none; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .platform-view :is(input, select, textarea):enabled:hover:not(:focus, [readonly], [aria-invalid="true"]) {
+    border-color: var(--motion-edge);
+  }
+  .platform-view table tbody tr:hover > td:first-child { box-shadow: var(--row-accent); }
+  .platform-view button:is(.rounded-xl, .rounded-2xl, .rounded-3xl).border:enabled:hover {
+    box-shadow: 0 3px 12px rgb(12 56 83 / .12);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Crossfade a routed surface once on mount, including lazy destinations.
+     Only the title moves. Long tables do not have individual entry effects. */
+  .platform-view > :where(div, section, article):not(.fixed, .platform-loading) {
+    animation: workspace-enter .24s var(--motion-settle);
+  }
+  .platform-view h1 { animation: workspace-heading .32s var(--motion-settle); }
+  .platform-view::before {
+    content: ''; position: absolute; inset-inline: 0; top: -10px; height: 2px;
+    background: linear-gradient(90deg, var(--motion-edge), #92cfe1, var(--motion-edge));
+    pointer-events: none; transform-origin: left; border-radius: 2px; opacity: 0;
+    animation: workspace-route-accent .44s var(--motion-settle);
+  }
+  .platform-view:dir(rtl)::before { transform-origin: right; }
+  .platform-loading { animation: workspace-enter .2s ease .1s backwards; }
+  .platform-loading::before { animation: spin .8s linear infinite; }
+  .platform-view :is(.fixed.inset-0 > [aria-modal="true"], .fixed.inset-0 > .bg-white.rounded-2xl, dialog[open]) {
+    animation: workspace-panel .23s var(--motion-settle);
+  }
+  .platform-nav-shade, .platform-shell dialog[open]::backdrop { animation: workspace-enter .17s ease; }
+  .platform-popover {
+    transform-origin: top right;
+    animation: workspace-popover .19s var(--motion-settle);
+  }
+  .platform-popover:dir(rtl) { transform-origin: top left; }
+  .platform-unread { animation: workspace-badge .32s var(--motion-settle); }
+  .platform-nav-fold { transition: grid-template-rows .2s var(--motion-settle); }
+  .platform-nav-item[aria-current="page"]::before { animation: workspace-marker .25s var(--motion-settle); }
+  .platform-nav-item svg { transition: color .15s ease, scale .18s var(--motion-settle); }
+  .platform-nav-item:is(:hover, :focus-visible, [aria-current="page"]) svg { color: white; scale: 1.1; }
+  .platform-view table tbody tr { transition: background-color .14s ease; }
+  .platform-view table tbody td:first-child { transition: box-shadow .14s ease; }
+  :is(.platform-view, .platform-sidebar, .platform-topbar) :is(input, select, textarea, button, a) {
+    transition-property: color, background-color, border-color, box-shadow, opacity, transform, scale, translate;
+    transition-timing-function: var(--motion-settle);
+    transition-duration: .16s;
+  }
+  :is(.platform-view, .platform-sidebar, .platform-topbar) :is(button:enabled, a[href]):active { scale: .985; transition-duration: .07s; }
+  .platform-topbar button:enabled:active { scale: .95; }
+  @media (width < 64rem) {
+    .platform-sidebar { transition: translate .24s var(--motion-settle), visibility 0s; }
+    .platform-sidebar[data-open="false"] { transition-delay: 0s, .24s; }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .platform-view button:is(.rounded-xl, .rounded-2xl, .rounded-3xl).border:enabled:hover:not(:active) { translate: 0 -2px; }
+    .platform-topbar button > :is(.lucide-moon, .lucide-sun, .lucide-globe, .lucide-bell) {
+      transition: rotate .23s var(--motion-settle);
+    }
+    .platform-topbar button:hover > :is(.lucide-moon, .lucide-sun, .lucide-globe) { rotate: 18deg; }
+    .platform-topbar button:hover > .lucide-bell { rotate: -12deg; }
+  }
+  @keyframes workspace-enter { from { opacity: 0; } }
+  @keyframes workspace-heading { from { translate: 0 6px; } }
+  @keyframes workspace-route-accent {
+    from { transform: scaleX(.04); opacity: .9; }
+    65% { opacity: .55; }
+    to { transform: scaleX(1); opacity: 0; }
+  }
+  @keyframes workspace-marker { from { transform: scaleY(.12); } }
+  @keyframes workspace-panel { from { opacity: 0; scale: .98; } }
+  @keyframes workspace-popover { from { opacity: 0; translate: 0 -6px; scale: .98; } }
+  @keyframes workspace-badge {
+    from { scale: .74; }
+    55% { scale: 1.09; }
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .platform-nav-item, .platform-sidebar { transition-duration: .01ms !important; }
+  .platform-shell :is(.platform-view, .platform-sidebar, .platform-topbar),
+  .platform-shell :is(.platform-view, .platform-sidebar, .platform-topbar) * {
+    animation: none !important;
+    transition-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

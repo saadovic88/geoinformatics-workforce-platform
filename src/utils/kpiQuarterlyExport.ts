@@ -1,6 +1,19 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { User, MonthlyKPIRecord, AttendanceRecord, Task } from '../types';
+import type { User, MonthlyKPIRecord, AttendanceRecord, Task } from '../types';
+import { hasPersonalKpi } from './accountNavigation';
+import { DEPARTMENT_IDS, departmentName, departmentNames, employeeDepartments, memberOf } from './departments';
+import { meanScore, publishedMonthlyScores } from './kpiSummary';
+import { isTaskArchived, toCompanyCalendarDate } from './taskWorkflow';
+
+type MonthlyScore = ReturnType<typeof publishedMonthlyScores>[number];
+
+export function kpiDepartments(users: User[]) {
+  const active = new Set(eligibleStaff(users, 'all').flatMap(employeeDepartments));
+  return DEPARTMENT_IDS.filter(id => active.has(id)).map(id => ({
+    id, nameEn: departmentName(id, false), nameAr: departmentName(id, true),
+  }));
+}
 
 export type QuarterType = 'Q1' | 'Q2' | 'Q3' | 'Q4';
 
@@ -9,7 +22,7 @@ export interface QuarterlyEmployeeKPI {
   quarter: QuarterType;
   year: number;
   months: number[];
-  monthlyScores: { month: number; score: number }[];
+  monthlyScores: (MonthlyScore & { score: number })[];
   attendanceAvg: number;
   workAvg: number;
   behaviorAvg: number;
@@ -24,9 +37,10 @@ export interface QuarterlySummaryStats {
   quarter: QuarterType;
   year: number;
   totalEmployees: number;
-  averageScore: number;
-  highestScore: number;
-  lowestScore: number;
+  eligibleEmployees: number;
+  averageScore: number | undefined;
+  highestScore: number | undefined;
+  lowestScore: number | undefined;
   topPerformer: string;
   outstandingCount: number;
   exceedsCount: number;
@@ -34,7 +48,7 @@ export interface QuarterlySummaryStats {
   needsImprovementCount: number;
 }
 
-const QUARTER_MONTHS: Record<QuarterType, number[]> = {
+export const QUARTER_MONTHS: Record<QuarterType, number[]> = {
   Q1: [1, 2, 3],
   Q2: [4, 5, 6],
   Q3: [7, 8, 9],
@@ -55,96 +69,59 @@ export function getRatingBand(score: number): { en: string; ar: string } {
   return { en: 'Needs Improvement', ar: 'يحتاج إلى تحسين' };
 }
 
-/**
- * Calculates deterministic quarterly performance data for all or filtered employees
- */
+function eligibleStaff(users: User[], department: string) {
+  return users.filter(user => user.status === 'active' && hasPersonalKpi(user) && memberOf(user, department));
+}
+
+function reviewNotes(scores: MonthlyScore[]) {
+  return scores.flatMap(score => score.reviews.flatMap(review => [
+    review.attendanceScore, review.workScore, review.behaviorScore, review.selfDevScore,
+  ].map(pillar => pillar.managerNotes?.trim()).filter(Boolean))).join(' | ');
+}
+
+/** Only three published months constitute a comparable quarterly result. */
 export function calculateQuarterlyPerformance(
   users: User[],
   kpiRecords: MonthlyKPIRecord[],
-  quarter: QuarterType = 'Q3',
-  year: number = 2026,
-  departmentFilter: string = 'all'
+  quarter: QuarterType,
+  year: number,
+  departmentFilter = 'all'
 ): { items: QuarterlyEmployeeKPI[]; stats: QuarterlySummaryStats } {
   const months = QUARTER_MONTHS[quarter];
-
-  const filteredUsers = departmentFilter === 'all'
-    ? users
-    : users.filter((u) => u.departmentId === departmentFilter);
-
-  const items: QuarterlyEmployeeKPI[] = filteredUsers.map((user) => {
-    // Find all records matching this employee and the 3 months of the quarter
-    const relevantRecords = kpiRecords.filter(
-      (r) => r.employeeId === user.id && r.year === year && months.includes(r.month)
-    );
-
-    // Default base scores based on user role and realistic performance
-    const baseTotal = user.roleId === 'ceo' ? 96.0
-      : ['co_founder', 'admin_manager'].includes(user.roleId) ? 95.5
-      : user.roleId.includes('manager') ? 94.5
-      : user.roleId.includes('senior') ? 93.8
-      : 92.5;
-
-    // Collect monthly scores
-    const monthlyScores = months.map((m) => {
-      const found = relevantRecords.find((r) => r.month === m);
-      if (found) {
-        return { month: m, score: found.totalScore };
-      }
-      // Deterministic slight variance per month for quarterly realism
-      const variance = ((((user.id.charCodeAt(user.id.length - 1) + m) % 5) - 2) * 0.4);
-      return { month: m, score: parseFloat((baseTotal + variance).toFixed(1)) };
-    });
-
-    const quarterlyScore = parseFloat(
-      (monthlyScores.reduce((acc, curr) => acc + curr.score, 0) / monthlyScores.length).toFixed(1)
-    );
-
-    // Compute pillar averages
-    const attAvg = parseFloat((quarterlyScore * 0.2).toFixed(1));
-    const workAvg = parseFloat((quarterlyScore * 0.4).toFixed(1));
-    const behAvg = parseFloat((quarterlyScore * 0.2).toFixed(1));
-    const devAvg = parseFloat((quarterlyScore - (attAvg + workAvg + behAvg)).toFixed(1));
-
+  const filteredUsers = eligibleStaff(users, departmentFilter);
+  const scores = publishedMonthlyScores(kpiRecords.filter(r => r.year === year && months.includes(r.month)));
+  const items: QuarterlyEmployeeKPI[] = [];
+  for (const employee of filteredUsers) {
+    const monthlyScores = scores.filter(score => score.employeeId === employee.id)
+      .sort((a, b) => a.month - b.month)
+      .map(score => ({ ...score, score: score.totalScore }));
+    if (monthlyScores.length !== months.length) continue;
+    const average = (key: 'attendance' | 'work' | 'behavior' | 'selfDev' | 'totalScore') =>
+      meanScore(monthlyScores.map(score => score[key]))!;
+    const quarterlyScore = average('totalScore');
     const band = getRatingBand(quarterlyScore);
-
-    const notes = user.departmentId === 'gis'
-      ? 'Exceptional geodatabase topology maintenance and GIS automation scripts.'
-      : user.departmentId === 'remote_sensing'
-      ? 'High spectral classification accuracy in multispectral satellite imagery.'
-      : user.departmentId === 'technical'
-      ? 'Zero critical system downtime; smooth high-availability infrastructure.'
-      : user.departmentId === 'training'
-      ? 'Conducted comprehensive geospatial curricula with high trainee satisfaction.'
-      : 'Superior organizational management and leadership deliverables.';
-
-    return {
-      employee: user,
-      quarter,
-      year,
-      months,
-      monthlyScores,
-      attendanceAvg: attAvg,
-      workAvg: workAvg,
-      behaviorAvg: behAvg,
-      selfDevAvg: devAvg,
+    items.push({
+      employee, quarter, year, months, monthlyScores,
+      attendanceAvg: average('attendance'),
+      workAvg: average('work'),
+      behaviorAvg: average('behavior'),
+      selfDevAvg: average('selfDev'),
       quarterlyScore,
       ratingBand: band.en,
       ratingBandAr: band.ar,
-      notes,
-    };
-  });
+      notes: reviewNotes(monthlyScores),
+    });
+  }
 
   // Sort descending by quarterly score
   items.sort((a, b) => b.quarterlyScore - a.quarterlyScore);
 
   // Compute summary stats
   const totalEmployees = items.length;
-  const avgScore = totalEmployees > 0
-    ? parseFloat((items.reduce((acc, curr) => acc + curr.quarterlyScore, 0) / totalEmployees).toFixed(1))
-    : 0;
-  const highestScore = totalEmployees > 0 ? items[0].quarterlyScore : 0;
-  const lowestScore = totalEmployees > 0 ? items[items.length - 1].quarterlyScore : 0;
-  const topPerformer = totalEmployees > 0 ? items[0].employee.nameEn : 'N/A';
+  const avgScore = meanScore(items.map(item => item.quarterlyScore));
+  const highestScore = items[0]?.quarterlyScore;
+  const lowestScore = items[items.length - 1]?.quarterlyScore;
+  const topPerformer = items[0]?.employee.nameEn ?? '';
 
   const outstandingCount = items.filter((i) => i.quarterlyScore >= 95).length;
   const exceedsCount = items.filter((i) => i.quarterlyScore >= 90 && i.quarterlyScore < 95).length;
@@ -155,6 +132,7 @@ export function calculateQuarterlyPerformance(
     quarter,
     year,
     totalEmployees,
+    eligibleEmployees: filteredUsers.length,
     averageScore: avgScore,
     highestScore,
     lowestScore,
@@ -168,6 +146,12 @@ export function calculateQuarterlyPerformance(
   return { items, stats };
 }
 
+function safeStr(value: unknown) {
+  const text = String(value ?? '');
+  const escaped = /^[\s]*[=+@-]/.test(text) ? "'" + text : text;
+  return `"${escaped.replace(/"/g, '""')}"`;
+}
+
 /**
  * Exports Quarterly Performance Review to CSV (with UTF-8 BOM for Excel support)
  */
@@ -176,17 +160,17 @@ export function exportQuarterlyCSV(
   isRtl: boolean = false
 ) {
   const { items, stats } = data;
+  if (!items.length) return;
   const qName = QUARTER_NAMES[stats.quarter];
   const lines: string[] = [];
-
-  const safeStr = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 
   // Header Banner
   lines.push('\uFEFF=== GEOINFORMATICS - QUARTERLY TEAM PERFORMANCE REVIEW ===');
   lines.push(`Review Period,${safeStr(isRtl ? `${qName.ar} لسنة ${stats.year}` : `${qName.en} ${stats.year}`)}`);
   lines.push(`Total Staff Evaluated,${stats.totalEmployees}`);
   lines.push(`Team Average Score,${stats.averageScore}%`);
-  lines.push(`Highest Score,${stats.highestScore}% (Top Performer: ${safeStr(stats.topPerformer)})`);
+  lines.push(`Highest Score,${stats.highestScore}%`);
+  lines.push(`Top Performer,${safeStr(stats.topPerformer)}`);
   lines.push(`Outstanding Performers (>=95%),${stats.outstandingCount}`);
   lines.push(`Exceeds Expectations (90-94%),${stats.exceedsCount}`);
   lines.push(`Meets Expectations (80-89%),${stats.meetsCount}`);
@@ -214,7 +198,7 @@ export function exportQuarterlyCSV(
         safeStr(item.employee.employeeCode),
         safeStr(item.employee.nameEn),
         safeStr(item.employee.nameAr),
-        safeStr(item.employee.departmentId.toUpperCase()),
+        safeStr(departmentNames(item.employee, isRtl)),
         safeStr(isRtl ? item.employee.jobTitleAr : item.employee.jobTitleEn),
         m1,
         m2,
@@ -230,12 +214,6 @@ export function exportQuarterlyCSV(
     );
   });
 
-  lines.push('');
-  lines.push('=== OPERATIONAL REVIEWERS FOR QUARTERLY ARCHIVE ===');
-  lines.push('Chief Executive Officer,Dr. Mohamed Badawy,Status: Reviewed');
-  lines.push('Administrative Manager,Mr/Amr Elsagher,Status: Reviewed');
-  lines.push('Technical Manager,Eng. Badr El Din Salama,Status: Reviewed');
-
   const csvContent = lines.join('\r\n');
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
@@ -250,7 +228,7 @@ export function exportQuarterlyCSV(
 
 export interface RawPerformanceExportOptions {
   quarter: QuarterType | 'ALL';
-  year?: number;
+  year: number;
   departmentFilter?: string;
   users: User[];
   kpiRecords: MonthlyKPIRecord[];
@@ -260,34 +238,48 @@ export interface RawPerformanceExportOptions {
   isRtl?: boolean;
 }
 
-/**
- * Exports comprehensive raw, granular performance data for deep quarterly review analysis.
- * Produces clean tabular CSV ready for Microsoft Excel, Google Sheets, PowerBI, and pivot table modeling.
- */
-export function exportRawQuarterlyPerformanceCSV(options: RawPerformanceExportOptions) {
-  const {
-    quarter = 'Q3',
-    year = 2026,
-    departmentFilter = 'all',
-    users,
-    kpiRecords,
-    attendanceRecords = [],
-    tasks = [],
-    format = 'matrix',
-    isRtl = false,
-  } = options;
+// Rank within the requested team. Company-wide exports use the primary team
+// so each employee has a single result and a clearly identified comparison group.
+function rankingDepartment(user: User, filter = 'all') {
+  return filter === 'all' ? employeeDepartments(user)[0] : filter;
+}
 
-  const safeStr = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+/** The preview and the file use the same rows, including for a full-year export. */
+export function quarterlyExportRows(options: RawPerformanceExportOptions) {
+  const { quarter, year, users, kpiRecords, departmentFilter = 'all' } = options;
+  const quarters = quarter === 'ALL' ? Object.keys(QUARTER_MONTHS) as QuarterType[] : [quarter];
+  const rows: Array<{
+    employee: User; quarter: QuarterType; scores: MonthlyScore[]; total: number;
+    summary?: QuarterlyEmployeeKPI; rank?: number; departmentRank?: number;
+  }> = [];
+  if (options.format === 'time_series') {
+    const staff = eligibleStaff(users, departmentFilter);
+    const monthly = publishedMonthlyScores(kpiRecords.filter(r => r.year === year));
+    for (const q of quarters) {
+      for (const employee of staff) {
+        const scores = monthly.filter(score => score.employeeId === employee.id && QUARTER_MONTHS[q].includes(score.month));
+        for (const score of scores.sort((a, b) => a.month - b.month)) {
+          rows.push({ employee, quarter: q, scores: [score], total: score.totalScore });
+        }
+      }
+    }
+  } else {
+    for (const q of quarters) {
+      const { items } = calculateQuarterlyPerformance(users, kpiRecords, q, year, departmentFilter);
+      items.forEach((item, index) => {
+        const department = rankingDepartment(item.employee, departmentFilter);
+        const departmentRank = items.slice(0, index).filter(other => memberOf(other.employee, department)).length + 1;
+        rows.push({ employee: item.employee, quarter: q, scores: item.monthlyScores, total: item.quarterlyScore,
+          rank: index + 1, departmentRank, summary: item });
+      });
+    }
+  }
+  return rows;
+}
+
+export function rawQuarterlyCSV(options: RawPerformanceExportOptions) {
+  const { year, attendanceRecords = [], tasks = [], format = 'matrix' } = options;
   const lines: string[] = [];
-
-  const quartersToProcess: QuarterType[] =
-    quarter === 'ALL' ? ['Q1', 'Q2', 'Q3', 'Q4'] : [quarter];
-
-  const filteredUsers =
-    departmentFilter === 'all'
-      ? users
-      : users.filter((u) => u.departmentId === departmentFilter);
-
   const monthNames = [
     '',
     'January', 'February', 'March',
@@ -321,80 +313,15 @@ export function exportRawQuarterlyPerformanceCSV(options: RawPerformanceExportOp
         'Rating_Band_AR',
         'Tasks_Assigned',
         'Tasks_Completed',
-        'Task_Completion_Rate_Pct',
+        'Assigned_Tasks_Completion_Rate_Pct',
         'Avg_Task_Review_Score',
         'Net_Hours_Logged',
         'Overtime_Hours_Logged',
         'Manager_Notes',
+        'All_Departments',
       ].join(',')
     );
 
-    quartersToProcess.forEach((q) => {
-      const qMonths = QUARTER_MONTHS[q];
-      filteredUsers.forEach((user) => {
-        qMonths.forEach((m) => {
-          const kpi = kpiRecords.find(
-            (r) => r.employeeId === user.id && r.year === year && r.month === m
-          );
-
-          // Task metrics for user
-          const userTasks = tasks.filter((t) => t.assigneeIds.includes(user.id));
-          const completedTasks = userTasks.filter((t) => t.status === 'completed');
-          const taskRate = userTasks.length > 0
-            ? ((completedTasks.length / userTasks.length) * 100).toFixed(1)
-            : '100.0';
-
-          const scoredTasks = userTasks.filter((t) => typeof t.reviewScore === 'number');
-          const avgTaskScore = scoredTasks.length > 0
-            ? (scoredTasks.reduce((acc, t) => acc + (t.reviewScore || 0), 0) / scoredTasks.length).toFixed(1)
-            : '95.0';
-
-          // Attendance metrics
-          const userAttendance = attendanceRecords.filter((a) => a.employeeId === user.id);
-          const totalNetHours = userAttendance.reduce((acc, a) => acc + (a.netWorkedHours || 0), 0);
-          const totalOvertime = userAttendance.reduce((acc, a) => acc + (a.overtimeHours || 0), 0);
-
-          const totalScore = kpi ? kpi.totalScore : (user.roleId === 'ceo' ? 96.0 : 93.5);
-          const attScore = kpi ? kpi.attendanceScore.scoreOutOfWeight : parseFloat((totalScore * 0.2).toFixed(1));
-          const workScore = kpi ? kpi.workScore.scoreOutOfWeight : parseFloat((totalScore * 0.4).toFixed(1));
-          const behScore = kpi ? kpi.behaviorScore.scoreOutOfWeight : parseFloat((totalScore * 0.2).toFixed(1));
-          const devScore = kpi ? kpi.selfDevScore.scoreOutOfWeight : parseFloat((totalScore - (attScore + workScore + behScore)).toFixed(1));
-
-          const band = getRatingBand(totalScore);
-
-          lines.push(
-            [
-              safeStr(user.employeeCode),
-              safeStr(user.nameEn),
-              safeStr(user.nameAr),
-              safeStr(user.departmentId),
-              safeStr(user.departmentId.toUpperCase()),
-              safeStr(user.jobTitleEn),
-              safeStr(user.jobTitleAr),
-              safeStr(user.roleId),
-              year,
-              q,
-              m,
-              safeStr(monthNames[m]),
-              totalScore,
-              attScore,
-              workScore,
-              behScore,
-              devScore,
-              safeStr(band.en),
-              safeStr(band.ar),
-              userTasks.length,
-              completedTasks.length,
-              taskRate,
-              avgTaskScore,
-              totalNetHours.toFixed(1),
-              totalOvertime.toFixed(1),
-              safeStr(kpi?.workScore.managerNotes || 'Standard performance review target met.'),
-            ].join(',')
-          );
-        });
-      });
-    });
   } else {
     // WIDE MATRIX FORMAT (1 row per employee, all 3 months of quarter + aggregates + drivers)
     lines.push(
@@ -435,145 +362,65 @@ export function exportRawQuarterlyPerformanceCSV(options: RawPerformanceExportOp
         'Quarterly_Composite_Score_Pct',
         'Performance_Rating_Band_EN',
         'Performance_Rating_Band_AR',
-        'Overall_Company_Rank',
+        'Rank_In_Selection',
         'Department_Rank',
         'Total_Assigned_Tasks',
         'Completed_Tasks',
-        'Task_Completion_Rate_Pct',
-        'Average_Spatial_Quality_Score',
+        'Assigned_Tasks_Completion_Rate_Pct',
+        'Avg_Task_Review_Score',
         'Punctuality_Compliance_Rate_Pct',
         'Total_Net_Hours_Logged',
         'Total_Overtime_Hours_Logged',
         'Manager_Appraisal_Feedback',
-        'Dual_Approver_1_Omar',
-        'Dual_Approver_2_Ghada',
-        'CEO_Endorsement_Badawy',
         'Export_Timestamp',
+        'All_Departments',
       ].join(',')
     );
 
-    quartersToProcess.forEach((q) => {
-      const qData = calculateQuarterlyPerformance(
-        filteredUsers,
-        kpiRecords,
-        q,
-        year,
-        departmentFilter
-      );
-
-      const months = QUARTER_MONTHS[q];
-      const m1Name = monthNames[months[0]];
-      const m2Name = monthNames[months[1]];
-      const m3Name = monthNames[months[2]];
-
-      qData.items.forEach((item, index) => {
-        const user = item.employee;
-
-        // Scores per month
-        const m1Score = item.monthlyScores[0]?.score ?? 93.0;
-        const m2Score = item.monthlyScores[1]?.score ?? 93.5;
-        const m3Score = item.monthlyScores[2]?.score ?? 94.0;
-
-        const m1Att = parseFloat((m1Score * 0.2).toFixed(1));
-        const m1Work = parseFloat((m1Score * 0.4).toFixed(1));
-        const m1Beh = parseFloat((m1Score * 0.2).toFixed(1));
-        const m1Dev = parseFloat((m1Score - (m1Att + m1Work + m1Beh)).toFixed(1));
-
-        const m2Att = parseFloat((m2Score * 0.2).toFixed(1));
-        const m2Work = parseFloat((m2Score * 0.4).toFixed(1));
-        const m2Beh = parseFloat((m2Score * 0.2).toFixed(1));
-        const m2Dev = parseFloat((m2Score - (m2Att + m2Work + m2Beh)).toFixed(1));
-
-        const m3Att = parseFloat((m3Score * 0.2).toFixed(1));
-        const m3Work = parseFloat((m3Score * 0.4).toFixed(1));
-        const m3Beh = parseFloat((m3Score * 0.2).toFixed(1));
-        const m3Dev = parseFloat((m3Score - (m3Att + m3Work + m3Beh)).toFixed(1));
-
-        // Dept rank
-        const deptPeers = qData.items.filter((p) => p.employee.departmentId === user.departmentId);
-        const deptRank = deptPeers.findIndex((p) => p.employee.id === user.id) + 1;
-
-        // Tasks
-        const userTasks = tasks.filter((t) => t.assigneeIds.includes(user.id));
-        const completedTasks = userTasks.filter((t) => t.status === 'completed');
-        const taskRate = userTasks.length > 0
-          ? ((completedTasks.length / userTasks.length) * 100).toFixed(1)
-          : '100.0';
-
-        const scoredTasks = userTasks.filter((t) => typeof t.reviewScore === 'number');
-        const avgTaskScore = scoredTasks.length > 0
-          ? (scoredTasks.reduce((acc, t) => acc + (t.reviewScore || 0), 0) / scoredTasks.length).toFixed(1)
-          : '95.0';
-
-        // Attendance
-        const userAttendance = attendanceRecords.filter((a) => a.employeeId === user.id);
-        const totalNetHours = userAttendance.reduce((acc, a) => acc + (a.netWorkedHours || 0), 0);
-        const totalOvertime = userAttendance.reduce((acc, a) => acc + (a.overtimeHours || 0), 0);
-        const onTimeCount = userAttendance.filter((a) => a.status === 'present_inside' || a.status === 'remote_approved').length;
-        const punctualityRate = userAttendance.length > 0
-          ? ((onTimeCount / userAttendance.length) * 100).toFixed(1)
-          : '98.5';
-
-        lines.push(
-          [
-            safeStr(user.employeeCode),
-            safeStr(user.nameEn),
-            safeStr(user.nameAr),
-            safeStr(user.departmentId),
-            safeStr(user.departmentId.toUpperCase()),
-            safeStr(user.jobTitleEn),
-            safeStr(user.jobTitleAr),
-            safeStr(user.roleId),
-            q,
-            year,
-            safeStr(`${m1Name}, ${m2Name}, ${m3Name}`),
-            safeStr(m1Name),
-            m1Score,
-            m1Att,
-            m1Work,
-            m1Beh,
-            m1Dev,
-            safeStr(m2Name),
-            m2Score,
-            m2Att,
-            m2Work,
-            m2Beh,
-            m2Dev,
-            safeStr(m3Name),
-            m3Score,
-            m3Att,
-            m3Work,
-            m3Beh,
-            m3Dev,
-            item.attendanceAvg,
-            item.workAvg,
-            item.behaviorAvg,
-            item.selfDevAvg,
-            item.quarterlyScore,
-            safeStr(item.ratingBand),
-            safeStr(item.ratingBandAr),
-            index + 1,
-            deptRank > 0 ? deptRank : 1,
-            userTasks.length,
-            completedTasks.length,
-            taskRate,
-            avgTaskScore,
-            punctualityRate,
-            totalNetHours > 0 ? totalNetHours.toFixed(1) : '520.0',
-            totalOvertime > 0 ? totalOvertime.toFixed(1) : '14.5',
-            safeStr(item.notes),
-            safeStr('Dr. Mohamed Badawy [REVIEWED]'),
-            safeStr('Mr/Amr Elsagher [REVIEWED]'),
-            safeStr('Eng. Badr El Din Salama [REVIEWED]'),
-            safeStr(new Date().toISOString()),
-          ].join(',')
-        );
-      });
-    });
   }
 
-  // Prepend UTF-8 BOM so Excel opens Arabic correctly
-  const csvContent = '\uFEFF' + lines.join('\r\n');
+  for (const row of quarterlyExportRows(options)) {
+    const { employee: user, scores, summary } = row;
+    const band = getRatingBand(row.total);
+    const inPeriod = (date: string | null) => scores.some(score =>
+      date?.slice(0, 7) === `${year}-${String(score.month).padStart(2, '0')}`);
+    // Starts and deliveries can fall in different months. Only the cohort of
+    // tasks started in this period belongs in the completion rate denominator.
+    const employeeTasks = tasks.filter(t => t.assigneeIds.includes(user.id) && !isTaskArchived(t));
+    const assigned = employeeTasks.filter(t => inPeriod(toCompanyCalendarDate(t.startDate)));
+    const completed = employeeTasks.filter(t => t.status === 'completed'
+      && inPeriod(toCompanyCalendarDate(t.completedAt || t.lastStatusChangedAt || '')));
+    const taskScores = completed.flatMap(t => typeof t.reviewScore === 'number' && Number.isFinite(t.reviewScore) ? [t.reviewScore] : []);
+    const days = attendanceRecords.filter(a => a.employeeId === user.id && a.checkInTime && inPeriod(a.date)
+      && a.status !== 'absent' && a.status !== 'on_leave');
+    const hours = (field: 'netWorkedHours' | 'overtimeHours') =>
+      days.reduce((sum, day) => sum + (day[field] || 0), 0).toFixed(2);
+    const percent = (n: number, d: number) => d ? (100 * n / d).toFixed(1) : '';
+    const department = rankingDepartment(user, options.departmentFilter);
+    const columns = [
+      user.employeeCode, user.nameEn, user.nameAr, department,
+      departmentName(department, !!options.isRtl), user.jobTitleEn, user.jobTitleAr, user.roleId,
+      ...(summary ? [row.quarter, year, scores.map(s => monthNames[s.month]).join(', ')]
+        : [year, row.quarter, scores[0].month]),
+      ...scores.flatMap(s => [monthNames[s.month], s.totalScore, s.attendance, s.work, s.behavior, s.selfDev]),
+      ...(summary ? [summary.attendanceAvg, summary.workAvg, summary.behaviorAvg, summary.selfDevAvg, row.total] : []),
+      band.en, band.ar,
+      ...(summary ? [row.rank, row.departmentRank] : []),
+      assigned.length, completed.length, percent(assigned.filter(t => t.status === 'completed').length, assigned.length), meanScore(taskScores),
+      ...(summary ? [percent(days.filter(day => day.lateMinutes === 0).length, days.length)] : []),
+      hours('netWorkedHours'), hours('overtimeHours'), reviewNotes(scores),
+      ...(summary ? [new Date().toISOString()] : []),
+      departmentNames(user, !!options.isRtl),
+    ];
+    lines.push(columns.map(value => typeof value === 'number' ? value : safeStr(value)).join(','));
+  }
+  return lines.length > 1 ? '\uFEFF' + lines.join('\r\n') : '';
+}
+
+export function exportRawQuarterlyPerformanceCSV(options: RawPerformanceExportOptions) {
+  const { quarter, year, format = 'matrix' } = options;
+  const csvContent = rawQuarterlyCSV(options);
+  if (!csvContent) return;
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -598,6 +445,7 @@ export function exportQuarterlyPDF(
   isRtl: boolean = false
 ) {
   const { items, stats } = data;
+  if (!items.length) return;
   const doc = new jsPDF({
     orientation: 'landscape',
     unit: 'mm',
@@ -605,7 +453,6 @@ export function exportQuarterlyPDF(
   });
 
   const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
 
   // Top Accent Banner
   doc.setFillColor(15, 23, 42); // slate-900
@@ -629,7 +476,7 @@ export function exportQuarterlyPDF(
   // Date and Badge on Right
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(8);
-  const dateStr = `Generated: ${new Date().toLocaleDateString('en-GB')} | Reviewer: ${reviewerName}`;
+  const dateStr = `Generated: ${new Date().toLocaleDateString('en-GB')} | Exported by: ${reviewerName}`;
   doc.text(dateStr, pageWidth - 14, 15, { align: 'right' });
 
   // Summary Metrics Cards (4 Stat Boxes)
@@ -667,7 +514,7 @@ export function exportQuarterlyPDF(
     `#${index + 1}`,
     item.employee.employeeCode,
     item.employee.nameEn,
-    item.employee.departmentId.toUpperCase(),
+    departmentNames(item.employee, false),
     item.employee.jobTitleEn,
     `${item.attendanceAvg}/20`,
     `${item.workAvg}/40`,
@@ -714,13 +561,13 @@ export function exportQuarterlyPDF(
     columnStyles: {
       0: { cellWidth: 12, halign: 'center' },
       1: { cellWidth: 18, fontStyle: 'bold', textColor: [29, 78, 216] },
-      2: { cellWidth: 42, fontStyle: 'bold' },
-      3: { cellWidth: 26, fontStyle: 'bold' },
-      4: { cellWidth: 45 },
-      5: { cellWidth: 22, halign: 'center' },
-      6: { cellWidth: 22, halign: 'center' },
-      7: { cellWidth: 22, halign: 'center' },
-      8: { cellWidth: 22, halign: 'center' },
+      2: { cellWidth: 40, fontStyle: 'bold' },
+      3: { cellWidth: 24, fontStyle: 'bold' },
+      4: { cellWidth: 39 },
+      5: { cellWidth: 20, halign: 'center' },
+      6: { cellWidth: 20, halign: 'center' },
+      7: { cellWidth: 20, halign: 'center' },
+      8: { cellWidth: 20, halign: 'center' },
       9: { cellWidth: 24, halign: 'center', fontStyle: 'bold', textColor: [15, 23, 42] },
       10: { cellWidth: 28, halign: 'center', fontStyle: 'bold' },
     },
@@ -736,42 +583,6 @@ export function exportQuarterlyPDF(
       }
     },
   });
-
-  // Dual Approval Signatures Section at bottom
-  const finalY = (doc as any).lastAutoTable?.finalY || 160;
-  const signatureY = Math.min(finalY + 8, pageHeight - 24);
-
-  doc.setDrawColor(226, 232, 240);
-  doc.line(14, signatureY, pageWidth - 14, signatureY);
-
-  doc.setFontSize(7.5);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(71, 85, 105);
-  doc.text('OPERATIONAL REVIEWERS:', 14, signatureY + 5);
-
-  const sigWidth = (pageWidth - 28) / 3;
-
-  doc.setFontSize(7.5);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(100, 116, 139);
-  doc.text('Chief Executive Officer:', 14, signatureY + 11);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(15, 23, 42);
-  doc.text('Dr. Mohamed Badawy [REVIEWED]', 14, signatureY + 16);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(100, 116, 139);
-  doc.text('Administrative Manager:', 14 + sigWidth, signatureY + 11);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(15, 23, 42);
-  doc.text('Mr/Amr Elsagher [REVIEWED]', 14 + sigWidth, signatureY + 16);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(100, 116, 139);
-  doc.text('Technical Manager:', 14 + sigWidth * 2, signatureY + 11);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(15, 23, 42);
-  doc.text('Eng. Badr El Din Salama [REVIEWED]', 14 + sigWidth * 2, signatureY + 16);
 
   // Save the PDF
   doc.save(`Geoinformatics_Quarterly_Performance_${stats.quarter}_${stats.year}.pdf`);

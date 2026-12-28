@@ -18,13 +18,13 @@ import {
   X,
 } from 'lucide-react';
 import { LeafletMap } from '../common/LeafletMap';
-import { exportToCSV } from '../../utils/exportUtils';
+import { exportToCSV, exportToExcel } from '../../utils/exportUtils';
 import { UserAvatar } from '../common/UserAvatar';
 import { displayedAttendanceStatus, isAttendanceLocationUnknown } from '../../utils/geoUtils';
 import { companyDate } from '../../utils/companyDate';
 import { attendancePosition, attendanceNewestFirst } from '../../utils/attendanceMap';
 import { attendanceWorksite, attendanceWorksiteLabel, matchesAttendanceWorksiteFilter } from '../../utils/attendanceWorksite';
-import { matchesDashboardEmployee, matchesDashboardMetric, type AttendanceMetric, type DashboardTarget } from '../../utils/executiveSummary';
+import { dailyOvertime, formatOvertime, matchesDashboardEmployee, matchesDashboardMetric, type AttendanceMetric, type DashboardTarget } from '../../utils/executiveSummary';
 
 const formatCaptureTime = (value: string | undefined, isRtl: boolean) => {
   if (!value || !Number.isFinite(Date.parse(value))) return isRtl ? 'الوقت غير متاح' : 'Time unavailable';
@@ -58,7 +58,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
   const [worksiteFilter, setWorksiteFilter] = useState('all');
   const [focusedRecordId, setFocusedRecordId] = useState(initialRecordId);
   const openedNotificationRecord = useRef<string | undefined>(undefined);
-  const [selectedDay, setSelectedDay] = useState(() => initialFilter?.metric === 'overtime' ? '' : initialFilter?.date ?? companyDate());
+  const [selectedDay, setSelectedDay] = useState(() => initialFilter?.date ?? companyDate());
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [selectedException, setSelectedException] = useState<AttendanceRecord | null>(null);
@@ -123,14 +123,14 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
     unknown: isRtl ? 'الموقع غير متاح' : 'Location unavailable',
     overtime: isRtl ? 'ساعات إضافية' : 'Overtime',
   };
-  const points = useMemo(() => !canViewLocationTelemetry ? [] : filteredRecords.filter((record) =>
+  const points = useMemo(() => !canViewLocationTelemetry || dashboardMetric === 'overtime' ? [] : filteredRecords.filter((record) =>
     attendancePosition(record)
   ).map((record) => {
     const employee = users.find((user) => user.id === record.employeeId);
     const distance = recordDistance(record);
     const position = attendancePosition(record)!;
     return { id: record.id, latitude: position.latitude, longitude: position.longitude, label: employee ? (isRtl ? employee.nameAr : employee.nameEn) : record.employeeId, detail: `${record.date} · ${attendanceWorksiteLabel(record, geofenceZones, isRtl)} · ${locationSource(record)} · ${distance == null ? (isRtl ? 'المسافة غير متاحة' : 'Distance unavailable') : `${distance} m`}` };
-  }), [filteredRecords, canViewLocationTelemetry, users, isRtl, geofenceZones]);
+  }), [filteredRecords, canViewLocationTelemetry, users, isRtl, geofenceZones, dashboardMetric]);
   const selectedRecord = filteredRecords.find(record => record.id === selectedRecordId);
   const selectPoint = useCallback((id: string) => { setSelectedRecordId(id); setFocusRequest(value => value + 1); }, []);
   const locateRecord = (id: string) => {
@@ -199,6 +199,72 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
 
   const canReview = isFullAccessUser;
 
+  if (dashboardMetric === 'overtime' && canFilterWorksite) {
+    const { rows, totalMinutes } = dailyOvertime(users, filteredRecords, selectedDay);
+    const tr = (ar: string, en: string) => isRtl ? ar : en;
+    const title = tr('الساعات الإضافية', 'Daily overtime');
+    const download = () => exportToExcel(`Overtime_${selectedDay}`,
+      [tr('التاريخ', 'Date'), tr('الكود', 'Code'), tr('الموظف', 'Employee'), tr('ساعات ودقائق', 'Hours and minutes'), tr('إجمالي الدقائق', 'Total minutes')],
+      rows.map(({ employee, minutes }) => [selectedDay, employee.employeeCode, tr(employee.nameAr, employee.nameEn), formatOvertime(minutes), minutes]),
+      title);
+    return (
+      <div className="space-y-5">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <button type="button" className="mb-1 text-sm font-semibold text-blue-700 dark:text-blue-300 hover:underline" onClick={() => { setDashboardMetric(undefined); setSearchEmployee(''); }}>
+              {tr('عرض حضور الفريق', 'View team attendance')}
+            </button>
+            <h1 className="text-2xl font-bold">{title}</h1>
+          </div>
+          <button type="button" disabled={!rows.length} onClick={download} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white disabled:opacity-50">
+            <Download size={16} />{tr('تنزيل Excel', 'Export Excel')}
+          </button>
+        </header>
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+          <div className="flex flex-wrap items-center gap-2 p-4">
+            <input type="date" aria-label={tr('تاريخ الإضافي', 'Overtime date')} value={selectedDay} onChange={e => chooseDay(e.target.value || companyDate())}
+              className="min-h-11 rounded-lg border border-slate-200 bg-slate-50 px-2 text-sm dark:border-slate-600 dark:bg-slate-800" />
+            {[[companyDate(), tr('اليوم', 'Today')], [yesterday, tr('أمس', 'Yesterday')]].map(([date, label]) =>
+              <button type="button" key={date} aria-pressed={selectedDay === date} onClick={() => chooseDay(date)}
+                className="min-h-11 rounded-lg border border-slate-200 px-3 text-sm font-semibold aria-pressed:border-blue-600 aria-pressed:bg-blue-600 aria-pressed:text-white dark:border-slate-600">{label}</button>)}
+            <input type="search" aria-label={tr('بحث بالاسم أو الكود', 'Search by name or code')} placeholder={tr('بحث بالاسم أو الكود', 'Search by name or code')}
+              className="ms-auto min-h-11 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm sm:w-64 dark:border-slate-600 dark:bg-slate-800"
+              value={searchEmployee} onChange={e => setSearchEmployee(e.target.value)} />
+          </div>
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-4 py-4 dark:bg-slate-800">
+            <div>
+              <h2 className="font-bold">{searchEmployee ? tr('إجمالي نتائج البحث', 'Filtered total') : tr('إجمالي الفريق', 'Team total')}</h2>
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-300"><bdi>{selectedDay}</bdi> · {tr('عدد الموظفين', 'Employees')} {rows.length}</p>
+            </div>
+            <div className="text-end">
+              <bdi dir="ltr" className="text-2xl font-bold tabular-nums text-blue-800 dark:text-blue-200">{formatOvertime(totalMinutes)}</bdi>
+              <p className="text-xs text-slate-600 dark:text-slate-300">{tr('ساعات ودقائق', 'Hours and minutes')}</p>
+            </div>
+          </div>
+          {rows.length === 0 && <p className="px-4 py-10 text-center text-sm text-slate-600 dark:text-slate-300">
+            {searchEmployee ? tr('لا توجد نتائج مطابقة في هذا اليوم.', 'No matches for this day.') : tr('لم تُسجّل ساعات إضافية في هذا اليوم.', 'No overtime recorded for this day.')}
+          </p>}
+          <ul className="divide-y divide-slate-100 dark:divide-slate-700">
+            {rows.map(({employee, minutes, records}) => {
+              const name = tr(employee.nameAr, employee.nameEn);
+              return <li key={employee.id} className="flex items-center gap-3 px-4 py-3">
+                <UserAvatar size="sm" src={employee.avatarUrl} name={name} rounded="full" alt="" />
+                <div className="min-w-0 flex-1">
+                  <bdi className="block break-words text-sm font-semibold">{name}</bdi>
+                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                    <bdi>{employee.employeeCode}</bdi>
+                    {records.map(record => <span key={record.id}>{tr('الانصراف', 'Check-out')} <bdi>{record.checkOutTime || '—'}</bdi></span>)}
+                  </div>
+                </div>
+                <bdi dir="ltr" className="text-lg font-bold tabular-nums text-emerald-700 dark:text-emerald-300">{formatOvertime(minutes)}</bdi>
+              </li>;
+            })}
+          </ul>
+        </section>
+      </div>
+    );
+  }
+
   if (focusedRecordId && !visibleRecords.some(record => record.id === focusedRecordId)) {
     return <p role="status" className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">{isRtl ? 'تسجيل الحضور المطلوب غير متاح حاليًا لحسابك.' : 'This attendance record is currently unavailable to your account.'}</p>;
   }
@@ -232,11 +298,6 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({ scope 
                   <>{fromDate && <>{isRtl ? 'من' : 'From'} <bdi>{fromDate}</bdi></>} {toDate && <>{isRtl ? 'إلى' : 'To'} <bdi>{toDate}</bdi></>}</>
                 ) : (isRtl ? 'كل التواريخ' : 'All dates')}
               </span>
-              {dashboardMetric === 'overtime' && (
-                <span role="status" className="border-s border-slate-300 ps-3 tabular-nums dark:border-slate-600">
-                  {filteredRecords.reduce((sum, record) => sum + record.overtimeHours, 0).toFixed(1)} {isRtl ? 'ساعة' : 'hours'}
-                </span>
-              )}
             </div>
           ) : <p className="text-xs text-slate-500">
             {canViewLocationTelemetry

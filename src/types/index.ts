@@ -15,6 +15,7 @@ export type RoleId =
 
 export type DepartmentId = 
   | 'executive'
+  | 'business'
   | 'management'
   | 'gis'
   | 'remote_sensing'
@@ -76,6 +77,8 @@ export interface User {
   jobTitleAr: string;
   roleId: RoleId;
   departmentId: DepartmentId;
+  /** Reporting membership only. Does not grant access or change the approval route. */
+  reportingDepartments?: DepartmentId[];
   managerId?: string;
   status: 'active' | 'inactive';
   avatarUrl: string;
@@ -234,6 +237,8 @@ export interface Task {
   description: string;
   projectName: string;
   departmentId: DepartmentId;
+  /** Older tasks stored the creator's department instead of the delivery team. */
+  departmentSource?: 'delivery';
   creatorId: string;
   assigneeIds: string[];
   priority: TaskPriority;

@@ -1,0 +1,31 @@
+/* Keep short assistant notices in the header flow, away from the name, timers and task actions. */
+.executive-assistant-dock { max-width: 100%; }
+.executive-assistant-dock aside.personal-assistant {
+  max-width: 100%;
+  flex-direction: row;
+  align-items: center;
+  gap: .5rem;
+}
+.executive-assistant-dock aside.personal-assistant > div:has(.assistant-bubble) {
+  position: static;
+  min-width: 0;
+  max-width: min(17rem, calc(100vw - 6rem));
+  align-items: center;
+}
+.executive-assistant-dock .personal-assistant .gi-companion-launcher { flex: none; }
+
+/* A value change moves the indicator. The number remains readable throughout. */
+@media (prefers-reduced-motion: no-preference) {
+  .dashboard-check-in-arc {
+    animation: dashboard-sweep .78s cubic-bezier(.22,.75,.25,1) both;
+    transition: stroke-dashoffset .48s ease-out;
+  }
+  .dashboard-share {
+    transform-origin: left;
+    animation: dashboard-fill .48s cubic-bezier(.22,.75,.25,1) both;
+    transition: width .35s ease-out;
+  }
+  [dir="rtl"] .dashboard-share { transform-origin: right; }
+}
+@keyframes dashboard-sweep { from { stroke-dashoffset: 100; } }
+@keyframes dashboard-fill { from { transform: scaleX(0); } }

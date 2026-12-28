@@ -26,28 +26,25 @@ import {
   Calendar,
   Layers,
   BarChart3,
-  ArrowUpRight,
   Eye,
   EyeOff,
 } from 'lucide-react';
+import type { User } from '../../types';
 import { UserAvatar } from '../common/UserAvatar';
 import { exportToCSV } from '../../utils/exportUtils';
-import { QuarterType } from '../../utils/kpiQuarterlyExport';
+import { departmentNames, memberOf } from '../../utils/departments';
+import { KPI_DEPARTMENT_COLORS } from './DepartmentKPITrendsVisualizer';
+import { QuarterType, QUARTER_MONTHS, calculateQuarterlyPerformance, kpiDepartments } from '../../utils/kpiQuarterlyExport';
 
 interface QuarterlyTeamTrendChartProps {
+  canEvaluate?: (user: User) => boolean;
   onSelectEmployeeForEvaluation?: (employeeId: string) => void;
   className?: string;
-  defaultQuarter?: QuarterType;
+  defaultQuarter: QuarterType;
+  year: number;
 }
 
 type AggregationMode = 'members' | 'departments' | 'pillars';
-
-const QUARTER_MONTHS: Record<QuarterType, number[]> = {
-  Q1: [1, 2, 3],
-  Q2: [4, 5, 6],
-  Q3: [7, 8, 9],
-  Q4: [10, 11, 12],
-};
 
 const MONTH_NAMES: Record<number, { en: string; ar: string }> = {
   1: { en: 'January', ar: 'يناير' },
@@ -84,15 +81,6 @@ const EMPLOYEE_COLORS = [
   '#f97316', // Orange light
 ];
 
-const DEPT_COLORS: Record<string, string> = {
-  gis: '#3b82f6',
-  remote_sensing: '#8b5cf6',
-  technical: '#06b6d4',
-  administrative: '#10b981',
-  training: '#f59e0b',
-  executive: '#6366f1',
-};
-
 const PILLAR_COLORS: Record<string, string> = {
   attendance: '#3b82f6', // Blue
   work_performance: '#10b981', // Emerald
@@ -101,13 +89,16 @@ const PILLAR_COLORS: Record<string, string> = {
 };
 
 export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = ({
+  canEvaluate,
   onSelectEmployeeForEvaluation,
   className = '',
-  defaultQuarter = 'Q3',
+  defaultQuarter,
+  year,
 }) => {
   const { isRtl } = useLanguage();
   const { kpiRecords } = useData();
   const { users } = useAuth();
+  const departments = useMemo(() => kpiDepartments(users), [users]);
 
   const [quarter, setQuarter] = useState<QuarterType>(defaultQuarter);
   const [aggregationMode, setAggregationMode] = useState<AggregationMode>('members');
@@ -117,68 +108,22 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
 
   const months = QUARTER_MONTHS[quarter];
 
-  // Filter users by department
-  const filteredUsers = useMemo(() => {
-    if (selectedDept === 'all') return users;
-    return users.filter((u) => u.departmentId === selectedDept);
-  }, [users, selectedDept]);
+  React.useEffect(() => setQuarter(defaultQuarter), [defaultQuarter, year]);
+  React.useEffect(() => {
+    setVisibleMembers({});
+    setHighlightedEmployeeId(null);
+  }, [quarter, selectedDept, year]);
 
-  // Compute monthly scores per user
-  const userQuarterlyStats = useMemo(() => {
-    return filteredUsers.filter((user) => months.every((month) => kpiRecords.some((record) => record.employeeId === user.id && record.year === 2026 && record.month === month))).map((user) => {
-      const monthlyScores = months.map((m) => {
-        const found = kpiRecords.find(
-          (r) => r.employeeId === user.id && r.year === 2026 && r.month === m
-        );
-        if (found) {
-          return {
-            month: m,
-            score: found.totalScore,
-            att: found.attendanceScore.scoreOutOfWeight,
-            work: found.workScore.scoreOutOfWeight,
-            beh: found.behaviorScore.scoreOutOfWeight,
-            dev: found.selfDevScore.scoreOutOfWeight,
-          };
-        }
-        // Deterministic realistic baseline based on role
-        const base = user.roleId === 'ceo' ? 96.0
-          : ['co_founder', 'admin_manager'].includes(user.roleId) ? 95.5
-          : user.roleId.includes('manager') ? 94.5
-          : user.roleId.includes('senior') ? 93.8
-          : 92.5;
-        const variance = ((((user.id.charCodeAt(user.id.length - 1) + m) % 5) - 2) * 0.4);
-        const score = parseFloat((base + variance).toFixed(1));
-        return {
-          month: m,
-          score,
-          att: parseFloat((score * 0.2).toFixed(1)),
-          work: parseFloat((score * 0.4).toFixed(1)),
-          beh: parseFloat((score * 0.2).toFixed(1)),
-          dev: parseFloat((score * 0.2).toFixed(1)),
-        };
-      });
-
-      const avgScore = parseFloat(
-        (monthlyScores.reduce((acc, curr) => acc + curr.score, 0) / monthlyScores.length).toFixed(1)
-      );
-
-      const m1Score = monthlyScores[0]?.score ?? 0;
-      const m3Score = monthlyScores[2]?.score ?? 0;
-      const trajectory = parseFloat((m3Score - m1Score).toFixed(1));
-
-      return {
-        user,
-        monthlyScores,
-        avgScore,
-        trajectory,
-      };
-    });
-  }, [filteredUsers, kpiRecords, months]);
-
-  // Sort descending by average score
   const sortedStats = useMemo(() => {
-    return [...userQuarterlyStats].sort((a, b) => b.avgScore - a.avgScore);
-  }, [userQuarterlyStats]);
+    const { items } = calculateQuarterlyPerformance(users, kpiRecords, quarter, year, selectedDept);
+    return items.map(item => ({
+      user: item.employee,
+      monthlyScores: item.monthlyScores,
+      avgScore: item.quarterlyScore,
+      trajectory: Number((item.monthlyScores[2].score - item.monthlyScores[0].score).toFixed(1)),
+      band: isRtl ? item.ratingBandAr : item.ratingBand,
+    }));
+  }, [users, kpiRecords, quarter, year, selectedDept, isRtl]);
 
   // High-level Insights
   const insights = useMemo(() => {
@@ -199,8 +144,16 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
     };
   }, [sortedStats]);
 
+  // A department filter must not create a partial trend for another team
+  // that happens to share employees with the selected department.
+  const plottedDepartments = useMemo(() => departments
+    .filter(dept => selectedDept === 'all' || dept.id === selectedDept)
+    .map(dept => ({ ...dept, staff: sortedStats.filter(item => memberOf(item.user, dept.id)) }))
+    .filter(dept => dept.staff.length), [departments, sortedStats, selectedDept]);
+
   // Recharts Data Transformation
   const chartData = useMemo(() => {
+    if (!sortedStats.length) return [];
     return months.map((m, mIndex) => {
       const monthObj: any = {
         monthNum: m,
@@ -210,23 +163,17 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
       // Member scores
       let sumTeam = 0;
       sortedStats.forEach((s) => {
-        const mScore = s.monthlyScores[mIndex]?.score ?? 0;
+        const mScore = s.monthlyScores[mIndex].score;
         monthObj[s.user.id] = mScore;
         sumTeam += mScore;
       });
 
-      monthObj.team_avg = sortedStats.length > 0
-        ? parseFloat((sumTeam / sortedStats.length).toFixed(1))
-        : 90;
+      monthObj.team_avg = Number((sumTeam / sortedStats.length).toFixed(1));
 
       // Department averages
-      const depts = ['gis', 'remote_sensing', 'technical', 'administrative', 'training'];
-      depts.forEach((d) => {
-        const deptStaff = sortedStats.filter((s) => s.user.departmentId === d);
-        if (deptStaff.length > 0) {
-          const deptSum = deptStaff.reduce((acc, s) => acc + (s.monthlyScores[mIndex]?.score ?? 0), 0);
-          monthObj[`dept_${d}`] = parseFloat((deptSum / deptStaff.length).toFixed(1));
-        }
+      plottedDepartments.forEach(({ id, staff }) => {
+        const sum = staff.reduce((acc, s) => acc + s.monthlyScores[mIndex].score, 0);
+        monthObj[`dept_${id}`] = Number((sum / staff.length).toFixed(1));
       });
 
       // Pillar averages (scaled to 100% equivalent for uniform comparison)
@@ -237,13 +184,13 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
       sortedStats.forEach((s) => {
         const sc = s.monthlyScores[mIndex];
         if (sc) {
-          attSum += (sc.att / 20) * 100;
+          attSum += (sc.attendance / 20) * 100;
           workSum += (sc.work / 40) * 100;
-          behSum += (sc.beh / 20) * 100;
-          devSum += (sc.dev / 20) * 100;
+          behSum += (sc.behavior / 20) * 100;
+          devSum += (sc.selfDev / 20) * 100;
         }
       });
-      const count = sortedStats.length || 1;
+      const count = sortedStats.length;
       monthObj.pillar_attendance = parseFloat((attSum / count).toFixed(1));
       monthObj.pillar_work = parseFloat((workSum / count).toFixed(1));
       monthObj.pillar_behavior = parseFloat((behSum / count).toFixed(1));
@@ -251,7 +198,7 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
 
       return monthObj;
     });
-  }, [months, sortedStats, isRtl]);
+  }, [months, sortedStats, isRtl, plottedDepartments]);
 
   const handleExportTrendCSV = () => {
     const headers = [
@@ -264,7 +211,7 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
       `${MONTH_NAMES[months[1]].en} Score (%)`,
       `${MONTH_NAMES[months[2]].en} Score (%)`,
       'Quarterly Weighted Average (%)',
-      'Quarterly Net Trajectory (+/-)',
+      'Change (percentage points)',
     ];
 
     const rows = sortedStats.map((item, index) => [
@@ -272,22 +219,20 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
       item.user.employeeCode,
       item.user.nameEn,
       item.user.nameAr,
-      item.user.departmentId.toUpperCase(),
+      departmentNames(item.user, isRtl),
       item.monthlyScores[0]?.score ?? '--',
       item.monthlyScores[1]?.score ?? '--',
       item.monthlyScores[2]?.score ?? '--',
       `${item.avgScore}%`,
-      `${item.trajectory >= 0 ? '+' : ''}${item.trajectory}%`,
+      `${item.trajectory >= 0 ? '+' : ''}${item.trajectory}`,
     ]);
 
-    exportToCSV(`Geoinformatics_Team_Performance_Trend_${quarter}_2026`, headers, rows);
+    exportToCSV(`Geoinformatics_Team_Performance_Trend_${quarter}_${year}`, headers, rows);
   };
 
   const toggleMemberVisibility = (userId: string) => {
-    setVisibleMembers((prev) => ({
-      ...prev,
-      [userId]: !prev[userId],
-    }));
+    setHighlightedEmployeeId(null);
+    setVisibleMembers((prev) => ({ ...prev, [userId]: prev[userId] === false }));
   };
 
   const showTopFiveOnly = () => {
@@ -295,10 +240,12 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
     sortedStats.forEach((s, idx) => {
       newVis[s.user.id] = idx < 5;
     });
+    setHighlightedEmployeeId(null);
     setVisibleMembers(newVis);
   };
 
   const showAllMembers = () => {
+    setHighlightedEmployeeId(null);
     setVisibleMembers(Object.fromEntries(sortedStats.map((item) => [item.user.id, true])));
   };
 
@@ -315,7 +262,7 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
               {isRtl ? 'أداء الفريق خلال الربع' : 'Quarterly team performance'}
             </h2>
             <span className="border-s border-slate-300 ps-3 text-xs font-mono text-slate-600 dark:border-slate-600 dark:text-slate-300">
-              {quarter} 2026
+              {quarter} {year}
             </span>
           </div>
           <p className="text-xs leading-5 text-slate-600 dark:text-slate-300">
@@ -383,22 +330,22 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
 
           {/* Department Filter */}
           <select
+            aria-label={isRtl ? 'القسم' : 'Department'}
             value={selectedDept}
             onChange={(e) => setSelectedDept(e.target.value)}
             className="min-h-10 px-3 rounded-lg bg-white border border-slate-300 text-xs text-slate-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 font-semibold focus:outline-hidden focus:border-blue-500"
           >
             <option value="all">{isRtl ? 'كافة الأقسام' : 'All Departments'}</option>
-            <option value="gis">{isRtl ? 'نظم المعلومات الجغرافية' : 'GIS Department'}</option>
-            <option value="remote_sensing">{isRtl ? 'الاستشعار عن بعد' : 'Remote Sensing'}</option>
-            <option value="technical">{isRtl ? 'التقنية والأنظمة' : 'Technical Systems'}</option>
-            <option value="administrative">{isRtl ? 'الشؤون الإدارية' : 'Administration'}</option>
-            <option value="training">{isRtl ? 'التدريب' : 'Training'}</option>
+            {departments.map(dept => (
+              <option key={dept.id} value={dept.id}>{isRtl ? dept.nameAr : dept.nameEn}</option>
+            ))}
           </select>
 
           {/* Export Trend CSV */}
           <button
             onClick={handleExportTrendCSV}
-            className="p-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-xs"
+            disabled={!sortedStats.length}
+            className="disabled:opacity-50 disabled:cursor-not-allowed p-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-xs"
             title="Export Trend Data to CSV"
           >
             <Download className="w-3.5 h-3.5" />
@@ -418,12 +365,9 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
             </span>
             <div className="flex items-baseline gap-2">
               <span className="text-2xl font-black text-slate-900">{insights.teamAvg}%</span>
-              <span className="text-[11px] font-bold text-emerald-700 flex items-center">
-                <ArrowUpRight className="w-3.5 h-3.5" /> +1.9%
-              </span>
             </div>
             <p className="text-[11px] text-slate-400">
-              {quarter} 2026 ({months.map((m) => (isRtl ? MONTH_NAMES[m].ar : MONTH_NAMES[m].en)).join(', ')})
+              {quarter} {year} ({months.map((m) => (isRtl ? MONTH_NAMES[m].ar : MONTH_NAMES[m].en)).join(', ')})
             </p>
           </div>
 
@@ -450,14 +394,14 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
           <div className="p-4 space-y-1">
             <span className="text-slate-500 flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-              <span>{isRtl ? 'الأكثر تطوراً خلال الربع' : 'Highest Quarterly Trajectory'}</span>
+              <span>{isRtl ? 'أعلى تغيّر بين أول وآخر شهر' : 'Highest change in points'}</span>
             </span>
             <div className="flex items-center gap-2">
               <span className="text-base font-bold text-slate-900 truncate">
                 {isRtl ? insights.mostImproved.user.nameAr : insights.mostImproved.user.nameEn}
               </span>
-              <span className="text-sm font-black text-emerald-600">
-                +{insights.mostImproved.trajectory}%
+              <span dir="ltr" className="text-sm font-black">
+                {insights.mostImproved.trajectory > 0 ? '+' : ''}{insights.mostImproved.trajectory}
               </span>
             </div>
             <p className="text-[11px] text-slate-400">
@@ -478,13 +422,23 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
               </span>
             </div>
             <p className="text-[11px] text-slate-400">
-              {isRtl ? 'الالتزام بمعايير التميز المؤسسي' : 'All members above 80% baseline'}
+              {isRtl ? 'من أصحاب التقييمات المكتملة' : 'Of staff with all three months published'}
             </p>
           </div>
         </div>
       )}
 
-      {/* Main Chart Body */}
+      {!sortedStats.length ? (
+        <div className="flex items-center gap-4 p-6 text-slate-600 dark:text-slate-300" role="status">
+          <Calendar className="size-5 shrink-0 text-blue-600 dark:text-blue-300" />
+          <div>
+            <h3 className="font-semibold">{isRtl ? 'لم يكتمل تقييم الربع بعد' : 'No complete quarterly scores yet'}</h3>
+            <p className="mt-1 text-xs leading-5">
+              {isRtl ? 'يظهر الموظف في الترتيب عند نشر تقييماته لشهور الربع الثلاثة.' : 'Rankings include employees with a published review in each of the three months.'}
+            </p>
+          </div>
+        </div>
+      ) : (
       <div className="p-5 space-y-4">
         {/* Quick Visibility Controls for Members Mode */}
         {aggregationMode === 'members' && (
@@ -508,13 +462,12 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
             </div>
             <span className="text-slate-400 text-[11px]">
               {isRtl
-                ? 'انقر على اسم الموظف في الأسفل لتسليط الضوء عليه أو إخفائه'
-                : 'Click an employee in the legend to toggle or focus'}
+                ? 'اضغط على الاسم لإظهار الخط أو إخفائه، وعلى صف الموظف لتمييزه.'
+                : 'Toggle a line by name or highlight it from the table.'}
             </span>
           </div>
         )}
 
-        {sortedStats.length === 0 && <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">{isRtl ? 'لا توجد تقييمات مكتملة لهذا الربع حتى الآن.' : 'No complete evaluations are available for this quarter yet.'}</p>}
         {/* Line Chart */}
         <div className="h-[360px] w-full pt-2">
           <ResponsiveContainer width="100%" height="100%">
@@ -527,7 +480,7 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
                 axisLine={{ stroke: '#cbd5e1' }}
               />
               <YAxis
-                domain={[85, 100]}
+                domain={[0, 100]}
                 stroke="#64748b"
                 tick={{ fill: '#475569', fontSize: 11 }}
                 tickFormatter={(val) => `${val}%`}
@@ -540,7 +493,7 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
                       <div className="bg-slate-900 text-white p-3.5 rounded-xl shadow-xl border border-slate-700 text-xs min-w-[210px] space-y-2">
                         <div className="font-bold text-slate-200 border-b border-slate-700 pb-1.5 flex items-center justify-between">
                           <span>{label}</span>
-                          <span className="text-[10px] font-mono text-blue-400">{quarter} 2026</span>
+                          <span className="text-[10px] font-mono text-blue-400">{quarter} {year}</span>
                         </div>
                         <div className="space-y-1 max-h-48 overflow-y-auto pr-1">
                           {payload.map((entry: any) => {
@@ -614,7 +567,7 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
 
                   {/* Individual Staff Lines */}
                   {sortedStats.map((item, index) => {
-                    const isVisible = visibleMembers[item.user.id] === true;
+                    const isVisible = visibleMembers[item.user.id] !== false;
                     if (!isVisible) return null;
 
                     const isHighlighted = highlightedEmployeeId === item.user.id;
@@ -640,55 +593,26 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
               {/* MODE 2: DEPARTMENT AGGREGATES */}
               {aggregationMode === 'departments' && (
                 <>
-                  <Line
+                  {plottedDepartments.length > 1 && <Line
                     type="monotone"
                     dataKey="team_avg"
-                    name={isRtl ? 'متوسط الشركة العام' : 'Company Average'}
+                    name={isRtl ? 'متوسط الفريق' : 'Team average'}
                     stroke="#0f172a"
                     strokeWidth={3}
                     strokeDasharray="6 4"
                     dot={{ r: 5, fill: '#0f172a' }}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="dept_gis"
-                    name={isRtl ? 'نظم المعلومات الجغرافية (GIS)' : 'GIS Department'}
-                    stroke={DEPT_COLORS.gis}
-                    strokeWidth={2.5}
-                    dot={{ r: 4 }}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="dept_remote_sensing"
-                    name={isRtl ? 'الاستشعار عن بعد (RS)' : 'Remote Sensing'}
-                    stroke={DEPT_COLORS.remote_sensing}
-                    strokeWidth={2.5}
-                    dot={{ r: 4 }}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="dept_technical"
-                    name={isRtl ? 'الأنظمة التقنية' : 'Technical Systems'}
-                    stroke={DEPT_COLORS.technical}
-                    strokeWidth={2.5}
-                    dot={{ r: 4 }}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="dept_administrative"
-                    name={isRtl ? 'الشؤون الإدارية' : 'Administration'}
-                    stroke={DEPT_COLORS.administrative}
-                    strokeWidth={2.5}
-                    dot={{ r: 4 }}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="dept_training"
-                    name={isRtl ? 'التدريب الأكاديمي' : 'Training Department'}
-                    stroke={DEPT_COLORS.training}
-                    strokeWidth={2.5}
-                    dot={{ r: 4 }}
-                  />
+                  />}
+                  {plottedDepartments.map(dept => (
+                    <Line
+                      key={dept.id}
+                      type="monotone"
+                      dataKey={`dept_${dept.id}`}
+                      name={isRtl ? dept.nameAr : dept.nameEn}
+                      stroke={KPI_DEPARTMENT_COLORS[dept.id]}
+                      strokeWidth={2.5}
+                      dot={{ r: 4 }}
+                    />
+                  ))}
                 </>
               )}
 
@@ -742,20 +666,14 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
             <div className="flex flex-wrap gap-2 max-h-28 overflow-y-auto pr-1">
               {sortedStats.map((item, idx) => {
                 const color = EMPLOYEE_COLORS[idx % EMPLOYEE_COLORS.length];
-                const isVisible = visibleMembers[item.user.id] === true;
+                const isVisible = visibleMembers[item.user.id] !== false;
                 const isHighlighted = highlightedEmployeeId === item.user.id;
 
                 return (
                   <button
                     key={item.user.id}
-                    onClick={() => {
-                      if (highlightedEmployeeId === item.user.id) {
-                        setHighlightedEmployeeId(null);
-                      } else {
-                        setHighlightedEmployeeId(item.user.id);
-                      }
-                    }}
-                    onDoubleClick={() => toggleMemberVisibility(item.user.id)}
+                    onClick={() => toggleMemberVisibility(item.user.id)}
+                    aria-pressed={isVisible}
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${
                       isHighlighted
                         ? 'ring-2 ring-blue-500 bg-blue-50 text-blue-900 border-blue-300'
@@ -806,7 +724,7 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
                   <th className="p-2.5 text-center">{isRtl ? MONTH_NAMES[months[1]].ar : MONTH_NAMES[months[1]].en}</th>
                   <th className="p-2.5 text-center">{isRtl ? MONTH_NAMES[months[2]].ar : MONTH_NAMES[months[2]].en}</th>
                   <th className="p-2.5 text-center">{isRtl ? 'المعدل الربع سنوي' : 'Quarterly Avg'}</th>
-                  <th className="p-2.5 text-center">{isRtl ? 'الاتجاه (+/-)' : 'Trajectory'}</th>
+                  <th className="p-2.5 text-center">{isRtl ? 'التغيّر بالنقاط' : 'Change (points)'}</th>
                   <th className="p-2.5 text-center">{isRtl ? 'الفئة' : 'Rating'}</th>
                   {onSelectEmployeeForEvaluation && (
                     <th className="p-2.5 text-center">{isRtl ? 'إجراء' : 'Action'}</th>
@@ -824,11 +742,12 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
                       className={`hover:bg-blue-50/50 transition cursor-pointer ${
                         isHighlighted ? 'bg-blue-50 font-bold' : ''
                       }`}
-                      onClick={() =>
+                      onClick={() => {
+                        setVisibleMembers(prev => ({ ...prev, [item.user.id]: true }));
                         setHighlightedEmployeeId(
                           highlightedEmployeeId === item.user.id ? null : item.user.id
-                        )
-                      }
+                        );
+                      }}
                     >
                       <td className="p-2.5 text-center text-slate-400 font-bold">#{index + 1}</td>
                       <td className="p-2.5 font-sans font-bold text-slate-900 flex items-center gap-2">
@@ -843,8 +762,8 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
                           <span className="text-[10px] text-slate-400 font-mono">{item.user.employeeCode}</span>
                         </div>
                       </td>
-                      <td className="p-2.5 font-sans text-slate-600 text-[11px] uppercase">
-                        {item.user.departmentId}
+                      <td className="p-2.5 font-sans text-slate-600 text-[11px] whitespace-normal">
+                        {departmentNames(item.user, isRtl)}
                       </td>
                       <td className="p-2.5 text-center">{item.monthlyScores[0]?.score ?? '--'}%</td>
                       <td className="p-2.5 text-center">{item.monthlyScores[1]?.score ?? '--'}%</td>
@@ -861,7 +780,7 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
                           }`}
                         >
                           {isPositive ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                          {isPositive ? `+${item.trajectory}%` : `${item.trajectory}%`}
+                          {isPositive ? `+${item.trajectory}` : `${item.trajectory}`}
                         </span>
                       </td>
                       <td className="p-2.5 text-center font-sans">
@@ -874,16 +793,12 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
                               : 'bg-blue-100 text-blue-800'
                           }`}
                         >
-                          {item.avgScore >= 95
-                            ? isRtl ? 'استثنائي' : 'Outstanding'
-                            : item.avgScore >= 90
-                            ? isRtl ? 'يفوق التوقعات' : 'Exceeds'
-                            : isRtl ? 'يلبي التوقعات' : 'Meets'}
+                          {item.band}
                         </span>
                       </td>
                       {onSelectEmployeeForEvaluation && (
                         <td className="p-2.5 text-center">
-                          <button
+                          {canEvaluate?.(item.user) && <button
                             onClick={(e) => {
                               e.stopPropagation();
                               onSelectEmployeeForEvaluation(item.user.id);
@@ -891,7 +806,7 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
                             className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-sans text-[11px] font-bold shadow-xs transition"
                           >
                             {isRtl ? 'تقييم' : 'Score'}
-                          </button>
+                          </button>}
                         </td>
                       )}
                     </tr>
@@ -902,6 +817,7 @@ export const QuarterlyTeamTrendChart: React.FC<QuarterlyTeamTrendChartProps> = (
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 };

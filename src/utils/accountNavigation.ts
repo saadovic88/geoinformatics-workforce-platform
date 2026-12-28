@@ -29,7 +29,7 @@ export function accountNavigation(user: User, fullAccess: boolean, viewTasks: bo
     attendance_team: fullAccess,
     geofence_settings: fullAccess,
     schedules: fullAccess,
-    tasks_my: viewTasks && !isSystemAccount(user),
+    tasks_my: viewTasks && user.roleId !== 'ceo' && !isSystemAccount(user),
     tasks_team: viewTasks && (fullAccess || user.email.toLowerCase() === 'sherif.younes@geoinformatics.com'),
     tasks_kanban: viewTasks,
     task_insights: viewTasks && fullAccess,

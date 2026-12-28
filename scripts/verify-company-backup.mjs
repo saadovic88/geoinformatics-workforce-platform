@@ -11,8 +11,14 @@ function decrypt(bytes){
  cipher.setAuthTag(bytes.subarray(17,33));
  return Buffer.concat([cipher.update(bytes.subarray(33)),cipher.final()]);
 }
-await fs.access(path.join(directory,'COMPLETE.json'));
+const marker=JSON.parse(await fs.readFile(path.join(directory,'COMPLETE.json'),'utf8'));
 const manifest=JSON.parse(decrypt(await fs.readFile(path.join(directory,'manifest.enc'))).toString());
+const names=new Set(manifest.entries.map(entry=>entry.name));
+if(manifest.format!==1 || marker.completedAt!==manifest.completedAt || marker.entries!==manifest.entries.length ||
+   names.size!==marker.entries || new Set(manifest.entries.map(entry=>entry.filename)).size!==marker.entries ||
+   manifest.entries.filter(entry=>entry.name.startsWith('table/')).length!==marker.tables ||
+   !['table/company_data_documents.json','table/profiles.json','storage/buckets.json','auth/user-metadata.json']
+    .every(name=>names.has(name)))throw new Error('Incomplete backup manifest.');
 for(const entry of manifest.entries){
  if(path.basename(entry.filename)!==entry.filename)throw new Error('Invalid entry path.');
  const bytes=decrypt(await fs.readFile(path.join(directory,entry.filename)));

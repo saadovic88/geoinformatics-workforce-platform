@@ -19,11 +19,34 @@ const url=process.env.VITE_SUPABASE_URL;
 const serviceKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
 if(!url||!serviceKey)throw new Error('Backup credentials unavailable.');
 await fs.mkdir(privateDir,{recursive:true});
-await fs.mkdir(run,{recursive:true});
+await fs.mkdir(destination,{recursive:true});
+await fs.mkdir(run);
+// A power loss can terminate Node without running a catch/finally block.
+// Record the attempt before the first read, and keep a separate last good pointer.
+async function writeStatus(name, status) {
+ const file=path.join(destination,name+'.json');
+ const temp=file+'.'+process.pid+'.tmp';
+ await fs.writeFile(temp,JSON.stringify({path:run,...status},null,2));
+ await fs.rename(temp,file);
+}
+await writeStatus('latest-run',{ok:false,state:'started',startedAt:new Date().toISOString()});
 try{await fs.writeFile(keyFile,randomBytes(32),{flag:'wx',mode:0o600});}catch(e){if(e.code!=='EEXIST')throw e;}
 const key=await fs.readFile(keyFile);
 if(key.length!==32)throw new Error('Invalid backup key.');
-const client=createClient(url,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
+// Only the read-only backup client uses this fetcher. Don't retry application writes.
+async function backupRead(input, options={}) {
+ for(let attempt=0;;attempt++) {
+   try {
+     const response=await fetch(input,{...options,signal:AbortSignal.timeout(90000)});
+     if(attempt>=2 || (response.status!==429 && response.status<500))return response;
+     await response.body?.cancel();
+   } catch(error) {
+     if(attempt>=2)throw error;
+   }
+   await new Promise(resolve=>setTimeout(resolve,1000*2**attempt));
+ }
+}
+const client=createClient(url,serviceKey,{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:backupRead}});
 const manifest={format:1,startedAt:new Date().toISOString(),kind:'application-api-backup',transactional:false,entries:[],limitations:['Not a PostgreSQL dump; no Auth password hashes, database roles or WAL.','Keep the encryption key separately to recover the backup.']};
 let sequence=0;
 async function save(name,bytes){
@@ -43,7 +66,7 @@ async function save(name,bytes){
  manifest.entries.push({name,filename,bytes:data.length,sha256:hash(data)});
 }
 try{
- const response=await fetch(url+'/rest/v1/',{headers:{apikey:serviceKey,Authorization:'Bearer '+serviceKey},signal:AbortSignal.timeout(30000)});
+ const response=await backupRead(url+'/rest/v1/',{headers:{apikey:serviceKey,Authorization:'Bearer '+serviceKey}});
  if(!response.ok)throw new Error('Cannot enumerate public database tables.');
  const schema=await response.json();
  await save('public-api-schema.json',Buffer.from(JSON.stringify(schema)));
@@ -54,13 +77,18 @@ try{
    const keys=Object.entries(properties).filter(([,p])=>String(p.description||'').includes('<pk/>')).map(([k])=>k);
    const order=keys.length?keys:[properties.id?'id':Object.keys(properties)[0]].filter(Boolean);
    const records=[];
-   for(let offset=0;;offset+=500){
-     let query=client.from(table).select('*').range(offset,offset+499);
+   let expected;
+   for(let offset=0;;){
+     let query=client.from(table).select('*',{count:'exact'}).range(offset,offset+499);
      for(const column of order)query=query.order(column,{ascending:true});
-     const {data,error}=await query;
-     if(error||!data)throw new Error('Table backup failed: '+table);
+     const {data,error,count}=await query;
+     if(error||!data||count===null)throw new Error('Table backup failed: '+table);
+     expected??=count;
+     if(count!==expected || (data.length===0 && offset<expected))throw new Error('Table changed or incomplete during backup: '+table);
      records.push(...data);
-     if(data.length<500)break;
+     offset+=data.length;
+     if(offset===expected)break;
+     if(offset>expected)throw new Error('Unexpected extra rows during backup: '+table);
    }
    await save('table/'+table+'.json',Buffer.from(JSON.stringify(records)));
  }
@@ -95,12 +123,19 @@ try{
  const contents=Buffer.from(JSON.stringify(manifest,null,2));
  const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key,iv);
  const body=Buffer.concat([cipher.update(contents),cipher.final()]);
- await fs.writeFile(path.join(run,'manifest.enc'),Buffer.concat([Buffer.from('GPBK1'),iv,cipher.getAuthTag(),body]));
+ const manifestPath=path.join(run,'manifest.enc');
+ await fs.writeFile(manifestPath,Buffer.concat([Buffer.from('GPBK1'),iv,cipher.getAuthTag(),body]),{flag:'wx'});
+ const saved=await fs.readFile(manifestPath);
+ const verify=createDecipheriv('aes-256-gcm',key,saved.subarray(5,17));
+ verify.setAuthTag(saved.subarray(17,33));
+ if(!Buffer.concat([verify.update(saved.subarray(33)),verify.final()]).equals(contents))throw new Error('Manifest verification failed.');
  await fs.writeFile(path.join(run,'COMPLETE.json'),JSON.stringify({completedAt:manifest.completedAt,entries:manifest.entries.length,tables:tables.length}));
- await fs.writeFile(path.join(destination,'latest-run.json'),JSON.stringify({ok:true,path:run,completedAt:manifest.completedAt,entries:manifest.entries.length},null,2));
+ const status={ok:true,state:'complete',completedAt:manifest.completedAt,entries:manifest.entries.length};
+ await writeStatus('latest-complete',status);
+ await writeStatus('latest-run',status);
  console.log(JSON.stringify({ok:true,path:run,tables:tables.length,entries:manifest.entries.length}));
 }catch(error){
- await fs.writeFile(path.join(destination,'latest-run.json'),JSON.stringify({ok:false,path:run,message:error.message,failedAt:new Date().toISOString()},null,2));
+ await writeStatus('latest-run',{ok:false,state:'failed',message:error.message,failedAt:new Date().toISOString()});
  console.error('Backup incomplete; retained previous backups. '+error.message);
  process.exitCode=1;
 }

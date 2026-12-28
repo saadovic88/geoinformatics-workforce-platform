@@ -1,3 +1,4 @@
+import { departmentNames } from '../../utils/departments';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, BriefcaseBusiness, CheckCircle2, Clock3, ShieldCheck, Sparkles } from 'lucide-react';
 import { User } from '../../types';
@@ -23,9 +24,7 @@ export const WelcomeOverlay: React.FC<WelcomeOverlayProps> = ({ user, onContinue
   const duration = reducedMotion ? 2200 : WELCOME_DURATION;
   const name = isRtl ? user.nameAr : user.nameEn;
   const title = isRtl ? user.jobTitleAr : user.jobTitleEn;
-  const department = isRtl
-    ? user.departmentId === 'gis' ? 'قسم نظم المعلومات الجغرافية' : user.departmentId === 'remote_sensing' ? 'قسم الاستشعار عن بُعد' : user.departmentId === 'training' ? 'قسم التدريب' : user.departmentId === 'administrative' ? 'القسم الإداري' : 'القسم الفني'
-    : user.departmentId.replace(/_/g, ' ');
+  const department = departmentNames(user, isRtl);
   const phase = reducedMotion ? 3 : elapsed < 1200 ? 1 : elapsed < 3200 ? 2 : elapsed < 6400 ? 3 : 4;
   const progress = Math.min(100, Math.round((elapsed / duration) * 100));
 

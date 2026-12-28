@@ -33,14 +33,15 @@ import { createNotificationSound } from '../../lib/notificationSound';
 import { notificationActionUrl } from '../../utils/notificationTarget';
 
 interface NavbarProps {
+  sidebarOpen?: boolean;
   onToggleSidebar?: () => void;
   onOpenCheckOutModal?: () => void;
   onNotificationAction?: (actionUrl?: string) => void;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutModal, onNotificationAction }) => {
+export const Navbar: React.FC<NavbarProps> = ({ sidebarOpen, onToggleSidebar, onOpenCheckOutModal, onNotificationAction }) => {
   const { currentUser, users, logout, uploadAvatar, isPasswordRecovery, finishPasswordRecovery, isFullAccessUser } = useAuth();
-  const { todayAttendance, checkIn, notifications, markNotificationRead, markAllNotificationsRead, refreshCompanyData, isSyncing, lastSyncedAt, geofenceZones, saveError, exportUnsavedAndReload } = useData();
+  const { todayAttendance, checkIn, notifications, markNotificationRead, markAllNotificationsRead, refreshCompanyData, isSyncing, lastSyncedAt, geofenceZones, saveError, exportUnsavedAndReload, dataReady } = useData();
   const { language, setLanguage, t, isRtl } = useLanguage();
   const { isDark, toggleTheme } = useTheme();
 
@@ -70,18 +71,26 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
     return soundRef.current;
   };
   useEffect(() => {
-    const outside = (event: PointerEvent) => {
+    const outside = (event: Event) => {
       const target = event.target as Node;
       if (!notificationMenuRef.current?.contains(target)) setShowNotifMenu(false);
       if (!userMenuRef.current?.contains(target)) setShowUserMenu(false);
       if (!switchMenuRef.current?.contains(target)) setShowSwitchMenu(false);
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { setShowNotifMenu(false); setShowUserMenu(false); setShowSwitchMenu(false); }
+      if (event.key !== 'Escape') return;
+      const menu = [notificationMenuRef, userMenuRef].find(ref => ref.current?.contains(event.target as Node));
+      menu?.current?.querySelector('button')?.focus({ preventScroll: true });
+      setShowNotifMenu(false); setShowUserMenu(false); setShowSwitchMenu(false);
     };
     document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('focusin', outside);
     document.addEventListener('keydown', escape);
-    return () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape); };
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('focusin', outside);
+      document.removeEventListener('keydown', escape);
+    };
   }, []);
 
   const handleAvatarSelection = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -135,9 +144,16 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
 
   const syncNow = async () => {
     const result = await refreshCompanyData();
-    setSyncStatus(result.ok
-      ? (isRtl ? 'تم تحديث البيانات الآن' : 'Data is up to date')
-      : (isRtl ? `تعذر التحديث: ${result.message || 'حاول مرة أخرى'}` : `Sync failed: ${result.message || 'Please try again'}`));
+    if (!result.ok) {
+      setSyncStatus(isRtl ? 'تعذر التحديث. حاول مرة أخرى.' : `Sync failed: ${result.message || 'Please try again'}`);
+    } else if (result.balancesPending) {
+      setSyncStatus(isRtl ? 'تعذر تحديث أرصدة الإجازات.' : 'Sync failed for leave balances.');
+    } else if (result.pendingNotifications) {
+      setSyncStatus(isRtl ? `تعذر تأكيد إرسال بعض الإشعارات (${result.pendingNotifications}). تم تحديث البيانات.`
+        : `Sync failed for ${result.pendingNotifications} alerts. Records are up to date.`);
+    } else {
+      setSyncStatus(isRtl ? 'تم تحديث البيانات الآن' : 'Data is up to date');
+    }
     window.setTimeout(() => setSyncStatus(null), 3200);
   };
 
@@ -153,8 +169,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
 
   const isCheckedIn = !!todayAttendance;
   const isCheckedOut = !!todayAttendance?.checkOutTime;
-  const tracksAttendance = tracksPersonalAttendance(currentUser);
-  const canViewGeofenceTelemetry = isFullAccessUser;
+  const tracksAttendance = dataReady && tracksPersonalAttendance(currentUser);
+  const activeRadius = dataReady && isFullAccessUser ? geofenceZones.find(zone => zone.isPrimary && zone.isActive)?.radiusMeters : undefined;
   const [timerNow, setTimerNow] = useState(() => Date.now());
 
   // The start time lives in the attendance record (and therefore in local
@@ -188,6 +204,9 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
         {/* Left: Mobile Toggle & Brand */}
         <div className="flex shrink-0 items-center gap-1 @[22rem]:gap-3">
           <button
+            id="platform-nav-toggle"
+            aria-controls="platform-navigation"
+            aria-expanded={sidebarOpen}
             onClick={onToggleSidebar}
             className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 lg:hidden"
             aria-label="Toggle Navigation"
@@ -195,19 +214,19 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
             <Menu className="w-5 h-5" />
           </button>
 
-          <div className="hidden whitespace-nowrap @[43rem]:block"><CompanyLogo size="md" showText={true} /></div>
-          <div className="@[43rem]:hidden"><CompanyLogo size="sm" showText={false} /></div>
+          <div className="hidden whitespace-nowrap @[50rem]:block"><CompanyLogo size="md" showText={true} /></div>
+          <div className="@[50rem]:hidden"><CompanyLogo size="sm" showText={false} /></div>
         </div>
 
         {/* Center: Live Attendance Chip & Quick Actions */}
         <div className="hidden md:flex items-center gap-2">
           {tracksAttendance && (isCheckedIn && !isCheckedOut ? (
-            <div className="flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs shadow-2xs">
+            <div className="flex shrink-0 items-center gap-2.5 whitespace-nowrap px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs shadow-2xs">
               <span className="relative flex h-2 w-2">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
               </span>
-              <span className="hidden font-medium @[55rem]:inline">
+              <span className={`hidden font-medium ${activeRadius !== undefined ? '@[75rem]:inline' : '@[59rem]:inline'}`}>
                 {t('checkedInAt')} {todayAttendance.checkInTime}
               </span>
               <span className="font-mono font-bold tabular-nums text-emerald-900" title={isRtl ? 'مدة العمل المستمرة' : 'Live work duration'}>
@@ -222,7 +241,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
               </button>
             </div>
           ) : isCheckedOut ? (
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs">
+            <div className="flex shrink-0 items-center gap-2 whitespace-nowrap px-3 py-1.5 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs">
               <CheckCircle2 className="w-3.5 h-3.5 text-blue-600" />
               <span>{t('checkedOutAt')} {todayAttendance.checkOutTime}</span>
             </div>
@@ -238,14 +257,14 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
           ))}
 
           {/* Office Geofence Status Pill */}
-          {canViewGeofenceTelemetry && <div className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium border border-slate-200 @[62rem]:flex">
+          {activeRadius !== undefined && <div className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium border border-slate-200 @[62rem]:flex">
             <MapPin className="w-3 h-3 text-blue-600" />
-            <span>{isRtl ? `نطاق ${geofenceZones.find(zone => zone.isPrimary && zone.isActive)?.radiusMeters ?? 300}م نشط` : `${geofenceZones.find(zone => zone.isPrimary && zone.isActive)?.radiusMeters ?? 300}m Geofence Active`}</span>
+            <span>{isRtl ? `نطاق ${activeRadius}م نشط` : `${activeRadius}m Geofence Active`}</span>
           </div>}
         </div>
 
         {/* Right: personal controls only. Account switching is deliberately disabled. */}
-        <div className="flex shrink-0 items-center gap-1 sm:gap-2.5">
+        <div className="flex shrink-0 items-center gap-0.5 @[21rem]:gap-1 sm:gap-2.5">
           {/* Quick Demo Role Switcher Dropdown */}
           {false && <div ref={switchMenuRef} className="relative hidden md:block">
             <button
@@ -308,6 +327,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
             className="grid h-10 w-10 place-items-center rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition focus:outline-none focus:ring-2 focus:ring-blue-500"
             title={isDark ? (isRtl ? 'التبديل إلى الوضع الفاتح' : 'Switch to Light Mode') : (isRtl ? 'التبديل إلى الوضع الداكن' : 'Switch to Dark Mode')}
             aria-label="Toggle Theme"
+            aria-pressed={isDark}
           >
             {isDark ? (
               <Sun className="w-4 h-4 text-amber-400" />
@@ -335,10 +355,12 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
               }}
               className="relative grid h-10 w-10 place-items-center rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition focus:outline-none focus:ring-2 focus:ring-blue-500"
               aria-label="Notifications"
+              aria-expanded={showNotifMenu}
+              aria-controls={showNotifMenu ? 'platform-notifications' : undefined}
             >
               <Bell className="w-4 h-4" />
               {unreadNotifs.length > 0 && (
-                <span className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[9px] font-bold text-white shadow-xs">
+                <span key={unreadNotifs.length} className="platform-unread absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold text-white shadow-xs">
                   {unreadNotifs.length}
                 </span>
               )}
@@ -346,9 +368,10 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
 
             {showNotifMenu && (
               <div
-                className={`fixed inset-x-3 top-16 max-h-[calc(100dvh-5rem)] overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 py-3 z-50 animate-in fade-in sm:absolute sm:inset-x-auto sm:top-full sm:mt-2 sm:max-h-[min(32rem,calc(100dvh-5rem))] sm:w-96 ${isRtl ? 'sm:left-0' : 'sm:right-0'}`}
+                id="platform-notifications"
+                className={`platform-popover fixed inset-x-3 top-16 flex max-h-[calc(100dvh-5rem)] flex-col overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 py-3 z-50 sm:absolute sm:inset-x-auto sm:top-full sm:mt-2 sm:max-h-[min(32rem,calc(100dvh-5rem))] sm:w-96 ${isRtl ? 'sm:left-0' : 'sm:right-0'}`}
               >
-                <div className="px-4 pb-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                <div className="px-4 pb-2 border-b border-slate-100 dark:border-slate-800 flex flex-wrap gap-1 shrink-0 items-center justify-between">
                   <div className="flex items-center gap-2">
                     <h4 className="font-bold text-slate-900 dark:text-slate-100 text-sm">{t('navNotifications')}</h4>
                     {unreadNotifs.length > 0 && (
@@ -364,6 +387,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
                       className="grid h-7 w-7 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-blue-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-300 transition"
                       title={notificationSoundEnabled ? (isRtl ? 'إيقاف صوت الإشعارات' : 'Turn notification sound off') : (isRtl ? 'تشغيل صوت الإشعارات' : 'Turn notification sound on')}
                       aria-label="Toggle notification sound"
+                      aria-pressed={notificationSoundEnabled}
                     >
                       {notificationSoundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
                     </button>
@@ -378,36 +402,37 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
                   </div>
                 </div>
 
-                <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                <div className="min-h-0 max-h-80 overflow-y-auto overscroll-contain divide-y divide-slate-100 dark:divide-slate-800">
                   {visibleNotifications.length === 0 ? (
                     <div className="p-6 text-center text-xs text-slate-400 dark:text-slate-400">
                       {t('noNotifications')}
                     </div>
                   ) : (
                     visibleNotifications.map((notif) => (
-                      <div
+                      <button
+                        type="button"
                         key={notif.id}
                         onClick={() => {
                           markNotificationRead(notif.id);
                           setShowNotifMenu(false);
                           onNotificationAction?.(notificationActionUrl(notif));
                         }}
-                        className={`p-3.5 text-xs hover:bg-blue-50 dark:hover:bg-slate-800/80 transition cursor-pointer flex gap-3 ${
+                        className={`w-full p-3.5 text-xs hover:bg-blue-50 dark:hover:bg-slate-800/80 transition cursor-pointer flex gap-3 ${
                           !notif.isRead ? 'bg-blue-50/40 dark:bg-blue-950/30' : ''
                         }`}
                       >
-                        <div
+                        <span
                           className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${
                             !notif.isRead ? 'bg-blue-600 dark:bg-blue-400' : 'bg-transparent'
                           }`}
                         />
-                        <div dir="rtl" lang="ar" className="space-y-1 flex-1 text-right">
-                          <p className="font-bold text-slate-900 dark:text-slate-100">
+                        <span dir="rtl" lang="ar" className="min-w-0 space-y-1 flex-1 text-right [overflow-wrap:anywhere]">
+                          <span className="block font-bold text-slate-900 dark:text-slate-100">
                             {notif.titleAr || 'إشعار جديد'}
-                          </p>
-                          <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                          </span>
+                          <span className="block text-slate-600 dark:text-slate-300 leading-relaxed">
                             {notif.messageAr || 'لديك تحديث جديد. اضغط لعرض التفاصيل.'}
-                          </p>
+                          </span>
                           <span className="text-[10px] text-slate-400 dark:text-slate-400 block">
                             {new Date(notif.createdAt).toLocaleString('ar-EG', {
                               day: 'numeric', month: 'short',
@@ -415,8 +440,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
                               minute: '2-digit',
                             })}
                           </span>
-                        </div>
-                      </div>
+                        </span>
+                      </button>
                     ))
                   )}
                 </div>
@@ -446,6 +471,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
               onClick={() => { setShowNotifMenu(false); setShowSwitchMenu(false); setShowUserMenu(!showUserMenu); }}
               aria-label={isRtl ? currentUser.nameAr : currentUser.nameEn}
               aria-expanded={showUserMenu}
+              aria-controls={showUserMenu ? 'platform-user-menu' : undefined}
               className="flex h-10 items-center gap-2 p-1 pl-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <UserAvatar
@@ -458,20 +484,21 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar, onOpenCheckOutM
               <span className="hidden max-w-36 truncate @[68rem]:block text-xs font-semibold text-slate-800 dark:text-slate-200 pr-1">
                 {isRtl ? currentUser.nameAr : currentUser.nameEn}
               </span>
-              <ChevronDown className="hidden @[22rem]:block w-3 h-3 text-slate-400 mr-1" />
+              <ChevronDown className={`hidden @[22rem]:block w-3 h-3 text-slate-400 mr-1 transition-transform ${showUserMenu ? 'rotate-180' : ''}`} />
             </button>
 
             {showUserMenu && (
               <div
-                className={`fixed inset-x-3 top-16 max-h-[calc(100dvh-5rem)] overflow-y-auto sm:absolute sm:inset-x-auto sm:top-full sm:mt-2 sm:w-64 ${
+                id="platform-user-menu"
+                className={`platform-popover fixed inset-x-3 top-16 max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain sm:absolute sm:inset-x-auto sm:top-full sm:mt-2 sm:w-64 ${
                   isRtl ? 'sm:left-0' : 'sm:right-0'
-                } bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200 dark:border-slate-800 py-2 z-50 animate-in fade-in`}
+                } bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200 dark:border-slate-800 py-2 z-50`}
               >
                 <div className="px-4 py-2 border-b border-slate-100 dark:border-slate-800">
                   <div className="flex items-center gap-3">
                     <div className="relative shrink-0">
                       <UserAvatar src={currentUser.avatarUrl} name={isRtl ? currentUser.nameAr : currentUser.nameEn} size="md" rounded="full" />
-                      <button type="button" onClick={() => avatarInputRef.current?.click()} disabled={isUploadingAvatar} className="absolute -bottom-1 -right-1 grid h-5 w-5 place-items-center rounded-full border-2 border-white bg-blue-600 text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-60 dark:border-slate-900" title={isRtl ? 'تغيير الصورة الشخصية' : 'Change profile photo'}>
+                      <button type="button" onClick={() => avatarInputRef.current?.click()} disabled={isUploadingAvatar} className="absolute -bottom-1 -right-1 hidden h-5 w-5 place-items-center rounded-full border-2 border-white bg-blue-600 text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-60 sm:grid dark:border-slate-900" title={isRtl ? 'تغيير الصورة الشخصية' : 'Change profile photo'}>
                         {isUploadingAvatar ? <LoaderCircle className="h-3 w-3 animate-spin" /> : <Camera className="h-3 w-3" />}
                       </button>
                       <input ref={avatarInputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(event) => { void handleAvatarSelection(event); }} />

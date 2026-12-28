@@ -1,3 +1,12 @@
+import { departmentNames, departmentName, taskDepartment } from '../../utils/departments';
+import { latestPublished } from '../../utils/kpiSummary';
+import { hasPersonalKpi, tracksPersonalAttendance } from '../../utils/accountNavigation';
+import { workCalendar } from '../../utils/workCalendar';
+import { attendanceDayKey } from '../../utils/attendanceDays';
+import { attendanceReportRows, type AttendanceReport } from '../../utils/attendanceReportRows';
+import { displayedAttendanceStatus, isAttendanceLocationUnknown } from '../../utils/geoUtils';
+import { useCompanyDate } from '../../hooks/useCompanyDate';
+import { isSystemAccount } from '../../utils/employeeEligibility';
 import { attendanceWorksiteLabel } from '../../utils/attendanceWorksite';
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
@@ -37,15 +46,17 @@ interface ReportsCenterProps {
 }
 
 export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'daily_attendance' }) => {
-  const { users, currentUser, isFullAccessUser } = useAuth();
-  const { attendanceRecords, leaveRequests, leaveBalances, tasks, kpiRecords, auditLogs, workSchedules, holidays, geofenceZones } = useData();
+  const { users: accounts, currentUser, isFullAccessUser } = useAuth();
+  const users = accounts.filter(user => !isSystemAccount(user));
+  const todayStr = useCompanyDate();
+  const { attendanceRecords, duplicateAttendanceDays, leaveRequests, leaveBalances, tasks, kpiRecords, auditLogs, workSchedules, holidays, geofenceZones, dataReady } = useData();
   const { t, isRtl } = useLanguage();
   const canAccessCompanyReports = isFullAccessUser;
 
   // Export Mode: 'all_data' (تنزيل المعلومات كلها) vs 'per_person' (تنزيل لكل شخص)
   const [downloadScope, setDownloadScope] = useState<'all_data' | 'per_person'>('all_data');
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>(users[0]?.id || 'emp_badawy');
-  const [payrollMonth, setPayrollMonth] = useState(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7));
+  const [payrollMonth, setPayrollMonth] = useState(() => todayStr.slice(0, 7));
 
   const [activeReport, setActiveReport] = useState<
     | 'daily_attendance'
@@ -59,40 +70,51 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
     | 'audit'
   >(initialReport);
 
-  const [filterSearch, setFilterSearch] = useState('');
+  const [reportDay, setReportDay] = useState<string>();
+  const [reportMonth, setReportMonth] = useState<string>();
+  const dayReport = activeReport === 'daily_attendance';
+  const period = dayReport ? reportDay ?? todayStr : reportMonth ?? todayStr.slice(0, 7);
+  const attendanceType: AttendanceReport | undefined = activeReport === 'daily_attendance' || activeReport === 'timesheet' ||
+    activeReport === 'overtime' || activeReport === 'late_early' || activeReport === 'geofence_exceptions' ? activeReport : undefined;
+  const visibleAttendance = attendanceType ? attendanceReportRows(attendanceRecords, geofenceZones, attendanceType, period) : [];
+  const duplicateLabel = isRtl ? 'أكثر من تسجيل في نفس اليوم، احتُسب سجل واحد' : 'Multiple entries for this day, counted once';
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const scores = latestPublished(kpiRecords);
+  const evaluatedUsers = users.filter(hasPersonalKpi);
 
   const selectedUser = users.find((u) => u.id === selectedEmployeeId) || users[0];
   const selectedUserAttendance = attendanceRecords.filter((r) => r.employeeId === selectedUser?.id);
   const selectedUserLeaves = leaveRequests.filter((l) => l.employeeId === selectedUser?.id);
   const selectedUserBalances = leaveBalances.filter((b) => b.employeeId === selectedUser?.id);
   const selectedUserTasks = tasks.filter((t) => t.assigneeIds.includes(selectedUser?.id));
-  const selectedUserKpi = kpiRecords.filter(k => k.employeeId === selectedUser?.id && k.status === 'published')
-    .sort((a,b) => b.year-a.year || b.month-a.month || (b.publishedAt || '').localeCompare(a.publishedAt || ''))[0];
+  const selectedUserKpi = selectedUser && hasPersonalKpi(selectedUser) ? scores.get(selectedUser.id) : undefined;
 
   const downloadMonthlyAttendance = () => {
     if (!selectedUser || !/^\d{4}-\d{2}$/.test(payrollMonth)) return;
     const [year, month] = payrollMonth.split('-').map(Number);
     if (month < 1 || month > 12) return;
-    const schedule = workSchedules.find((item) => item.id === selectedUser.workScheduleId && !item.archivedAt);
-    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const calendar = workCalendar(workSchedules, holidays);
+    const schedule = calendar.scheduleFor(selectedUser);
+    const today = todayStr;
     const rows = Array.from({ length: new Date(Date.UTC(year, month, 0)).getUTCDate() }, (_, index) => {
       const date = `${payrollMonth}-${String(index + 1).padStart(2, '0')}`;
       const records = selectedUserAttendance.filter((record) => record.date === date);
       const requests = selectedUserLeaves.filter((request) => request.startDate <= date && request.endDate >= date);
-      const holiday = holidays.find((item) => !item.archivedAt && (item.date === date || (item.isRecurring && item.date.slice(5) === date.slice(5))));
-      const workday = schedule?.workingDays.includes(new Date(`${date}T12:00:00Z`).getUTCDay());
-      const exempt = ['m.badawy@geoinformatics.com', 'm.omar@geoinformatics.com', 'dr.ghada@geoinformatics.com'].includes(selectedUser.email.toLowerCase());
-      const category = classifyAttendanceDay({ date, today, joiningDate: selectedUser.joiningDate, exempt,
-        records, requests, holidayName: holiday?.nameAr, scheduleKnown: !!schedule, workday: !!workday });
+      const holiday = calendar.holidayOn(date);
+      const workday = calendar.isWorkday(selectedUser, date);
+      const exempt = !tracksPersonalAttendance(selectedUser);
+      const category = duplicateAttendanceDays.has(attendanceDayKey(selectedUser.id, date)) ? 'سجلات متعددة — احتُسب سجل واحد للمراجعة' :
+        classifyAttendanceDay({ date, today, joiningDate: selectedUser.joiningDate, exempt,
+        records, requests, holidayName: holiday?.nameAr || holiday?.nameEn, scheduleKnown: true, workday });
       return (records.length ? records : [undefined]).map((record) => [date, selectedUser.employeeCode, selectedUser.nameAr, category, record?.checkInTime ?? '', record?.checkOutTime ?? '', record?.status ?? '', record?.netWorkedHours ?? '', record?.regularHours ?? '', record?.requiredDailyHours ?? '', record?.overtimeHours ?? '', record?.lateMinutes ?? '', record?.earlyLeaveMinutes ?? '', record?.approvedPermissionMinutes ?? 0, record?.breakDurationMinutes ?? '', record?.statusNotes ?? '', record?.employeeNote ?? '', requests.map((request) => `${request.leaveType}: ${request.status} (${request.durationUnits} ${request.unit})`).join(' | '), requests.flatMap((request) => request.approvalSteps.map((step) => `${users.find((user) => user.id === step.approverId)?.nameEn || step.approverName}: ${step.status}`)).join(' | '), record?.reviewStatus ?? '', ...(isFullAccessUser ? [record ? attendanceWorksiteLabel(record, geofenceZones) : ''] : [])]);
     }).flat();
     const monthlyRecords = selectedUserAttendance.filter((record) => record.date.startsWith(`${payrollMonth}-`));
     const summary = [
       ['تقرير الحضور الشهري', payrollMonth],
+      ['الدوام', schedule?.nameAr || schedule?.nameEn || 'الدوام الافتراضي من الأحد للخميس'],
       ['الموظف', selectedUser.nameAr], ['الكود', selectedUser.employeeCode], ['المسمى الوظيفي', selectedUser.jobTitleAr],
       ['أيام لها سجل حضور', new Set(monthlyRecords.map((record) => record.date)).size],
+      ['أيام بتسجيلات متعددة للمراجعة', monthlyRecords.filter(r => duplicateAttendanceDays.has(attendanceDayKey(r.employeeId, r.date))).length],
       ['أيام العمل عن بُعد المسجلة', new Set(monthlyRecords.filter((record) => record.status === 'remote_approved').map((record) => record.date)).size],
       ['صافي ساعات العمل', Number(monthlyRecords.reduce((sum, record) => sum + (record.netWorkedHours || 0), 0).toFixed(2))],
       ['ساعات إضافية', Number(monthlyRecords.reduce((sum, record) => sum + (record.overtimeHours || 0), 0).toFixed(2))],
@@ -129,7 +151,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
       u.nameEn,
       u.nameAr,
       u.jobTitleEn,
-      u.departmentId,
+      departmentNames(u, isRtl),
       u.email,
       u.phone,
       u.joiningDate,
@@ -138,32 +160,35 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
     exportToExcel(`Geoinformatics_All_Employees_Master_${todayStr}`, headers, rows, 'Employees');
   };
 
-  const handleExportAllAttendanceCSV = () => {
-    const headers = ['Date', 'Code', 'Employee', 'Department', 'Check In', 'Check Out', 'Geofence Notes', 'Net Hours', 'Required', 'Overtime', 'Status', 'Late minutes', 'Late permission status', 'Permission hours', 'Approvals', 'Employee daily note', ...(isFullAccessUser ? ['Attendance location'] : [])];
-    const rows = attendanceRecords.map((r) => {
+  const exportAttendance = (records = attendanceRecords, label = 'All_Attendance_Records_' + todayStr) => {
+    const headers = ['Date', 'Code', 'Employee', 'Department', 'Check In', 'Check Out', 'Geofence Notes', 'Net Hours', 'Required', 'Overtime', 'Status', 'Late minutes', 'Early departure (min)', 'Credited permission (min)', 'Late permission status', 'Permission hours', 'Approvals', 'Employee daily note', 'Review', ...(isFullAccessUser ? ['Attendance location'] : [])];
+    const rows = records.map((r) => {
       const u = users.find((emp) => emp.id === r.employeeId);
       const permits = leaveRequests.filter((request) => request.employeeId === r.employeeId && request.leaveType === 'late_arrival' && request.startDate <= r.date && request.endDate >= r.date);
       return [
         r.date,
         u?.employeeCode || '',
         u?.nameEn || '',
-        u?.departmentId || '',
+        u ? departmentNames(u, isRtl) : '',
         r.checkInTime,
         r.checkOutTime || '--',
         r.statusNotes || r.source,
         r.netWorkedHours,
         r.requiredDailyHours,
         r.overtimeHours,
-        r.status,
+        isAttendanceLocationUnknown(r) ? 'location_unavailable' : displayedAttendanceStatus(r, geofenceZones),
         r.lateMinutes ?? 0,
+        r.earlyLeaveMinutes ?? 0,
+        r.approvedPermissionMinutes ?? 0,
         permits.map((request) => request.status).join(' | ') || '—',
         permits.map((request) => `${request.durationUnits} ${request.unit}`).join(' | ') || '—',
         permits.flatMap((request) => request.approvalSteps.map((step) => `${users.find((user) => user.id === step.approverId)?.nameEn || step.approverName || step.approverId}: ${step.status}`)).join(' | ') || '—',
         r.employeeNote || '',
+        duplicateAttendanceDays.has(attendanceDayKey(r.employeeId, r.date)) ? duplicateLabel : '',
         ...(isFullAccessUser ? [attendanceWorksiteLabel(r, geofenceZones, false)] : []),
       ];
     });
-    exportToExcel(`Geoinformatics_All_Attendance_Records_${todayStr}`, headers, rows, 'Attendance');
+    exportToExcel('Geoinformatics_' + label, headers, rows, 'Attendance');
   };
 
   const handleExportAllLeavesCSV = () => {
@@ -191,7 +216,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
       t.id,
       t.projectName,
       t.title,
-      t.departmentId,
+      departmentName(taskDepartment(t, users), isRtl),
       t.priority,
       t.status,
       t.dueDate,
@@ -214,18 +239,18 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
       'Total Score (%)',
       'Evaluation Month',
     ];
-    const rows = users.map((u) => {
-      const k = kpiRecords.find((rec) => rec.employeeId === u.id);
+    const rows = evaluatedUsers.map((u) => {
+      const k = scores.get(u.id);
       return [
         u.employeeCode,
         u.nameEn,
-        u.departmentId,
-        k?.attendanceScore.scoreOutOfWeight ?? 18.5,
-        k?.workScore.scoreOutOfWeight ?? 37.0,
-        k?.behaviorScore.scoreOutOfWeight ?? 19.0,
-        k?.selfDevScore.scoreOutOfWeight ?? 18.0,
-        `${k?.totalScore ?? 92.5}%`,
-        'September 2026',
+        departmentNames(u, isRtl),
+        k?.attendance ?? '—',
+        k?.work ?? '—',
+        k?.behavior ?? '—',
+        k?.selfDev ?? '—',
+        k?.totalScore ?? '',
+        k ? [k.month, k.year].join('/') : '',
       ];
     });
     exportToExcel(`Geoinformatics_All_KPI_Evaluations_${todayStr}`, headers, rows, 'KPI');
@@ -246,18 +271,21 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
       selectedUserLeaves,
       selectedUserBalances,
       selectedUserTasks,
-      selectedUserKpi,
+      kpiRecords.filter(record => record.employeeId === selectedUser.id && record.status === 'published'),
       isFullAccessUser ? geofenceZones : undefined
     );
   };
 
   const handleExportCurrentTable = () => {
-    if (activeReport === 'daily_attendance') handleExportAllAttendanceCSV();
-    else if (activeReport === 'leaves') handleExportAllLeavesCSV();
+    if (attendanceType) exportAttendance(visibleAttendance, attendanceType + '_' + period);
+    else if (activeReport === 'leaves') {
+      const rows = users.map(user => [user.employeeCode, isRtl ? user.nameAr : user.nameEn,
+        ...['annual', 'casual', 'sick'].map(type => leaveBalances.find(b => b.employeeId === user.id && b.leaveType === type)?.remaining ?? '')]);
+      exportToExcel('Leave_Balances_' + todayStr, ['Code','Employee','Annual','Casual','Sick'], rows, 'Balances');
+    }
     else if (activeReport === 'tasks') handleExportAllTasksCSV();
     else if (activeReport === 'kpi') handleExportAllKPICSV();
     else if (activeReport === 'audit') handleExportAllAuditLogsCSV();
-    else handleExportAllAttendanceCSV();
   };
 
   const reportTypes = [
@@ -283,6 +311,8 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
       </div>
     );
   }
+
+  if (!dataReady) return <p role="status">{isRtl ? 'بانتظار تحميل بيانات التقارير' : 'Waiting for report data'}</p>;
 
   return (
     <div className="space-y-5" dir={isRtl ? 'rtl' : 'ltr'}>
@@ -413,7 +443,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
                   </p>
                 </div>
                 <button
-                  onClick={handleExportAllAttendanceCSV}
+                  onClick={() => exportAttendance()}
                   className="w-full py-2 rounded-lg bg-white border border-slate-200 hover:border-emerald-400 text-emerald-700 hover:bg-emerald-50 font-semibold text-xs transition flex items-center justify-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -572,7 +602,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
               >
                 {users.map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.employeeCode} - {isRtl ? u.nameAr : u.nameEn} ({u.jobTitleEn} - {u.departmentId.toUpperCase()})
+                    {u.employeeCode} - {isRtl ? u.nameAr : u.nameEn} ({isRtl ? u.jobTitleAr : u.jobTitleEn} - {departmentNames(u, isRtl)})
                   </option>
                 ))}
               </select>
@@ -601,7 +631,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
                       </div>
                       <p className="text-xs text-slate-600">
                         {isRtl ? selectedUser.jobTitleAr : selectedUser.jobTitleEn} •{' '}
-                        <span className="font-semibold uppercase text-blue-700">{selectedUser.departmentId}</span>
+                        <span className="font-semibold text-blue-700">{departmentNames(selectedUser, isRtl)}</span>
                       </p>
                       <p className="text-[11px] text-slate-400">
                         {selectedUser.email} • {selectedUser.phone}
@@ -647,10 +677,10 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
 
                   <div className="bg-white p-3 rounded-xl border border-slate-200/80 shadow-2xs">
                     <span className="text-[10px] text-slate-400 font-medium block">
-                      {isRtl ? 'رصيد الإجازات المتبقي' : 'Leave Balance'}
+                      {isRtl ? 'رصيد الإجازة السنوية' : 'Annual leave balance'}
                     </span>
                     <span className="text-lg font-black text-purple-700">
-                      {selectedUserBalances.reduce((acc, b) => acc + b.remaining, 0)} days
+                      {selectedUserBalances.find(b => b.leaveType === 'annual')?.remaining ?? '—'} {isRtl ? 'يوم' : 'days'}
                     </span>
                     <span className="text-[10px] text-slate-500 block">
                       {selectedUserLeaves.length} requested
@@ -702,15 +732,23 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
 
       {/* Report Data Preview Table */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-        <div className="p-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+        <div className="p-4 border-b border-slate-200 bg-slate-50 flex flex-wrap gap-3 items-center justify-between">
           <h3 className="font-bold text-slate-800 text-xs uppercase tracking-wider">
             {reportTypes.find((r) => r.id === activeReport)?.label}
           </h3>
-          <span className="text-[11px] text-slate-400">Generated on {todayStr}</span>
+          {attendanceType && <label className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-700">
+            {dayReport ? (isRtl ? 'اليوم' : 'Day') : (isRtl ? 'الشهر' : 'Month')}
+            <input type={dayReport ? 'date' : 'month'} value={period} className="rounded-lg border border-slate-300 bg-white p-2"
+              onChange={e => (dayReport ? setReportDay : setReportMonth)(e.target.value || undefined)} />
+            <bdi>{visibleAttendance.length} {isRtl ? 'سجل' : 'records'}</bdi>
+          </label>}
         </div>
 
         <div className="overflow-x-auto">
-          {activeReport === 'daily_attendance' && (
+          {attendanceType && !visibleAttendance.length && <p role="status" className="p-6 text-center text-sm text-slate-600">
+            {isRtl ? 'لا توجد سجلات في الفترة المحددة.' : 'No matching records for this period.'}
+          </p>}
+          {attendanceType && visibleAttendance.length > 0 && (
             <table className="w-full text-xs text-start">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase">
                 <tr>
@@ -721,11 +759,14 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
                   <th className="p-3 text-start">{t('checkedInAt')}</th>
                   <th className="p-3 text-start">{t('checkedOutAt')}</th>
                   <th className="p-3 text-start">{t('netHours')}</th>
+                  <th className="p-3 text-start">{isRtl ? 'إضافي (س)' : 'Overtime (h)'}</th>
+                  <th className="p-3 text-start">{isRtl ? 'تأخير (د)' : 'Late (min)'}</th>
+                  <th className="p-3 text-start">{isRtl ? 'انصراف مبكر (د)' : 'Early out (min)'}</th>
                   <th className="p-3 text-start">{t('status')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
-                {attendanceRecords.slice(0, 15).map((r) => {
+                {visibleAttendance.map((r) => {
                   const emp = users.find((u) => u.id === r.employeeId);
                   return (
                     <tr key={r.id} className="hover:bg-slate-50/70">
@@ -736,10 +777,15 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
                       <td className="p-3 font-mono text-emerald-700">{r.checkInTime}</td>
                       <td className="p-3 font-mono text-slate-500">{r.checkOutTime || '--'}</td>
                       <td className="p-3 font-mono font-bold">{r.netWorkedHours}h</td>
+                      <td className="p-3 tabular-nums">{r.overtimeHours ?? '—'}</td>
+                      <td className="p-3 tabular-nums">{r.lateMinutes ?? '—'}</td>
+                      <td className="p-3 tabular-nums">{r.earlyLeaveMinutes ?? '—'}</td>
                       <td className="p-3">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">
-                          {t(r.status as any)}
+                        <span className="font-semibold">
+                          {isAttendanceLocationUnknown(r) ? (isRtl ? 'الموقع غير متاح' : 'Location unavailable') : t(displayedAttendanceStatus(r, geofenceZones))}
                         </span>
+                        {duplicateAttendanceDays.has(attendanceDayKey(r.employeeId, r.date)) &&
+                          <p className="mt-1 text-xs text-amber-700">{duplicateLabel}</p>}
                       </td>
                     </tr>
                   );
@@ -762,9 +808,9 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
                 {users.map((u) => {
-                  const bAnnual = leaveBalances.find((b) => b.employeeId === u.id && b.leaveType === 'annual')?.remaining ?? 13;
-                  const bCasual = leaveBalances.find((b) => b.employeeId === u.id && b.leaveType === 'casual')?.remaining ?? 5;
-                  const bSick = leaveBalances.find((b) => b.employeeId === u.id && b.leaveType === 'sick')?.remaining ?? 13;
+                  const bAnnual = leaveBalances.find((b) => b.employeeId === u.id && b.leaveType === 'annual')?.remaining ?? '—';
+                  const bCasual = leaveBalances.find((b) => b.employeeId === u.id && b.leaveType === 'casual')?.remaining ?? '—';
+                  const bSick = leaveBalances.find((b) => b.employeeId === u.id && b.leaveType === 'sick')?.remaining ?? '—';
                   return (
                     <tr key={u.id} className="hover:bg-slate-50/70">
                       <td className="p-3 font-mono font-bold text-blue-700">{u.employeeCode}</td>
@@ -779,7 +825,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
                             const empLeaves = leaveRequests.filter((l) => l.employeeId === u.id);
                             const empBalances = leaveBalances.filter((b) => b.employeeId === u.id);
                             const empTasks = tasks.filter((t) => t.assigneeIds.includes(u.id));
-                            const empKpi = kpiRecords.find((k) => k.employeeId === u.id && k.month === 9);
+                            const empKpi = kpiRecords.filter(k => k.employeeId === u.id && k.status === 'published');
                             void exportIndividualEmployeeDossierWord(u, empAtt, empLeaves, empBalances, empTasks, empKpi, isFullAccessUser ? geofenceZones : undefined);
                           }}
                           className="text-blue-600 font-semibold hover:underline flex items-center gap-1"
@@ -806,20 +852,22 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
                   <th className="p-3 text-start">Behavior (20%)</th>
                   <th className="p-3 text-start">Self-Dev (20%)</th>
                   <th className="p-3 text-start">Total (100%)</th>
+                  <th className="p-3 text-start">{isRtl ? 'آخر تقييم' : 'Latest period'}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
-                {users.map((u) => {
-                  const k = kpiRecords.find((rec) => rec.employeeId === u.id);
+                {evaluatedUsers.map((u) => {
+                  const k = scores.get(u.id);
                   return (
                     <tr key={u.id} className="hover:bg-slate-50/70">
                       <td className="p-3 font-mono font-bold text-blue-700">{u.employeeCode}</td>
                       <td className="p-3 font-bold text-slate-900">{isRtl ? u.nameAr : u.nameEn}</td>
-                      <td className="p-3 font-mono">{k?.attendanceScore.scoreOutOfWeight ?? 18.5}</td>
-                      <td className="p-3 font-mono">{k?.workScore.scoreOutOfWeight ?? 37.0}</td>
-                      <td className="p-3 font-mono">{k?.behaviorScore.scoreOutOfWeight ?? 19.0}</td>
-                      <td className="p-3 font-mono">{k?.selfDevScore.scoreOutOfWeight ?? 18.0}</td>
-                      <td className="p-3 font-mono font-black text-blue-900">{k?.totalScore ?? 92.5}%</td>
+                      <td className="p-3 font-mono">{k?.attendance ?? '—'}</td>
+                      <td className="p-3 font-mono">{k?.work ?? '—'}</td>
+                      <td className="p-3 font-mono">{k?.behavior ?? '—'}</td>
+                      <td className="p-3 font-mono">{k?.selfDev ?? '—'}</td>
+                      <td className="p-3 font-mono font-black text-blue-900">{k ? k.totalScore + '%' : '—'}</td>
+                      <td className="p-3"><bdi>{k ? [k.month, k.year].join('/') : '—'}</bdi></td>
                     </tr>
                   );
                 })}
@@ -844,7 +892,7 @@ export const ReportsCenter: React.FC<ReportsCenterProps> = ({ initialReport = 'd
                   <tr key={t.id} className="hover:bg-slate-50/70">
                     <td className="p-3 font-bold text-slate-900">{t.projectName}</td>
                     <td className="p-3 text-slate-800">{t.title}</td>
-                    <td className="p-3 font-mono uppercase text-slate-500">{t.departmentId}</td>
+                    <td className="p-3 font-medium text-slate-600">{departmentName(taskDepartment(t, users), isRtl)}</td>
                     <td className="p-3 font-bold text-blue-700">{t.progressPercent}%</td>
                     <td className="p-3">
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700">

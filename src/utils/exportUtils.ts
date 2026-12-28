@@ -1,7 +1,8 @@
 import { attendanceWorksiteLabel } from './attendanceWorksite';
+import { departmentNames } from './departments';
 import { User, AttendanceRecord, LeaveRequest, LeaveBalance, Task, MonthlyKPIRecord, GeofenceZone } from '../types';
-import * as XLSX from 'xlsx';
-import { Document, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from 'docx';
+
+import type { Table as WordTable } from 'docx';
 
 type ExportCell = string | number | boolean | null | undefined;
 
@@ -16,8 +17,22 @@ const downloadBlob = (blob: Blob, filename: string) => {
   URL.revokeObjectURL(url);
 };
 
+// Only fetch the office libraries when a file is requested. If a cached
+// tab is offline, retain all on-screen data and let the user retry.
+async function loadExporter<T>(load: () => Promise<T>): Promise<T | null> {
+  try { return await load(); }
+  catch {
+    window.alert(document.documentElement.lang === 'ar'
+      ? 'تعذّر تحميل أداة التصدير. راجع الاتصال وحاول مرة أخرى.'
+      : 'Could not load the export tools. Check your connection and try again.');
+    return null;
+  }
+}
+
 /** A real .xlsx export with readable headings, widths, filters and Arabic-safe text. */
-export function exportToExcel(filename: string, headers: string[], rows: ExportCell[][], sheetName = 'Report', summary?: ExportCell[][]) {
+export async function exportToExcel(filename: string, headers: string[], rows: ExportCell[][], sheetName = 'Report', summary?: ExportCell[][]) {
+  const XLSX = await loadExporter(() => import('xlsx'));
+  if (!XLSX) return;
   const workbook = XLSX.utils.book_new();
   if (summary) {
     const overview = XLSX.utils.aoa_to_sheet(summary);
@@ -37,15 +52,6 @@ export function exportToExcel(filename: string, headers: string[], rows: ExportC
 }
 
 const cleanFilePart = (value: string) => value.replace(/[^a-z0-9_-]+/gi, '_').replace(/^_+|_+$/g, '') || 'employee';
-const detailCell = (value: ExportCell) => new TableCell({ children: [new Paragraph({ children: [new TextRun(String(value ?? '—'))] })] });
-const detailTable = (headers: string[], rows: ExportCell[][]) => new Table({
-  width: { size: 100, type: WidthType.PERCENTAGE },
-  rows: [
-    new TableRow({ children: headers.map((header) => new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: header, bold: true })] })] })) }),
-    ...(rows.length ? rows : [headers.map((_, index) => index === 0 ? 'لا توجد بيانات' : '—')]).map((row) => new TableRow({ children: row.map(detailCell) })),
-  ],
-});
-
 /** Downloads a complete employee file as an editable Word document. */
 export async function exportIndividualEmployeeDossierWord(
   user: User,
@@ -56,8 +62,19 @@ export async function exportIndividualEmployeeDossierWord(
   kpi?: MonthlyKPIRecord | MonthlyKPIRecord[],
   zones?: GeofenceZone[],
 ) {
+  const word = await loadExporter(() => import('docx'));
+  if (!word) return;
+  const { Document, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } = word;
+  const detailCell = (value: ExportCell) => new TableCell({ children: [new Paragraph({ children: [new TextRun(String(value ?? '—'))] })] });
+  const detailTable = (headers: string[], rows: ExportCell[][]) => new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    rows: [
+      new TableRow({ children: headers.map((header) => new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: header, bold: true })] })] })) }),
+      ...(rows.length ? rows : [headers.map((_, index) => index === 0 ? 'لا توجد بيانات' : '—')]).map((row) => new TableRow({ children: row.map(detailCell) })),
+    ],
+  });
   const evaluations = (Array.isArray(kpi) ? kpi : kpi ? [kpi] : []).slice().sort((a, b) => b.year - a.year || b.month - a.month);
-  const section = (title: string, content: Table) => [
+  const section = (title: string, content: WordTable) => [
     new Paragraph({ spacing: { before: 260, after: 120 }, children: [new TextRun({ text: title, bold: true, size: 26, color: '163A70' })] }),
     content,
   ];
@@ -69,7 +86,7 @@ export async function exportIndividualEmployeeDossierWord(
         new Paragraph({ alignment: 'center', spacing: { after: 280 }, children: [new TextRun({ text: `${user.nameEn} — ${user.employeeCode}`, bold: true, size: 24 })] }),
         ...section('Employee profile | بيانات الموظف', detailTable(['Field', 'Details'], [
           ['الاسم', `${user.nameAr} / ${user.nameEn}`], ['الكود الوظيفي', user.employeeCode], ['المسمى الوظيفي', `${user.jobTitleAr} / ${user.jobTitleEn}`],
-          ['القسم', user.departmentId], ['البريد الإلكتروني', user.email], ['الهاتف', user.phone], ['تاريخ الالتحاق', user.joiningDate], ['الحالة', user.status],
+          ['القسم', departmentNames(user, true)], ['البريد الإلكتروني', user.email], ['الهاتف', user.phone], ['تاريخ الالتحاق', user.joiningDate], ['الحالة', user.status],
         ])),
         ...section('Leave balances | أرصدة الإجازات', detailTable(['Type', 'Entitled', 'Used', 'Pending', 'Remaining'], balances.map((balance) => [balance.leaveType, balance.entitlement, balance.used, balance.pending, balance.remaining]))),
         ...section('Leave requests | طلبات الإجازات', detailTable(['Type', 'From', 'To', 'Duration', 'Status', 'Reason'], leaves.map((leave) => [leave.leaveType, leave.startDate, leave.endDate, `${leave.durationUnits} ${leave.unit}`, leave.status, leave.reason]))),
@@ -145,7 +162,7 @@ export function exportIndividualEmployeeDossierCSV(
   lines.push(`Employee Name (EN),${safeStr(user.nameEn)}`);
   lines.push(`Employee Code,${safeStr(user.employeeCode)}`);
   lines.push(`Job Title,${safeStr(user.jobTitleEn)} (${safeStr(user.jobTitleAr)})`);
-  lines.push(`Department,${safeStr(user.departmentId)}`);
+  lines.push(`Department,${safeStr(departmentNames(user, false))}`);
   lines.push(`Role,${safeStr(user.roleId)}`);
   lines.push(`Email Address,${safeStr(user.email)}`);
   lines.push(`Phone Number,${safeStr(user.phone)}`);
@@ -196,7 +213,7 @@ export function exportIndividualEmployeeDossierCSV(
   // SECTION 6: KPI Performance Evaluation
   if (kpi) {
     lines.push('=== KPI PERFORMANCE EVALUATION (تقييم الأداء الشامل) ===');
-    lines.push(`Month,${kpi.month}/2026`);
+    lines.push(`Month,${kpi.month}/${kpi.year}`);
     lines.push(`Total KPI Score,${kpi.totalScore}%`);
     lines.push(`Attendance & Punctuality (Weight 20%),Score: ${kpi.attendanceScore.scoreOutOfWeight} / 20`);
     lines.push(`Work Output & Deliverables (Weight 40%),Score: ${kpi.workScore.scoreOutOfWeight} / 40`);

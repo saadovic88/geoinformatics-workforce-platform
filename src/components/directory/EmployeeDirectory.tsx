@@ -1,3 +1,6 @@
+import { latestPublished } from '../../utils/kpiSummary';
+import { hasPersonalKpi } from '../../utils/accountNavigation';
+import { DEPARTMENT_IDS, departmentName, departmentNames, employeeDepartments, isBusinessManager, memberOf } from '../../utils/departments';
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
@@ -6,11 +9,8 @@ import { User } from '../../types';
 import {
   Search,
   Filter,
-  Users,
-  Building,
   Phone,
   Mail,
-  ExternalLink,
   Download,
   Camera,
   ShieldAlert,
@@ -20,21 +20,24 @@ import {
 import { EmployeeProfileModal } from './EmployeeProfileModal';
 import { exportToExcel, exportIndividualEmployeeDossierWord } from '../../utils/exportUtils';
 import { UserAvatar } from '../common/UserAvatar';
-import { approvedVacationEmployeeIds, isActiveStaff } from '../../utils/executiveSummary';
+import { approvedVacationEmployeeIds, dailyStaffCoverage, isActiveStaff } from '../../utils/executiveSummary';
 
 interface EmployeeDirectoryProps {
+  assistantDockRef?: React.Ref<HTMLDivElement>;
   initialDepartmentId?: string;
   initialVacationDate?: string;
+  initialMissingDate?: string;
 }
 
-export const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ initialDepartmentId, initialVacationDate }) => {
+export const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ assistantDockRef, initialDepartmentId, initialVacationDate, initialMissingDate }) => {
   const { users, uploadAvatar, isFullAccessUser } = useAuth();
-  const { attendanceRecords, kpiRecords, leaveBalances, leaveRequests, tasks, geofenceZones } = useData();
+  const { attendanceRecords, kpiRecords, leaveBalances, leaveRequests, tasks, geofenceZones, workSchedules, holidays } = useData();
   const { t, isRtl } = useLanguage();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDept, setSelectedDept] = useState(initialDepartmentId ?? 'all');
   const [vacationDate, setVacationDate] = useState(initialVacationDate);
+  const [missingDate, setMissingDate] = useState(initialMissingDate);
   const [selectedUserForModal, setSelectedUserForModal] = useState<User | null>(null);
   const [uploadingEmpId, setUploadingEmpId] = useState<string | null>(null);
   const cardFileInputRef = React.useRef<HTMLInputElement>(null);
@@ -65,44 +68,43 @@ export const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ initialDep
     }
   };
 
+  const latestScores = latestPublished(kpiRecords);
   const vacationers = vacationDate ? approvedVacationEmployeeIds(leaveRequests, vacationDate) : undefined;
-  const filteredUsers = users.filter((u) => {
-    if (!isActiveStaff(u) || (vacationers && !vacationers.has(u.id))) return false;
-    const matchesSearch =
-      u.nameEn.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      u.nameAr.includes(searchQuery) ||
-      u.employeeCode.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      u.jobTitleEn.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesDept = selectedDept === 'all' || u.departmentId === selectedDept;
-    return matchesSearch && matchesDept;
+  const missing = missingDate ? new Set(dailyStaffCoverage(users, attendanceRecords, leaveRequests, missingDate,
+    workSchedules, holidays).missing.map(user => user.id)) : undefined;
+  const staff = users.filter(isActiveStaff);
+  const search = searchQuery.trim().toLowerCase();
+  const matches = staff.filter(u => {
+    if ((vacationers && !vacationers.has(u.id)) || (missing && !missing.has(u.id))) return false;
+    return !search || [u.nameEn, u.nameAr, u.employeeCode, u.jobTitleEn, u.jobTitleAr, u.email, u.phone,
+      departmentNames(u, true), departmentNames(u, false)].some(value => value?.toLowerCase().includes(search));
   });
+  const filteredUsers = matches.filter(user => selectedDept === 'all' || memberOf(user, selectedDept));
+  if (selectedDept === 'business') filteredUsers.sort((a, b) => Number(isBusinessManager(b)) - Number(isBusinessManager(a)));
 
   const handleExportDirectory = () => {
-    const headers = ['Code', 'Name EN', 'Name AR', 'Job Title', 'Department', 'Email', 'Phone', 'Joining Date'];
+    const headers = isRtl
+      ? ['الكود', 'الاسم بالإنجليزية', 'الاسم بالعربية', 'المسمى الوظيفي', 'الأقسام', 'البريد الإلكتروني', 'الهاتف', 'تاريخ التعيين']
+      : ['Code', 'Name EN', 'Name AR', 'Job title', 'Departments', 'Email', 'Phone', 'Joining date'];
     const rows = filteredUsers.map((u) => [
       u.employeeCode,
       u.nameEn,
       u.nameAr,
-      u.jobTitleEn,
-      u.departmentId,
+      isRtl ? u.jobTitleAr : u.jobTitleEn,
+      departmentNames(u, isRtl),
       u.email,
       u.phone,
       u.joiningDate,
     ]);
-    exportToExcel('Geoinformatics_Employee_Directory', headers, rows, 'Employees');
+    exportToExcel('Geoinformatics_Employee_Directory', headers, rows, isRtl ? 'دليل الموظفين' : 'Employees');
   };
 
   const departments = [
-    { id: 'all', label: t('all') },
-    { id: 'executive', label: isRtl ? 'الإدارة التنفيذية' : 'Executive' },
-    { id: 'gis', label: isRtl ? 'نظم المعلومات الجغرافية' : 'GIS' },
-    { id: 'remote_sensing', label: isRtl ? 'الاستشعار عن بعد' : 'Remote Sensing' },
-    { id: 'technical', label: isRtl ? 'التقنية' : 'Technical' },
-    { id: 'training', label: isRtl ? 'التدريب' : 'Training' },
-    { id: 'administrative', label: isRtl ? 'الإدارية' : 'Administrative' },
-    { id: 'management', label: isRtl ? 'الإدارة' : 'Management' },
-    { id: 'hr', label: isRtl ? 'الموارد البشرية' : 'Human resources' },
-  ].filter(dept => !['management', 'hr'].includes(dept.id) || users.some(user => isActiveStaff(user) && user.departmentId === dept.id));
+    { id: 'all', label: t('all'), count: matches.length },
+    ...DEPARTMENT_IDS.filter(id => staff.some(user => memberOf(user, id))).map(id => ({
+      id, label: departmentName(id, isRtl), count: matches.filter(user => memberOf(user, id)).length,
+    })),
+  ];
   const currentDepartment = departments.find(dept => dept.id === selectedDept);
 
   return (
@@ -113,12 +115,24 @@ export const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ initialDep
           <div className="flex items-center gap-2 mb-1">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">{isRtl ? 'دليل الموظفين' : 'Employee directory'}</h1>
             <span className="border-s border-slate-300 ps-3 text-sm tabular-nums text-slate-600 dark:border-slate-600 dark:text-slate-300">
-              {filteredUsers.length} {isRtl ? 'موظفاً' : 'Employees'}
+              {filteredUsers.length} {isRtl ? 'موظفًا' : filteredUsers.length === 1 ? 'employee' : 'employees'}
             </span>
           </div>
-          {vacationDate || selectedDept !== 'all' ? (
+          {vacationDate || missingDate || selectedDept !== 'all' ? (
             <div className="mt-2 flex flex-wrap items-center gap-2 text-sm font-semibold text-blue-800 dark:text-blue-200">
               <Filter aria-hidden="true" className="h-4 w-4" />
+              {missingDate && (
+                <button
+                  type="button"
+                  onClick={() => setMissingDate(undefined)}
+                  aria-label={isRtl ? 'إزالة فلتر من لم يسجلوا الحضور' : 'Remove missing check-in filter'}
+                  className="flex min-h-10 items-center gap-2 rounded-lg bg-blue-50 px-3 hover:bg-blue-100 dark:bg-blue-950 dark:hover:bg-blue-900"
+                >
+                  {isRtl ? 'لم يسجلوا الحضور' : 'No check-in recorded'}
+                  <bdi className="tabular-nums">{missingDate}</bdi>
+                  <X aria-hidden="true" className="h-4 w-4" />
+                </button>
+              )}
               {vacationDate && (
                 <button
                   type="button"
@@ -152,8 +166,8 @@ export const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ initialDep
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 lg:w-auto">
-          <div className="relative flex-1 md:w-64">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 lg:w-auto">
+          <div className="relative min-w-32 flex-1 md:basis-64">
             <Search className={`w-4 h-4 text-slate-400 absolute top-2.5 ${isRtl ? 'right-3' : 'left-3'}`} />
             <input
               type="text"
@@ -169,16 +183,19 @@ export const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ initialDep
 
           <button
             onClick={handleExportDirectory}
+            disabled={!filteredUsers.length}
+            aria-label={isRtl ? 'تنزيل دليل الموظفين Excel' : 'Download employee directory Excel'}
             className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition-colors hover:border-blue-400 hover:text-blue-700 focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:text-blue-300 flex items-center gap-2"
           >
             <Download className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">{t('exportCsv')}</span>
+            <span className="hidden sm:inline">{isRtl ? 'تنزيل Excel' : 'Export Excel'}</span>
           </button>
+          {assistantDockRef && <div ref={assistantDockRef} className="executive-assistant-dock ms-auto" />}
         </div>
       </div>
 
       {/* Department Tabs */}
-      <div className="flex items-center gap-1 overflow-x-auto border-b border-slate-200 pb-2 dark:border-slate-700" aria-label={isRtl ? 'الأقسام' : 'Departments'}>
+      <div role="group" className="flex flex-wrap items-center gap-1 border-b border-slate-200 pb-2 dark:border-slate-700" aria-label={isRtl ? 'الأقسام' : 'Departments'}>
         {departments.map((d) => (
           <button
             key={d.id}
@@ -190,7 +207,7 @@ export const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ initialDep
                 : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
             }`}
           >
-            {d.label}
+            {d.label} <span aria-hidden className="ms-1 tabular-nums text-xs">{d.count}</span>
           </button>
         ))}
       </div>
@@ -198,10 +215,7 @@ export const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ initialDep
       {/* Employee Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredUsers.map((employee) => {
-          const kpi = kpiRecords
-            .filter((k) => k.employeeId === employee.id)
-            .sort((a, b) => (b.year - a.year) || (b.month - a.month))[0];
-          const att = attendanceRecords.find((a) => a.employeeId === employee.id);
+          const kpi = hasPersonalKpi(employee) ? latestScores.get(employee.id) : undefined;
 
           return (
             <div
@@ -224,17 +238,15 @@ export const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ initialDep
                       cardFileInputRef.current?.click();
                     }}
                     title={isRtl ? 'رفع أو تغيير صورة الموظف' : 'Change employee photo'}
-                    className="absolute -bottom-1 -right-1 p-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white shadow-md border border-white transition flex items-center justify-center cursor-pointer opacity-80 group-hover:opacity-100 hover:scale-110"
+                    className="absolute -bottom-1 -right-1 size-7 min-h-0! min-w-0! p-1 rounded-full bg-blue-600 hover:bg-blue-500 text-white shadow-md border border-white transition flex items-center justify-center cursor-pointer opacity-80 group-hover:opacity-100 hover:scale-110"
                   >
-                    <Camera className="w-2.5 h-2.5" />
+                    <Camera className="size-3.5" />
                   </button>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[11px] font-mono font-bold text-blue-700">
-                      {employee.employeeCode}
-                    </span>
-                  </div>
+                  <span className="text-[11px] font-mono font-bold text-blue-700">
+                    {employee.employeeCode}
+                  </span>
                   <h3 className="mt-1 break-words text-base font-bold leading-6 text-slate-900 dark:text-slate-50">
                     {isRtl ? employee.nameAr : employee.nameEn}
                   </h3>
@@ -252,7 +264,7 @@ export const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ initialDep
                 </div>
                 <div className="flex items-center gap-2 truncate">
                   <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span className="font-mono">{employee.phone}</span>
+                  <bdi dir="ltr" className="font-mono">{employee.phone}</bdi>
                 </div>
               </div>
 
@@ -266,9 +278,11 @@ export const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ initialDep
                   {kpi && <span className="block text-[9px] text-slate-400">{kpi.month}/{kpi.year}</span>}
                 </div>
                 <div className="border-s border-slate-200 ps-3 dark:border-slate-700">
-                  <span className="text-xs text-slate-500 dark:text-slate-400 block">{isRtl ? 'القسم' : 'Department'}</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400 block">
+                    {employeeDepartments(employee).length > 1 ? (isRtl ? 'الأقسام' : 'Departments') : (isRtl ? 'القسم' : 'Department')}
+                  </span>
                   <span className="mt-1 block break-words text-xs font-semibold leading-5 text-slate-700 dark:text-slate-200">
-                    {isRtl ? t(`dept_${employee.departmentId}` as any) : employee.departmentId}
+                    {departmentNames(employee, isRtl)}
                   </span>
                 </div>
               </div>
@@ -287,7 +301,7 @@ export const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ initialDep
                     const empLeaves = leaveRequests.filter((l) => l.employeeId === employee.id);
                     const empBalances = leaveBalances.filter((b) => b.employeeId === employee.id);
                     const empTasks = tasks.filter((t) => t.assigneeIds.includes(employee.id));
-                    const empKpi = kpiRecords.filter((k) => k.employeeId === employee.id).sort((a, b) => (b.year - a.year) || (b.month - a.month));
+                    const empKpi = kpiRecords.filter((k) => k.employeeId === employee.id && k.status === 'published').sort((a, b) => (b.year - a.year) || (b.month - a.month));
                     void exportIndividualEmployeeDossierWord(employee, empAtt, empLeaves, empBalances, empTasks, empKpi, isFullAccessUser ? geofenceZones : undefined);
                   }}
                   title={isRtl ? 'تنزيل ملف الموظف Word' : 'Download employee Word file'}
@@ -314,6 +328,7 @@ export const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ initialDep
 
       {/* Full Profile Modal */}
       <EmployeeProfileModal
+        key={selectedUserForModal?.id}
         user={selectedUserForModal}
         onClose={() => setSelectedUserForModal(null)}
       />

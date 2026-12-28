@@ -12,68 +12,61 @@ import {
   Database,
   CheckCircle2,
   Table,
-  HelpCircle,
   FileDown,
 } from 'lucide-react';
 import {
   QuarterType,
-  calculateQuarterlyPerformance,
+  kpiDepartments,
+  quarterlyExportRows,
   exportRawQuarterlyPerformanceCSV,
 } from '../../utils/kpiQuarterlyExport';
 import { UserAvatar } from '../common/UserAvatar';
+import { departmentNames } from '../../utils/departments';
 
 interface QuarterlyRawDataExportModalProps {
   isOpen: boolean;
   onClose: () => void;
-  defaultQuarter?: QuarterType;
+  defaultQuarter: QuarterType;
+  year: number;
 }
 
 export const QuarterlyRawDataExportModal: React.FC<QuarterlyRawDataExportModalProps> = ({
   isOpen,
   onClose,
-  defaultQuarter = 'Q3',
+  defaultQuarter,
+  year,
 }) => {
   const { users } = useAuth();
   const { kpiRecords, attendanceRecords, tasks } = useData();
   const { isRtl } = useLanguage();
 
   const [selectedQuarter, setSelectedQuarter] = useState<QuarterType | 'ALL'>(defaultQuarter);
-  const [selectedYear, setSelectedYear] = useState<number>(2026);
+  React.useEffect(() => {
+    setSelectedQuarter(defaultQuarter);
+    setCopiedNotification(false);
+  }, [defaultQuarter, year, isOpen]);
   const [selectedDepartment, setSelectedDepartment] = useState<string>('all');
   const [exportFormat, setExportFormat] = useState<'matrix' | 'time_series'>('matrix');
   const [isExporting, setIsExporting] = useState(false);
   const [copiedNotification, setCopiedNotification] = useState(false);
 
-  // Compute live preview data
-  const previewData = useMemo(() => {
-    const activeQ: QuarterType = selectedQuarter === 'ALL' ? 'Q3' : selectedQuarter;
-    return calculateQuarterlyPerformance(
-      users,
-      kpiRecords,
-      activeQ,
-      selectedYear,
-      selectedDepartment
-    );
-  }, [users, kpiRecords, selectedQuarter, selectedYear, selectedDepartment]);
+  const previewData = useMemo(() => isOpen ? quarterlyExportRows({
+    users, kpiRecords, year, quarter: selectedQuarter, departmentFilter: selectedDepartment, format: exportFormat,
+  }) : [], [users, kpiRecords, selectedQuarter, year, selectedDepartment, exportFormat, isOpen]);
 
   if (!isOpen) return null;
 
-  const quartersList: { id: QuarterType | 'ALL'; nameEn: string; nameAr: string }[] = [
-    { id: 'Q3', nameEn: 'Q3 (Jul - Sep 2026) • Current Active', nameAr: 'الربع الثالث (يوليو - سبتمبر) • الحالي' },
-    { id: 'Q1', nameEn: 'Q1 (Jan - Mar 2026)', nameAr: 'الربع الأول (يناير - مارس)' },
-    { id: 'Q2', nameEn: 'Q2 (Apr - Jun 2026)', nameAr: 'الربع الثاني (أبريل - يونيو)' },
-    { id: 'Q4', nameEn: 'Q4 (Oct - Dec 2026)', nameAr: 'الربع الرابع (أكتوبر - ديسمبر)' },
-    { id: 'ALL', nameEn: 'Full Year 2026 (All 4 Quarters Consolidated)', nameAr: 'كامل العام 2026 (جميع الأرباع الأربعة)' },
+  const quartersList = [
+    { id: 'Q1', nameEn: 'Q1 (Jan – Mar)', nameAr: 'الربع الأول (يناير – مارس)' },
+    { id: 'Q2', nameEn: 'Q2 (Apr – Jun)', nameAr: 'الربع الثاني (أبريل – يونيو)' },
+    { id: 'Q3', nameEn: 'Q3 (Jul – Sep)', nameAr: 'الربع الثالث (يوليو – سبتمبر)' },
+    { id: 'Q4', nameEn: 'Q4 (Oct – Dec)', nameAr: 'الربع الرابع (أكتوبر – ديسمبر)' },
+    { id: 'ALL', nameEn: 'Full year', nameAr: 'كامل العام' },
   ];
 
   const departmentsList = [
-    { id: 'all', nameEn: 'All Departments (16 Official Staff)', nameAr: 'كافة الأقسام (16 موظفاً رسمياً)' },
-    { id: 'gis', nameEn: 'GIS Department', nameAr: 'قسم نظم المعلومات الجغرافية' },
-    { id: 'remote_sensing', nameEn: 'Remote Sensing Department', nameAr: 'قسم الاستشعار عن بعد' },
-    { id: 'executive', nameEn: 'Executive Management', nameAr: 'الإدارة التنفيذية العليا' },
-    { id: 'technical', nameEn: 'Technical Systems', nameAr: 'قسم الأنظمة والتقنية' },
-    { id: 'administrative', nameEn: 'Administration', nameAr: 'الشؤون الإدارية' },
-    { id: 'training', nameEn: 'Training & Development', nameAr: 'قسم التدريب والتأهيل' },
+    { id: 'all', nameEn: 'All Departments', nameAr: 'كافة الأقسام' },
+    ...kpiDepartments(users),
   ];
 
   const handleDownload = () => {
@@ -81,7 +74,7 @@ export const QuarterlyRawDataExportModal: React.FC<QuarterlyRawDataExportModalPr
     try {
       exportRawQuarterlyPerformanceCSV({
         quarter: selectedQuarter,
-        year: selectedYear,
+        year,
         departmentFilter: selectedDepartment,
         users,
         kpiRecords,
@@ -97,7 +90,7 @@ export const QuarterlyRawDataExportModal: React.FC<QuarterlyRawDataExportModalPr
     }
   };
 
-  const previewItems = previewData.items.slice(0, 5);
+  const previewItems = previewData.slice(0, 5);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3 sm:p-6 animate-in fade-in overflow-y-auto">
@@ -112,11 +105,11 @@ export const QuarterlyRawDataExportModal: React.FC<QuarterlyRawDataExportModalPr
               <div className="flex items-center gap-2">
                 <h2 className="text-lg font-bold">
                   {isRtl
-                    ? 'تصدير بيانات الأداء الخام للتحليل الربع سنوي (CSV Raw Data)'
-                    : 'Export Raw Performance Data for Quarterly Review Analysis (CSV)'}
+                    ? 'تصدير بيانات الأداء'
+                    : 'Export performance data'}
                 </h2>
                 <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-mono font-bold border border-emerald-400/30">
-                  Excel & BI Ready
+                  {year}
                 </span>
               </div>
               <p className="text-xs text-slate-300 mt-0.5">
@@ -158,7 +151,7 @@ export const QuarterlyRawDataExportModal: React.FC<QuarterlyRawDataExportModalPr
               </label>
               <select
                 value={selectedQuarter}
-                onChange={(e) => setSelectedQuarter(e.target.value as any)}
+                onChange={(e) => setSelectedQuarter(e.target.value as QuarterType | 'ALL')}
                 className="w-full p-2.5 rounded-xl bg-white border border-slate-300 font-semibold text-slate-800 shadow-xs focus:ring-2 focus:ring-emerald-500"
               >
                 {quartersList.map((q) => (
@@ -176,6 +169,7 @@ export const QuarterlyRawDataExportModal: React.FC<QuarterlyRawDataExportModalPr
                 <span>{isRtl ? 'القسم / الفريق:' : 'Department Filter:'}</span>
               </label>
               <select
+                aria-label={isRtl ? 'القسم' : 'Department'}
                 value={selectedDepartment}
                 onChange={(e) => setSelectedDepartment(e.target.value)}
                 className="w-full p-2.5 rounded-xl bg-white border border-slate-300 font-semibold text-slate-800 shadow-xs focus:ring-2 focus:ring-emerald-500"
@@ -196,7 +190,7 @@ export const QuarterlyRawDataExportModal: React.FC<QuarterlyRawDataExportModalPr
               </label>
               <select
                 value={exportFormat}
-                onChange={(e) => setExportFormat(e.target.value as any)}
+                onChange={(e) => setExportFormat(e.target.value as 'matrix' | 'time_series')}
                 className="w-full p-2.5 rounded-xl bg-white border border-slate-300 font-semibold text-slate-800 shadow-xs focus:ring-2 focus:ring-emerald-500"
               >
                 <option value="matrix">
@@ -209,110 +203,61 @@ export const QuarterlyRawDataExportModal: React.FC<QuarterlyRawDataExportModalPr
             </div>
           </div>
 
-          {/* Dataset Specifications & Fields Included */}
-          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-              <h4 className="font-bold text-slate-900 flex items-center gap-2">
-                <Table className="w-4 h-4 text-emerald-600" />
-                <span>{isRtl ? 'الحقول والبيانات المتضمنة في ملف الـ CSV' : 'Included Raw Performance Attributes'}</span>
-              </h4>
-              <span className="text-[11px] font-mono text-slate-500">
-                {exportFormat === 'matrix' ? '48 Raw Columns' : '26 Granular Fields'} • UTF-8 BOM
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-[11px]">
-              <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-200 space-y-1">
-                <span className="font-bold text-slate-800 block">1. Employee Metadata</span>
-                <p className="text-slate-500">Code, English & Arabic Full Names, Department, Job Title, Role Tier</p>
-              </div>
-              <div className="p-2.5 bg-blue-50/60 rounded-lg border border-blue-200 space-y-1">
-                <span className="font-bold text-blue-900 block">2. Monthly Raw Pillars</span>
-                <p className="text-blue-700">Month 1, 2, 3 raw scores for Attendance (20), Work (40), Behavior (20), Self-Dev (20)</p>
-              </div>
-              <div className="p-2.5 bg-emerald-50/60 rounded-lg border border-emerald-200 space-y-1">
-                <span className="font-bold text-emerald-900 block">3. Quarterly Aggregates</span>
-                <p className="text-emerald-700">Weighted Average %, Performance Band, Company Rank, Department Rank</p>
-              </div>
-              <div className="p-2.5 bg-purple-50/60 rounded-lg border border-purple-200 space-y-1">
-                <span className="font-bold text-purple-900 block">4. Operational Drivers</span>
-                <p className="text-purple-700">Tasks assigned/done, spatial quality scores, punctuality %, net & overtime hours</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Data Preview (First 5 Rows) */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-slate-700">
-                {isRtl ? 'معاينة عينة من البيانات المجهزة للتصدير (أول 5 سجلات):' : 'Sample Data Preview (Top 5 Records):'}
-              </span>
-              <span className="text-slate-500 text-[11px]">
-                {isRtl ? `إجمالي الموظفين: ${previewData.items.length}` : `Total records: ${previewData.items.length} employees`}
-              </span>
-            </div>
-
-            <div className="border border-slate-200 rounded-xl overflow-hidden shadow-xs">
-              <table className="w-full text-start text-[11px]">
-                <thead className="bg-slate-100 text-slate-600 font-bold border-b border-slate-200">
-                  <tr>
-                    <th className="p-2.5 text-start">Code</th>
-                    <th className="p-2.5 text-start">Staff Member</th>
-                    <th className="p-2.5 text-start">Department</th>
-                    <th className="p-2.5 text-center">M1</th>
-                    <th className="p-2.5 text-center">M2</th>
-                    <th className="p-2.5 text-center">M3</th>
-                    <th className="p-2.5 text-center">Quarterly Composite</th>
-                    <th className="p-2.5 text-center">Rating Band</th>
-                    <th className="p-2.5 text-center">Rank</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 font-mono">
-                  {previewItems.map((item, idx) => (
-                    <tr key={item.employee.id} className="hover:bg-slate-50 transition">
-                      <td className="p-2.5 text-slate-500">{item.employee.employeeCode}</td>
-                      <td className="p-2.5 font-sans font-bold text-slate-900 flex items-center gap-2">
-                        <UserAvatar
-                          src={item.employee.avatarUrl}
-                          name={isRtl ? item.employee.nameAr : item.employee.nameEn}
-                          size="xs"
-                          rounded="full"
-                        />
-                        <span>{isRtl ? item.employee.nameAr : item.employee.nameEn}</span>
-                      </td>
-                      <td className="p-2.5 font-sans text-slate-600 uppercase text-[10px]">
-                        {item.employee.departmentId}
-                      </td>
-                      <td className="p-2.5 text-center">{item.monthlyScores[0]?.score ?? '--'}%</td>
-                      <td className="p-2.5 text-center">{item.monthlyScores[1]?.score ?? '--'}%</td>
-                      <td className="p-2.5 text-center">{item.monthlyScores[2]?.score ?? '--'}%</td>
-                      <td className="p-2.5 text-center font-bold text-emerald-700">
-                        {item.quarterlyScore}%
-                      </td>
-                      <td className="p-2.5 text-center font-sans font-semibold text-slate-700">
-                        {isRtl ? item.ratingBandAr : item.ratingBand}
-                      </td>
-                      <td className="p-2.5 text-center font-bold text-slate-500">#{idx + 1}</td>
+          <p className="text-xs leading-5 text-slate-600 dark:text-slate-300">
+            {exportFormat === 'matrix'
+              ? isRtl ? 'صف لكل ربع مكتمل للموظف. يشمل الترتيب ومتوسط محاور التقييم.' : 'One row per complete employee quarter with rank and pillar averages.'
+              : isRtl ? 'صف لكل تقييم شهري منشور، حتى لو لم يكتمل الربع.' : 'One row per published employee month, including incomplete quarters.'}
+            {' '}{isRtl ? 'تُحسب التكليفات بتاريخ البدء، والتسليمات بتاريخ الإنجاز.' : 'Assignments use start dates and deliveries use completion dates.'}
+          </p>
+          {previewItems.length ? (
+            <div className="space-y-3">
+              <h3 className="flex items-center gap-2 font-semibold">
+                <Table className="size-4 text-emerald-600" />
+                {isRtl ? 'معاينة التصدير' : 'Export preview'}
+                <span className="ms-auto font-normal text-slate-500">
+                  {isRtl ? `عرض ${previewItems.length} من ${previewData.length}` : `Showing ${previewItems.length} of ${previewData.length}`}
+                </span>
+              </h3>
+              <div className="overflow-x-auto rounded-xl border border-slate-200">
+                <table className="w-full whitespace-nowrap text-start text-xs">
+                  <thead className="bg-slate-100 text-slate-600">
+                    <tr>
+                      <th className="p-3 text-start">{isRtl ? 'الموظف' : 'Employee'}</th>
+                      <th className="p-3">{isRtl ? 'الفترة' : 'Period'}</th>
+                      <th className="p-3">{isRtl ? 'الدرجات الشهرية' : 'Monthly scores'}</th>
+                      <th className="p-3">{isRtl ? 'النتيجة' : 'Score'}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {previewItems.map(({ employee, quarter, scores, summary, total }) => (
+                      <tr key={scores[0].id}>
+                        <td className="flex items-center gap-2 p-3 font-semibold">
+                          <UserAvatar src={employee.avatarUrl} name={isRtl ? employee.nameAr : employee.nameEn} size="xs" rounded="full" />
+                          <div>
+                            {isRtl ? employee.nameAr : employee.nameEn}
+                            <div className="whitespace-normal font-normal text-slate-600">{departmentNames(employee, isRtl)}</div>
+                          </div>
+                        </td>
+                        <td dir="ltr" className="p-3 text-center">{summary ? quarter : scores[0].month} / {year}</td>
+                        <td dir="ltr" className="p-3 text-center tabular-nums">{scores.map(score => score.totalScore + '%').join(' · ')}</td>
+                        <td className="p-3 text-center font-bold tabular-nums">{total}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </div>
-
-          {/* Dual Approval Footnote */}
-          <div className="p-3 bg-amber-50/60 border border-amber-200 rounded-xl flex items-center gap-2 text-slate-700 text-[11px]">
-            <HelpCircle className="w-4 h-4 text-amber-600 shrink-0" />
-            <span>
-              {isRtl
-                ? 'ملاحظة: البيانات تتضمن التوقيع والاعتماد الثنائي الإلزامي من المؤسسين (م. محمد عمر و د. غادة) وتصديق د. محمد بدوي.'
-                : 'Note: Mohamed Omar and Dr. Ghada are view-only observers and do not sign or approve operational records.'}
-            </span>
-          </div>
+          ) : (
+            <p className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-600" role="status">
+              {exportFormat === 'matrix'
+                ? isRtl ? 'لا توجد أرباع مكتملة. اختر العرض الشهري لمراجعة الشهور المنشورة.' : 'No complete quarters. Select the monthly format to review published months.'
+                : isRtl ? 'لا توجد تقييمات منشورة في هذه الفترة.' : 'No published reviews in this period.'}
+            </p>
+          )}
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between shrink-0">
+        <div className="p-4 bg-slate-50 border-t border-slate-200 flex flex-wrap gap-2 items-center justify-between shrink-0">
           <span className="text-xs text-slate-500 font-mono">
             {exportFormat === 'matrix' ? 'CSV Matrix Layout' : 'CSV Long Time-Series'} • UTF-8 BOM
           </span>
@@ -325,7 +270,7 @@ export const QuarterlyRawDataExportModal: React.FC<QuarterlyRawDataExportModalPr
             </button>
             <button
               onClick={handleDownload}
-              disabled={isExporting}
+              disabled={isExporting || !previewItems.length}
               className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-2 shadow-sm hover:shadow-md transition disabled:opacity-50"
             >
               <FileDown className="w-4 h-4" />

@@ -9,6 +9,7 @@ import { renderToString } from 'react-dom/server';
 // does at boot. Peripheral views/providers are isolated; no backend is called.
 test('real app startup renders login safely before the user profile has loaded', async () => {
   const components = ['Navbar', 'Sidebar', 'LoginView', 'WelcomeOverlay', 'PwaInstallPrompt', 'PersonalAssistant', 'NotificationDetail', 'CheckOutSummaryModal', 'EmployeeDashboard', 'ExecutiveDashboard', 'EmployeeDirectory', 'MyCVView', 'AttendanceDashboard', 'GeofenceSettingsView', 'SchedulesHolidaysView', 'TasksView', 'TaskPerformanceInsights', 'PMRoom', 'LeaveManagement', 'KPIDashboard', 'ReportsCenter', 'RolesPermissionsView', 'CompanySettingsView'];
+  components.push('DashboardLoading');
   const result = await build({
     stdin: { contents: "export { default as App } from './src/App'; export { setStartupAuth } from 'startup-context';", resolveDir: process.cwd(), loader: 'tsx' },
     bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic', packages: 'external',

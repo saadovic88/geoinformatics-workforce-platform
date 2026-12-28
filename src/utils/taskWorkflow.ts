@@ -56,7 +56,7 @@ export const getVisitedTaskStages = (task: Task) => {
   return visited;
 };
 
-const toCompanyCalendarDate = (value: string) => {
+export const toCompanyCalendarDate = (value: string) => {
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : companyDate(date);

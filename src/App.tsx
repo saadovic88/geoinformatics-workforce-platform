@@ -5,11 +5,13 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { DataProvider, useData } from './context/DataContext';
 
 import { Navbar } from './components/layout/Navbar';
+import { DashboardLoading } from './components/dashboards/DashboardElements';
 import { Sidebar, ActivePage } from './components/layout/Sidebar';
 import { LoginView } from './components/auth/LoginView';
 import { WelcomeOverlay } from './components/auth/WelcomeOverlay';
 import { PwaInstallPrompt } from './components/common/PwaInstallPrompt';
 import { getCurrentCoordinates } from './utils/geoUtils';
+import { COMPANY_TIME_ZONE } from './utils/companyDate';
 import { PersonalAssistant } from './components/common/PersonalAssistant';
 import { NotificationDetail } from './components/common/NotificationDetail';
 import { resolveNotificationTarget } from './utils/notificationTarget';
@@ -37,11 +39,22 @@ const CompanySettingsView = React.lazy(() => import('./components/admin/CompanyS
 const MainAppContent: React.FC = () => {
   const { isAuthenticated, pendingLogoutSummary, setPendingLogoutSummary, currentUser, isFullAccessUser, hasPermission, welcomeUser, dismissWelcome } = useAuth();
   useAutomaticPushNotifications(isAuthenticated ? currentUser?.id : undefined);
-  const { leaveRequests, attendanceRecords, kpiRecords } = useData();
+  const { leaveRequests, attendanceRecords, kpiRecords, dataReady, recordsStale, balancesStale,
+    lastSyncedAt, isSyncing, refreshCompanyData, saveError } = useData();
   const [requestedPage, setActivePage] = useState<ActivePage>('dashboard');
   const [dashboardTarget, setDashboardTarget] = useState<DashboardTarget | null>(null);
   const [assistantDock, setAssistantDock] = useState<HTMLDivElement | null>(null);
   const [isSidebarOpenMobile, setIsSidebarOpenMobile] = useState(false);
+  useEffect(() => {
+    if (!isSidebarOpenMobile) return;
+    const wideScreen = window.matchMedia('(min-width: 64rem)');
+    const closeOnDesktop = () => {
+      if (wideScreen.matches) setIsSidebarOpenMobile(false);
+    };
+    closeOnDesktop();
+    wideScreen.addEventListener('change', closeOnDesktop);
+    return () => wideScreen.removeEventListener('change', closeOnDesktop);
+  }, [isSidebarOpenMobile]);
   const [manualCheckoutModal, setManualCheckoutModal] = useState(false);
   const [notificationAction, setNotificationAction] = useState<{ actionUrl: string; sequence: number } | null>(null);
   const notificationSequence = useRef(0);
@@ -116,7 +129,7 @@ const MainAppContent: React.FC = () => {
   // an administrator who navigates while scrolled down can appear to remain on
   // the previous page even though React has rendered the destination.
   useEffect(() => {
-    mainViewportRef.current?.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    mainViewportRef.current?.scrollTo({ top: 0, behavior: 'instant' });
   }, [activePage, dashboardTarget, notificationAction?.sequence]);
 
   if (!isAuthenticated || !currentUser || !pages) {
@@ -135,6 +148,7 @@ const MainAppContent: React.FC = () => {
         return pages.executive
           ? <ExecutiveDashboard assistantDockRef={setAssistantDock} onNavigate={openDashboardTarget} onOpenCheckOutModal={() => setManualCheckoutModal(true)} />
           : <EmployeeDashboard
+              assistantDockRef={setAssistantDock}
               pages={pages}
               onNavigate={navigateTo}
               onOpenCheckOutModal={() => setManualCheckoutModal(true)}
@@ -145,7 +159,7 @@ const MainAppContent: React.FC = () => {
               onOpenKpi={(id) => handleNotificationAction(`kpi:${id}`)}
             />;
       case 'directory':
-        return <EmployeeDirectory initialDepartmentId={directory?.departmentId} initialVacationDate={directory?.vacationDate} />;
+        return <EmployeeDirectory assistantDockRef={setAssistantDock} initialDepartmentId={directory?.departmentId} initialVacationDate={directory?.vacationDate} initialMissingDate={directory?.missingDate} />;
       case 'my_cv':
         return <MyCVView />;
       case 'attendance_my':
@@ -161,9 +175,9 @@ const MainAppContent: React.FC = () => {
       case 'tasks_team':
         return <TasksView key={`${activePage}-${notificationAction?.sequence || 0}`} filterScope="team" initialViewMode="list" initialTaskId={dashboard?.page === 'tasks_team' ? dashboard.taskId : notificationTarget?.itemId} />;
       case 'tasks_kanban':
-        return <TasksView key={`${activePage}-${notificationAction?.sequence || 0}`} initialViewMode="kanban" initialTaskId={notificationTarget?.itemId} />;
+        return <TasksView key={`${activePage}-${notificationAction?.sequence || 0}`} filterScope={pages.tasks_my ? 'my' : 'team'} initialViewMode="kanban" initialTaskId={notificationTarget?.itemId} />;
       case 'task_insights':
-        return <TaskPerformanceInsights allowExport />;
+        return <TaskPerformanceInsights allowExport assistantDockRef={setAssistantDock} />;
       case 'pm_room':
         return <PMRoom key={notificationAction?.sequence || 0} initialProjectId={notificationTarget?.itemId} />;
       case 'leaves_requests':
@@ -221,9 +235,10 @@ const MainAppContent: React.FC = () => {
       />
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <div inert={isSidebarOpenMobile} className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Navbar */}
         <Navbar
+          sidebarOpen={isSidebarOpenMobile}
           onToggleSidebar={() => setIsSidebarOpenMobile(!isSidebarOpenMobile)}
           onOpenCheckOutModal={() => setManualCheckoutModal(true)}
           onNotificationAction={handleNotificationAction}
@@ -231,9 +246,28 @@ const MainAppContent: React.FC = () => {
 
         {/* Scrollable Viewport */}
         <main ref={mainViewportRef} className="flex-1 overflow-x-hidden overflow-y-auto p-3 sm:p-5 lg:p-8">
+          {dataReady && !saveError && (recordsStale || balancesStale) && (
+            <aside role="status" className="mx-auto mb-4 flex max-w-7xl flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+              <span>
+                {recordsStale ? (isRtl ? 'تعذّر تحديث البيانات.' : 'Could not refresh records.')
+                  : (isRtl ? 'تعذّر تحديث أرصدة الإجازات.' : 'Could not refresh leave balances.')}
+                {recordsStale && lastSyncedAt && <> {isRtl ? 'آخر مزامنة للسجلات' : 'Last record sync'}{' '}
+                  <time dateTime={lastSyncedAt}>{new Date(lastSyncedAt).toLocaleString(isRtl ? 'ar-EG' : 'en-GB',
+                    { timeZone: COMPANY_TIME_ZONE, dateStyle: 'medium', timeStyle: 'short' })}</time>
+                </>}
+              </span>
+              <button type="button" disabled={isSyncing} onClick={() => void refreshCompanyData()} className="min-h-10 px-2 font-bold underline underline-offset-4 disabled:opacity-60">
+                {isSyncing ? (isRtl ? 'جارٍ التحديث…' : 'Refreshing…') : (isRtl ? 'إعادة المحاولة' : 'Try again')}
+              </button>
+            </aside>
+          )}
           <div key={dashboard ? `dashboard-${activePage}` : activePage} data-page={activePage} className="platform-view max-w-7xl mx-auto">
-            <React.Suspense fallback={<div className="grid min-h-64 place-items-center text-sm font-semibold text-slate-500">Loading…</div>}>
-              {renderActiveView()}
+            <React.Suspense fallback={
+              <div role="status" className="platform-loading flex min-h-64 items-center justify-center gap-3 text-sm font-semibold text-slate-600 dark:text-slate-300">
+                {isRtl ? 'جارٍ تحميل الصفحة…' : 'Loading page…'}
+              </div>
+            }>
+              {dataReady ? renderActiveView() : <DashboardLoading />}
             </React.Suspense>
           </div>
         </main>

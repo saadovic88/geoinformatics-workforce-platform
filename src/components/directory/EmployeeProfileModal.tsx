@@ -1,3 +1,6 @@
+import { latestPublished } from '../../utils/kpiSummary';
+import { hasPersonalKpi } from '../../utils/accountNavigation';
+import { departmentNames, employeeDepartments } from '../../utils/departments';
 import React, { useState } from 'react';
 import { User, LeaveBalance } from '../../types';
 import { useData } from '../../context/DataContext';
@@ -109,9 +112,7 @@ export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({ user
   const userBalances = leaveBalances.filter((b) => b.employeeId === user.id);
   const userLeaves = leaveRequests.filter((r) => r.employeeId === user.id);
   const userTasks = tasks.filter((t) => t.assigneeIds.includes(user.id));
-  const userKpi = kpiRecords
-    .filter((k) => k.employeeId === user.id)
-    .sort((a, b) => (b.year - a.year) || (b.month - a.month))[0];
+  const userKpi = hasPersonalKpi(user) ? latestPublished(kpiRecords).get(user.id) : undefined;
   const userLogs = auditLogs.filter((a) => a.userId === user.id);
   const completedTasks = userTasks.filter((task) => task.status === 'completed').length;
   const activeTasks = userTasks.filter((task) => ['in_progress', 'submitted', 'needs_revision', 'blocked', 'overdue'].includes(task.status)).length;
@@ -144,8 +145,8 @@ export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({ user
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-2 sm:p-6 animate-in fade-in">
       <div role="dialog" aria-modal="true" className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[92vh] flex flex-col border border-slate-200 overflow-hidden text-slate-800">
         {/* Header */}
-        <div className="bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 text-white p-4 sm:p-5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-4">
+        <div className="bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 text-white p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-4 sm:flex-1">
             <div className="relative group shrink-0">
               <UserAvatar
                 src={user.avatarUrl}
@@ -170,17 +171,17 @@ export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({ user
                 onChange={(event) => { void handleAvatarUpload(event); }}
               />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-lg font-bold">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-bold [overflow-wrap:anywhere]">
                   {isRtl ? user.nameAr : user.nameEn}
                 </h2>
                 <span className="px-2 py-0.5 rounded-md bg-blue-500/20 text-blue-300 text-xs font-mono font-bold border border-blue-400/30">
                   {user.employeeCode}
                 </span>
               </div>
-              <p className="text-xs text-blue-200">
-                {isRtl ? user.jobTitleAr : user.jobTitleEn} • {user.departmentId.toUpperCase()}
+              <p className="mt-1 text-xs leading-5 text-blue-200">
+                {isRtl ? user.jobTitleAr : user.jobTitleEn} · {departmentNames(user, isRtl)}
               </p>
               <button
                 type="button"
@@ -201,7 +202,7 @@ export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({ user
                   userLeaves,
                   userBalances,
                   userTasks,
-                  kpiRecords.filter((record) => record.employeeId === user.id),
+                  kpiRecords.filter((record) => record.employeeId === user.id && record.status === 'published'),
                   isFullAccessUser ? geofenceZones : undefined
                 )
               }
@@ -220,6 +221,7 @@ export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({ user
             </button>
             <button
               onClick={onClose}
+              aria-label={isRtl ? 'إغلاق ملف الموظف' : 'Close employee profile'}
               className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition"
             >
               <X className="w-5 h-5" />
@@ -324,7 +326,8 @@ export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({ user
                   <div>
                     <span className="text-slate-400 block mb-1">{isRtl ? 'رقم الهاتف' : 'Phone Number'}</span>
                     <input
-                      type="text"
+                      type="tel"
+                      dir="ltr"
                       value={phone}
                       disabled={!canEdit}
                       onChange={(e) => setPhone(e.target.value)}
@@ -346,8 +349,10 @@ export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({ user
                     <span className="font-semibold text-slate-800">{isRtl ? user.jobTitleAr : user.jobTitleEn}</span>
                   </div>
                   <div>
-                    <span className="text-slate-400 block mb-1">{isRtl ? 'القسم المؤسسي' : 'Department'}</span>
-                    <span className="font-semibold text-slate-800 uppercase">{user.departmentId}</span>
+                    <span className="text-slate-400 block mb-1">
+                      {employeeDepartments(user).length > 1 ? (isRtl ? 'الأقسام' : 'Departments') : (isRtl ? 'القسم' : 'Department')}
+                    </span>
+                    <span className="font-semibold text-slate-800">{departmentNames(user, isRtl)}</span>
                   </div>
                   <div>
                     <span className="text-slate-400 block mb-1">{isRtl ? 'تاريخ التعيين' : 'Joining Date'}</span>
@@ -356,7 +361,7 @@ export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({ user
                   <div>
                     <span className="text-slate-400 block mb-1">{isRtl ? 'جهة الاتصال في الطوارئ' : 'Emergency Contact'}</span>
                     <span className="font-medium text-slate-700">
-                      {user.emergencyContact.name} ({user.emergencyContact.relationship}) - {user.emergencyContact.phone}
+                      {user.emergencyContact.name} ({user.emergencyContact.relationship}) - <bdi dir="ltr">{user.emergencyContact.phone}</bdi>
                     </span>
                   </div>
                 </div>
@@ -607,19 +612,19 @@ export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({ user
               <div className="grid grid-cols-2 gap-3">
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                   <span className="text-slate-500 block mb-1">{t('kpiCategoryAttendance')}</span>
-                  <span className="font-bold text-slate-800 text-base">{userKpi.attendanceScore.scoreOutOfWeight} / 20</span>
+                  <span className="font-bold text-slate-800 text-base">{userKpi.attendance} / 20</span>
                 </div>
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                   <span className="text-slate-500 block mb-1">{t('kpiCategoryWork')}</span>
-                  <span className="font-bold text-slate-800 text-base">{userKpi.workScore.scoreOutOfWeight} / 40</span>
+                  <span className="font-bold text-slate-800 text-base">{userKpi.work} / 40</span>
                 </div>
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                   <span className="text-slate-500 block mb-1">{t('kpiCategoryBehavior')}</span>
-                  <span className="font-bold text-slate-800 text-base">{userKpi.behaviorScore.scoreOutOfWeight} / 20</span>
+                  <span className="font-bold text-slate-800 text-base">{userKpi.behavior} / 20</span>
                 </div>
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                   <span className="text-slate-500 block mb-1">{t('kpiCategorySelfDev')}</span>
-                  <span className="font-bold text-slate-800 text-base">{userKpi.selfDevScore.scoreOutOfWeight} / 20</span>
+                  <span className="font-bold text-slate-800 text-base">{userKpi.selfDev} / 20</span>
                 </div>
               </div>
             </div>

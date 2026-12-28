@@ -1,4 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useCompanyDate } from '../../hooks/useCompanyDate';
+import { publishedMonthlyScores, meanScore } from '../../utils/kpiSummary';
+import { toCompanyCalendarDate } from '../../utils/taskWorkflow';
+import React, { useMemo, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../i18n/LanguageContext';
@@ -25,8 +28,8 @@ import { UserAvatar } from '../common/UserAvatar';
 import { QuarterlyReviewExportModal } from './QuarterlyReviewExportModal';
 import { QuarterlyRawDataExportModal } from './QuarterlyRawDataExportModal';
 import { QuarterlyTeamTrendChart } from './QuarterlyTeamTrendChart';
-import { exportRawQuarterlyPerformanceCSV } from '../../utils/kpiQuarterlyExport';
 import { hasPersonalKpi } from '../../utils/accountNavigation';
+import { departmentNames } from '../../utils/departments';
 
 interface KPIDashboardProps {
   initialMode?: 'my' | 'team' | 'reports';
@@ -37,9 +40,12 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
   const { currentUser, users, isFullAccessUser } = useAuth();
   const { kpiRecords, updateKPIRecord, attendanceRecords, tasks } = useData();
   const { t, isRtl } = useLanguage();
+  const today = useCompanyDate();
+  const [currentYear, currentMonth] = today.split('-').map(Number);
+  const scores = useMemo(() => publishedMonthlyScores(kpiRecords), [kpiRecords]);
   const showPersonalKpi = hasPersonalKpi(currentUser);
   const notificationRecord = initialRecordId ? kpiRecords.find(record =>
-    record.id === initialRecordId && (record.employeeId === currentUser.id ? showPersonalKpi : isFullAccessUser)
+    record.id === initialRecordId && record.status === 'published' && (record.employeeId === currentUser.id ? showPersonalKpi : isFullAccessUser)
   ) : undefined;
   const openedNotificationRecord = useRef<string | undefined>(undefined);
 
@@ -59,19 +65,19 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
     if (hasKpiAuthority && initialMode !== 'my') return initialMode;
     return showPersonalKpi ? 'my' : 'team';
   });
-  const [selectedYear, setSelectedYear] = useState(notificationRecord?.year || 2026);
-  const [selectedMonth, setSelectedMonth] = useState<number>(notificationRecord?.month || 9);
+  const [selectedYear, setSelectedYear] = useState(notificationRecord?.year || currentYear);
+  const [selectedMonth, setSelectedMonth] = useState<number>(notificationRecord?.month || currentMonth);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>(notificationRecord?.employeeId || currentUser.id);
   const [isQuarterlyModalOpen, setIsQuarterlyModalOpen] = useState(false);
   const [isRawDataModalOpen, setIsRawDataModalOpen] = useState(false);
 
   // Scoring form state for managers
   const [scoringUser, setScoringUser] = useState<string>(managedUsers[0]?.id || currentUser.id);
-  const [attScore, setAttScore] = useState<number>(18.5);
-  const [workScore, setWorkScore] = useState<number>(37.0);
-  const [behScore, setBehScore] = useState<number>(19.0);
-  const [devScore, setDevScore] = useState<number>(18.0);
-  const [managerNotes, setManagerNotes] = useState<string>('Strong performance in raster GIS inferencing.');
+  const [attScore, setAttScore] = useState<number | ''>('');
+  const [workScore, setWorkScore] = useState<number | ''>('');
+  const [behScore, setBehScore] = useState<number | ''>('');
+  const [devScore, setDevScore] = useState<number | ''>('');
+  const [managerNotes, setManagerNotes] = useState<string>('');
   const [evalSuccess, setEvalSuccess] = useState(false);
   const [evalError, setEvalError] = useState('');
   const [evalSaving, setEvalSaving] = useState(false);
@@ -107,70 +113,49 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
     { num: 12, name: isRtl ? 'ديسمبر' : 'December' },
   ];
 
-  const selectedMonthReviews = kpiRecords.filter(
-    (record) => record.employeeId === selectedEmployeeId && record.month === selectedMonth && record.year === selectedYear
-  );
-  const ownReview = selectedMonthReviews.find((record) => record.evaluatorId === currentUser.id);
-  // The detail page prioritizes the viewer's own review, then falls back to a
-  // historical review. The scorecard below makes every leader's status explicit.
-  const activeKPI = (notificationRecord?.employeeId === selectedEmployeeId && notificationRecord.month === selectedMonth && notificationRecord.year === selectedYear ? notificationRecord : undefined)
-    || ownReview || selectedMonthReviews[0]
-    || (!initialRecordId ? kpiRecords.find((k) => k.employeeId === selectedEmployeeId) : undefined);
-  const averageReviewScore = selectedMonthReviews.length
-    ? Number((selectedMonthReviews.reduce((sum, record) => sum + record.totalScore, 0) / selectedMonthReviews.length).toFixed(1))
-    : undefined;
+  const years = [...new Set([currentYear, currentYear - 1, selectedYear, ...scores.map(score => score.year)])].sort((a,b) => b - a);
+  const periodScores = new Map(scores.filter(score => score.month === selectedMonth && score.year === selectedYear)
+    .map(score => [score.employeeId, score]));
+  const activeKPI = periodScores.get(selectedEmployeeId);
+  const selectedMonthReviews = activeKPI?.reviews ?? [];
+  const annualScores = scores.filter(score => score.employeeId === selectedEmployeeId && score.year === selectedYear);
+  const annualAvg = meanScore(annualScores.map(score => score.totalScore));
+  const formatScore = (score?: number) => score === undefined ? '—' : score + '%';
 
   const targetEmployee = users.find((u) => u.id === selectedEmployeeId) || currentUser;
   const scoringEmployee = users.find((user) => user.id === scoringUser) || currentUser;
-  const scoringMonthReviews = kpiRecords.filter(
-    (record) => record.employeeId === scoringUser && record.year === selectedYear && record.month === selectedMonth
-  );
-
+  const scoringMonthReviews = periodScores.get(scoringUser)?.reviews ?? [];
+  const existingReview = scoringMonthReviews.find(record => record.evaluatorId === currentUser.id);
+  const evaluationKey = [currentUser.id, scoringUser, selectedYear, selectedMonth].join('/');
+  const loadedKey = useRef('');
+  const dirty = useRef(false);
+  const loadedReview = useRef<MonthlyKPIRecord | undefined>(undefined);
   useEffect(() => {
-    if (evalSaving || !hasKpiAuthority || !managedUsers.some((user) => user.id === scoringUser)) return;
-    const existingReview = kpiRecords.find(
-      (record) => record.employeeId === scoringUser && record.year === selectedYear && record.month === selectedMonth && record.evaluatorId === currentUser.id
-    );
-    if (existingReview) {
-      setAttScore(existingReview.attendanceScore.scoreOutOfWeight);
-      setWorkScore(existingReview.workScore.scoreOutOfWeight);
-      setBehScore(existingReview.behaviorScore.scoreOutOfWeight);
-      setDevScore(existingReview.selfDevScore.scoreOutOfWeight);
-      setManagerNotes(existingReview.workScore.managerNotes || '');
-      return;
-    }
-    setAttScore(18.5);
-    setWorkScore(37);
-    setBehScore(18);
-    setDevScore(18);
-    setManagerNotes('');
-  }, [currentUser.id, hasKpiAuthority, kpiRecords, managedUsers, scoringUser, selectedMonth, selectedYear]);
-
-  // Annual calculation: average of 12 months
-  // For demo, generate a realistic 12-month curve
-  const simulated12Months = [
-    { month: 1, name: isRtl ? 'يناير' : 'Jan', score: 91.2 },
-    { month: 2, name: isRtl ? 'فبراير' : 'Feb', score: 92.5 },
-    { month: 3, name: isRtl ? 'مارس' : 'Mar', score: 90.8 },
-    { month: 4, name: isRtl ? 'أبريل' : 'Apr', score: 93.1 },
-    { month: 5, name: isRtl ? 'مايو' : 'May', score: 94.0 },
-    { month: 6, name: isRtl ? 'يونيو' : 'Jun', score: 92.8 },
-    { month: 7, name: isRtl ? 'يوليو' : 'Jul', score: 95.2 },
-    { month: 8, name: isRtl ? 'أغسطس' : 'Aug', score: 93.9 },
-    { month: 9, name: isRtl ? 'سبتمبر' : 'Sep', score: activeKPI ? activeKPI.totalScore : 94.5 },
-    { month: 10, name: isRtl ? 'أكتوبر' : 'Oct', score: 94.0 },
-    { month: 11, name: isRtl ? 'نوفمبر' : 'Nov', score: 95.0 },
-    { month: 12, name: isRtl ? 'ديسمبر' : 'Dec', score: 95.5 },
-  ];
-
-  const annualAvg = parseFloat(
-    (simulated12Months.reduce((acc, m) => acc + m.score, 0) / 12).toFixed(1)
-  );
+    // A realtime refresh for another employee must not reset the manager's draft.
+    if (loadedKey.current === evaluationKey && dirty.current) return;
+    loadedKey.current = evaluationKey;
+    loadedReview.current = existingReview;
+    dirty.current = false;
+    setAttScore(existingReview?.attendanceScore.scoreOutOfWeight ?? '');
+    setWorkScore(existingReview?.workScore.scoreOutOfWeight ?? '');
+    setBehScore(existingReview?.behaviorScore.scoreOutOfWeight ?? '');
+    setDevScore(existingReview?.selfDevScore.scoreOutOfWeight ?? '');
+    setManagerNotes(existingReview?.workScore.managerNotes || '');
+    setEvalError('');
+  }, [evaluationKey, existingReview]);
+  const validScores = [attScore, workScore, behScore, devScore].every((score, i) =>
+    typeof score === 'number' && Number.isFinite(score) && score >= 0 && score <= (i === 1 ? 40 : 20));
+  const sum = Number(attScore) + Number(workScore) + Number(behScore) + Number(devScore);
 
   const handleSaveEvaluation = async () => {
+    if (evalSaving || !validScores || attScore === '' || workScore === '' || behScore === '' || devScore === '') return;
     if (!hasKpiAuthority || !managedUsers.some((user) => user.id === scoringUser)) return;
-    const periodAttendance = attendanceRecords.filter(record => record.employeeId === scoringUser && record.date.startsWith(`${selectedYear}-${String(selectedMonth).padStart(2, '0')}-`));
-    const deliveredTasks = tasks.filter(task => task.assigneeIds.includes(scoringUser) && task.status === 'completed' && (task.completedAt || task.dueDate || '').startsWith(`${selectedYear}-${String(selectedMonth).padStart(2, '0')}`));
+    if (loadedKey.current !== evaluationKey || JSON.stringify(loadedReview.current) !== JSON.stringify(existingReview)) {
+      setEvalError(isRtl ? 'تم تحديث التقييم من جهاز آخر. راجع النسخة المحفوظة قبل النشر.' : 'This evaluation changed on another device. Review the saved version before publishing.');
+      return;
+    }
+    const periodAttendance = attendanceRecords.filter(record => record.employeeId === scoringUser && record.checkInTime && !['absent','on_leave'].includes(record.status) && record.date.startsWith(`${selectedYear}-${String(selectedMonth).padStart(2, '0')}-`));
+    const deliveredTasks = tasks.filter(task => task.assigneeIds.includes(scoringUser) && task.status === 'completed' && toCompanyCalendarDate(task.completedAt || task.lastStatusChangedAt || '')?.startsWith(`${selectedYear}-${String(selectedMonth).padStart(2, '0')}`));
     const total = parseFloat((attScore + workScore + behScore + devScore).toFixed(1));
     const newRecord: MonthlyKPIRecord = {
       id: `kpi_${scoringUser}_${selectedYear}_${selectedMonth}_${currentUser.id}`,
@@ -226,22 +211,21 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
       setEvalError(result.message || (isRtl ? 'تعذر حفظ التقييم.' : 'Could not save evaluation.'));
       return;
     }
+    dirty.current = false;
+    loadedReview.current = newRecord;
     setEvalSuccess(true);
     setTimeout(() => setEvalSuccess(false), 3000);
   };
 
   const handleExportKPIReport = () => {
-    const headers = ['Code', 'Employee', 'Attendance (20%)', 'Work (40%)', 'Behavior (20%)', 'Self-Dev (20%)', 'Total (100%)'];
+    const headers = ['Code', 'Employee', 'Departments', 'Attendance (20%)', 'Work (40%)', 'Behavior (20%)', 'Self-Dev (20%)', 'Total (100%)'];
     const rows = managedUsers.map((u) => {
-      const k = kpiRecords.find((rec) => rec.employeeId === u.id);
+      const k = periodScores.get(u.id);
       return [
         u.employeeCode,
         isRtl ? u.nameAr : u.nameEn,
-        k ? `${k.attendanceScore.scoreOutOfWeight}/20` : '18/20',
-        k ? `${k.workScore.scoreOutOfWeight}/40` : '36/40',
-        k ? `${k.behaviorScore.scoreOutOfWeight}/20` : '19/20',
-        k ? `${k.selfDevScore.scoreOutOfWeight}/20` : '18/20',
-        k ? `${k.totalScore}%` : '91%',
+        departmentNames(u, isRtl),
+        k?.attendance ?? '', k?.work ?? '', k?.behavior ?? '', k?.selfDev ?? '', k?.totalScore ?? '',
       ];
     });
     exportToCSV(`Geoinformatics_KPI_Summary_Month_${selectedMonth}_${selectedYear}`, headers, rows);
@@ -328,6 +312,16 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-3 text-sm font-semibold text-slate-700">
+        {isRtl ? 'فترة التقييم' : 'Evaluation period'}
+        <select aria-label={isRtl ? 'السنة' : 'Year'} disabled={evalSaving} value={selectedYear} onChange={e => setSelectedYear(Number(e.target.value))} className="min-h-10 rounded-lg border border-slate-200 bg-white px-3">
+          {years.map(year => <option key={year}>{year}</option>)}
+        </select>
+        <select aria-label={isRtl ? 'الشهر' : 'Month'} disabled={evalSaving} value={selectedMonth} onChange={e => setSelectedMonth(Number(e.target.value))} className="min-h-10 rounded-lg border border-slate-200 bg-white px-3">
+          {months.map(m => <option key={m.num} value={m.num}>{m.name}</option>)}
+        </select>
+      </div>
+
       {/* 4-Pill Weight Breakdown Formula Banner */}
       <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900 min-[380px]:grid-cols-2 md:grid-cols-4">
         <div className="p-3 sm:p-4 space-y-2">
@@ -408,129 +402,46 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
                     ? (isRtl ? `متوسط ${selectedMonthReviews.length} تقييمات` : `${selectedMonthReviews.length}-review average`)
                     : t('monthlyKPIScore')}
                 </span>
-                <span className="text-3xl font-black text-white">{averageReviewScore ?? activeKPI?.totalScore ?? 94.5}%</span>
+                <span className="text-3xl font-black text-white">{formatScore(activeKPI?.totalScore)}</span>
               </div>
               <div className="p-4 bg-white/10 rounded-2xl border border-white/10 backdrop-blur-xs text-center min-w-[120px]">
                 <span className="text-xs text-amber-200 block mb-0.5">{t('annualKPIScore')}</span>
-                <span className="text-3xl font-black text-amber-300">{annualAvg}%</span>
+                <span className="text-3xl font-black text-amber-300">{formatScore(annualAvg)}</span>
               </div>
             </div>
           </div>
 
-          {/* 4 Weighted Categories Breakdown */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Category 1: Attendance 20% */}
-            <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                <div className="flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-blue-600" />
-                  <h3 className="font-bold text-slate-800 text-sm">{t('kpiCategoryAttendance')}</h3>
+          {activeKPI ? <>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {([
+                [t('kpiCategoryAttendance'), activeKPI.attendance, 20],
+                [t('kpiCategoryWork'), activeKPI.work, 40],
+                [t('kpiCategoryBehavior'), activeKPI.behavior, 20],
+                [t('kpiCategorySelfDev'), activeKPI.selfDev, 20],
+              ] as const).map(([label, score, weight]) => (
+                <div key={label} className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 text-sm font-bold text-slate-800">
+                  <h3>{label}</h3>
+                  <bdi className="block text-xl tabular-nums">{score} / {weight}</bdi>
+                  <div className="h-1.5 rounded-full bg-slate-100">
+                    <div className="h-full rounded-full bg-blue-600 transition-[width]" style={{width: (score * 100 / weight) + '%'}} />
+                  </div>
                 </div>
-                <span className="font-black text-blue-700 text-sm">
-                  {activeKPI?.attendanceScore.scoreOutOfWeight ?? 18.5} / 20
-                </span>
-              </div>
-              <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                <div
-                  className="bg-blue-600 h-full rounded-full"
-                  style={{ width: `${((activeKPI?.attendanceScore.scoreOutOfWeight ?? 18.5) / 20) * 100}%` }}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2 text-xs text-slate-600 pt-1">
-                <span>{isRtl ? 'أيام الحضور: ' : 'Present Days: '}<b>21</b></span>
-                <span>{isRtl ? 'أيام الغياب: ' : 'Absence Days: '}<b>0</b></span>
-                <span>{isRtl ? 'دقائق التأخير: ' : 'Late Minutes: '}<b>22 {isRtl ? 'دقيقة' : 'mins'}</b></span>
-                <span>{isRtl ? 'الالتزام بالسياج: ' : 'Geofence Adherence: '}<b>98.5%</b></span>
-              </div>
-              <p className="text-[11px] text-slate-500 italic bg-slate-50 p-2 rounded-lg">
-                "{activeKPI?.attendanceScore.managerNotes || 'Zero unexcused absences. Strong punctuality record.'}"
-              </p>
+              ))}
             </div>
-
-            {/* Category 2: Work Performance 40% */}
-            <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                <div className="flex items-center gap-2">
-                  <CheckSquare className="w-4 h-4 text-emerald-600" />
-                  <h3 className="font-bold text-slate-800 text-sm">{t('kpiCategoryWork')}</h3>
+            {selectedMonthReviews.map(review => {
+              const notes = [...new Set([review.attendanceScore, review.workScore, review.behaviorScore, review.selfDevScore]
+                .map(item => item.managerNotes?.trim()).filter(Boolean))];
+              return <div key={review.id} className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
+                <div className="flex justify-between gap-2 font-bold">
+                  <span>{review.reviewedBy || (isRtl ? 'تقييم منشور' : 'Published review')}</span>
+                  <bdi>{formatScore(review.totalScore)}</bdi>
                 </div>
-                <span className="font-black text-emerald-700 text-sm">
-                  {activeKPI?.workScore.scoreOutOfWeight ?? 37.0} / 40
-                </span>
-              </div>
-              <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                <div
-                  className="bg-emerald-600 h-full rounded-full"
-                  style={{ width: `${((activeKPI?.workScore.scoreOutOfWeight ?? 37.0) / 40) * 100}%` }}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2 text-xs text-slate-600 pt-1">
-                <span>{isRtl ? 'المهام المنجزة: ' : 'Completed Tasks: '}<b>4</b></span>
-                <span>{isRtl ? 'نسبة الالتزام بالموعد: ' : 'On-Time Rate: '}<b>95%</b></span>
-                <span>{isRtl ? 'تقييم الجودة: ' : 'Quality Score: '}<b>92 / 100</b></span>
-                <span>{isRtl ? 'الفعالية الزمنية: ' : 'Actual vs Est: '}<b>{isRtl ? 'مثالية' : 'Optimal'}</b></span>
-              </div>
-              <p className="text-[11px] text-slate-500 italic bg-slate-50 p-2 rounded-lg">
-                "{activeKPI?.workScore.managerNotes || 'High-precision spatial outputs, negligible rework.'}"
-              </p>
-            </div>
-
-            {/* Category 3: Behavior 20% */}
-            <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                <div className="flex items-center gap-2">
-                  <HeartHandshake className="w-4 h-4 text-purple-600" />
-                  <h3 className="font-bold text-slate-800 text-sm">{t('kpiCategoryBehavior')}</h3>
-                </div>
-                <span className="font-black text-purple-700 text-sm">
-                  {activeKPI?.behaviorScore.scoreOutOfWeight ?? 19.0} / 20
-                </span>
-              </div>
-              <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                <div
-                  className="bg-purple-600 h-full rounded-full"
-                  style={{ width: `${((activeKPI?.behaviorScore.scoreOutOfWeight ?? 19.0) / 20) * 100}%` }}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2 text-xs text-slate-600 pt-1">
-                <span>{isRtl ? 'العمل الجماعي: ' : 'Team Collaboration: '}<b>5 / 5</b></span>
-                <span>{isRtl ? 'الالتزام بالسياسات: ' : 'Policy Compliance: '}<b>5 / 5</b></span>
-                <span>{isRtl ? 'سرعة الاستجابة: ' : 'Responsiveness: '}<b>{isRtl ? 'ممتازة' : 'Excellent'}</b></span>
-                <span>{isRtl ? 'مستوى الانتماء: ' : 'Commitment: '}<b>{isRtl ? 'عالي' : 'High'}</b></span>
-              </div>
-              <p className="text-[11px] text-slate-500 italic bg-slate-50 p-2 rounded-lg">
-                "{activeKPI?.behaviorScore.managerNotes || 'Exemplary teamwork across GIS and Remote Sensing divisions.'}"
-              </p>
-            </div>
-
-            {/* Category 4: Self-Development 20% */}
-            <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                <div className="flex items-center gap-2">
-                  <GraduationCap className="w-4 h-4 text-amber-600" />
-                  <h3 className="font-bold text-slate-800 text-sm">{t('kpiCategorySelfDev')}</h3>
-                </div>
-                <span className="font-black text-amber-700 text-sm">
-                  {activeKPI?.selfDevScore.scoreOutOfWeight ?? 18.0} / 20
-                </span>
-              </div>
-              <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                <div
-                  className="bg-amber-600 h-full rounded-full"
-                  style={{ width: `${((activeKPI?.selfDevScore.scoreOutOfWeight ?? 18.0) / 20) * 100}%` }}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2 text-xs text-slate-600 pt-1">
-                <span>{isRtl ? 'ساعات التدريب: ' : 'Learning Hours: '}<b>16 {isRtl ? 'ساعة' : 'hrs'}</b></span>
-                <span>{isRtl ? 'الشهادات الفنية: ' : 'Certificates: '}<b>1</b></span>
-                <span>{isRtl ? 'ورش العمل: ' : 'Workshops: '}<b>2</b></span>
-                <span>{isRtl ? 'مستوى الكفاءة: ' : 'Skill Level: '}<b>{isRtl ? 'متقدم' : 'Advanced'}</b></span>
-              </div>
-              <p className="text-[11px] text-slate-500 italic bg-slate-50 p-2 rounded-lg">
-                "{activeKPI?.selfDevScore.managerNotes || 'Completed Advanced Spatial Deep Learning credential.'}"
-              </p>
-            </div>
-          </div>
+                {notes.map(note => <p key={note} className="mt-2 whitespace-pre-wrap break-words">{note}</p>)}
+              </div>;
+            })}
+          </> : <p className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">
+            {isRtl ? 'لم يُنشر تقييم لهذا الشهر.' : 'No evaluation published for this month.'}
+          </p>}
 
           {/* 12-Month Performance Trend Chart */}
           <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-4">
@@ -540,24 +451,25 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
                 <h3 className="font-bold text-slate-800 text-sm">{t('annualTrend')} ({selectedYear})</h3>
               </div>
               <span className="text-xs font-bold text-blue-700">
-                Annual Mean: {annualAvg}%
+                {annualScores.length} / 12 {isRtl ? 'شهرًا' : 'months'}
               </span>
             </div>
 
-            {/* Simulated Clean SVG / Bar Chart for 12 months */}
-            <div className="grid grid-cols-12 gap-2 items-end h-40 pt-4 px-2">
-              {simulated12Months.map((m) => {
-                const heightPercent = Math.max(10, ((m.score - 70) / 30) * 100);
-                const isSelected = m.month === selectedMonth;
+
+            <div className="grid grid-cols-6 md:grid-cols-12 gap-2 items-end pt-4 px-2">
+              {months.map(m => {
+                const score = annualScores.find(entry => entry.month === m.num)?.totalScore;
+                const heightPercent = score ?? 0;
+                const isSelected = m.num === selectedMonth;
 
                 return (
-                  <div
-                    key={m.month}
-                    onClick={() => setSelectedMonth(m.month)}
-                    className="flex flex-col items-center gap-1.5 h-full justify-end cursor-pointer group"
+                  <button type="button" aria-pressed={isSelected}
+                    key={m.num}
+                    onClick={() => setSelectedMonth(m.num)}
+                    className="flex flex-col items-center gap-1.5 h-36 justify-end cursor-pointer group"
                   >
                     <span className="text-[10px] font-bold text-slate-600 group-hover:text-blue-600 transition">
-                      {m.score}%
+                      {formatScore(score)}
                     </span>
                     <div className="w-full bg-slate-100 rounded-t-lg h-full flex items-end overflow-hidden">
                       <div
@@ -572,9 +484,9 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
                         isSelected ? 'font-bold text-blue-700' : 'text-slate-400'
                       }`}
                     >
-                      {m.name}
+                      {isRtl ? m.name : m.name.slice(0, 3)}
                     </span>
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -618,8 +530,9 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
 
           {/* Visual Trend Component: Aggregated Quarterly Line Chart for Team Comparison */}
           <QuarterlyTeamTrendChart
+            canEvaluate={canEvaluate}
             onSelectEmployeeForEvaluation={(empId) => setScoringUser(empId)}
-            defaultQuarter={selectedMonth <= 3 ? 'Q1' : selectedMonth <= 6 ? 'Q2' : selectedMonth <= 9 ? 'Q3' : 'Q4'}
+            year={selectedYear} defaultQuarter={selectedMonth <= 3 ? 'Q1' : selectedMonth <= 6 ? 'Q2' : selectedMonth <= 9 ? 'Q3' : 'Q4'}
           />
 
           <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200/80 shadow-xs space-y-5">
@@ -634,9 +547,9 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Select Employee to Evaluate</label>
+                <label className="font-semibold text-slate-700 block mb-1">{isRtl ? 'الموظف' : 'Employee to evaluate'}</label>
                 <select
-                  value={scoringUser}
+                  disabled={evalSaving} value={scoringUser}
                   onChange={(e) => setScoringUser(e.target.value)}
                   className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold"
                 >
@@ -649,9 +562,9 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
               </div>
 
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Evaluation Month</label>
+                <label className="font-semibold text-slate-700 block mb-1">{isRtl ? 'شهر التقييم' : 'Evaluation month'}</label>
                 <select
-                  value={selectedMonth}
+                  disabled={evalSaving} value={selectedMonth}
                   onChange={(e) => setSelectedMonth(Number(e.target.value))}
                   className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold"
                 >
@@ -677,7 +590,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
                   </p>
                 </div>
                 <span className="rounded-full bg-white border border-slate-200 px-2.5 py-1 text-[11px] font-bold text-slate-700">
-                  {scoringMonthReviews.length}/3 {isRtl ? 'تقييمات منشورة' : 'reviews published'}
+                  {scoringMonthReviews.length} {isRtl ? 'تقييمات منشورة' : 'reviews published'}
                 </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -707,56 +620,80 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
               )}
             </div>
 
-            {/* 4 Score inputs */}
+            <fieldset disabled={evalSaving} onChange={() => {dirty.current = true; setEvalSuccess(false);}} className="min-w-0 space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
               <div className="p-3.5 bg-blue-50/50 rounded-xl border border-blue-200 space-y-1">
-                <span className="font-bold text-slate-800 block text-xs">1. Attendance (Max 20)</span>
+                <label htmlFor="kpi-attendance-score" className="font-bold text-slate-800 block text-xs">
+                  {isRtl ? 'الحضور والالتزام (من 20)' : 'Attendance (out of 20)'}
+                </label>
                 <input
+                  id="kpi-attendance-score"
                   type="number"
+                  inputMode="decimal"
+                  dir="ltr"
+                  required
                   min="0"
                   max="20"
-                  step="0.5"
+                  step="any"
                   value={attScore}
-                  onChange={(e) => setAttScore(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setAttScore(e.target.value === '' ? '' : Number(e.target.value))}
                   className="w-full p-2 rounded-lg bg-white border border-blue-300 font-bold text-sm"
                 />
               </div>
 
               <div className="p-3.5 bg-emerald-50/50 rounded-xl border border-emerald-200 space-y-1">
-                <span className="font-bold text-slate-800 block text-xs">2. Work Performance (Max 40)</span>
+                <label htmlFor="kpi-work-score" className="font-bold text-slate-800 block text-xs">
+                  {isRtl ? 'إنجاز المهام (من 40)' : 'Work performance (out of 40)'}
+                </label>
                 <input
+                  id="kpi-work-score"
                   type="number"
+                  inputMode="decimal"
+                  dir="ltr"
+                  required
                   min="0"
                   max="40"
-                  step="0.5"
+                  step="any"
                   value={workScore}
-                  onChange={(e) => setWorkScore(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setWorkScore(e.target.value === '' ? '' : Number(e.target.value))}
                   className="w-full p-2 rounded-lg bg-white border border-emerald-300 font-bold text-sm"
                 />
               </div>
 
               <div className="p-3.5 bg-purple-50/50 rounded-xl border border-purple-200 space-y-1">
-                <span className="font-bold text-slate-800 block text-xs">3. Behavior & Policy (Max 20)</span>
+                <label htmlFor="kpi-behavior-score" className="font-bold text-slate-800 block text-xs">
+                  {isRtl ? 'السلوك المهني (من 20)' : 'Professional conduct (out of 20)'}
+                </label>
                 <input
+                  id="kpi-behavior-score"
                   type="number"
+                  inputMode="decimal"
+                  dir="ltr"
+                  required
                   min="0"
                   max="20"
-                  step="0.5"
+                  step="any"
                   value={behScore}
-                  onChange={(e) => setBehScore(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setBehScore(e.target.value === '' ? '' : Number(e.target.value))}
                   className="w-full p-2 rounded-lg bg-white border border-purple-300 font-bold text-sm"
                 />
               </div>
 
               <div className="p-3.5 bg-amber-50/50 rounded-xl border border-amber-200 space-y-1">
-                <span className="font-bold text-slate-800 block text-xs">4. Self-Development (Max 20)</span>
+                <label htmlFor="kpi-development-score" className="font-bold text-slate-800 block text-xs">
+                  {isRtl ? 'التطوير الذاتي (من 20)' : 'Self-development (out of 20)'}
+                </label>
                 <input
+                  id="kpi-development-score"
                   type="number"
+                  inputMode="decimal"
+                  dir="ltr"
+                  required
                   min="0"
                   max="20"
-                  step="0.5"
+                  step="any"
                   value={devScore}
-                  onChange={(e) => setDevScore(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setDevScore(e.target.value === '' ? '' : Number(e.target.value))}
                   className="w-full p-2 rounded-lg bg-white border border-amber-300 font-bold text-sm"
                 />
               </div>
@@ -765,33 +702,35 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
             {/* Calculated Total */}
             <div className="p-4 bg-slate-900 text-white rounded-xl flex items-center justify-between">
               <div>
-                <span className="text-xs text-slate-400 block">Computed Monthly KPI Score (Sum of 4 Pillars)</span>
+                <span className="text-xs text-slate-400 block">{isRtl ? 'إجمالي التقييم الشهري' : 'Monthly score'}</span>
                 <span className="text-2xl font-black text-white">
-                  {(attScore + workScore + behScore + devScore).toFixed(1)} / 100%
+                  {validScores ? sum.toFixed(1) : '—'} / 100
                 </span>
               </div>
               <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold border border-emerald-400/30">
-                Formula Validated
+                {validScores ? (isRtl ? 'مكتمل' : 'Complete') : (isRtl ? 'أدخل الدرجات ضمن الحدود' : 'Enter scores within range')}
               </span>
             </div>
 
             <div>
-              <label className="font-semibold text-slate-700 block mb-1 text-xs">Manager Feedback & Development Plan</label>
+              <label htmlFor="kpi-manager-notes" className="font-semibold text-slate-700 block mb-1 text-xs">{isRtl ? 'ملاحظات المسؤول وخطة التطوير' : 'Manager feedback and development plan'}</label>
               <textarea
+                id="kpi-manager-notes"
                 rows={3}
                 value={managerNotes}
                 onChange={(e) => setManagerNotes(e.target.value)}
-                placeholder="Specific guidance, highlights, or required training modules..."
+                placeholder={isRtl ? 'أضف ملاحظاتك على الأداء' : 'Add your feedback'}
                 className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs"
               />
             </div>
 
+            </fieldset>
             {evalError && <p role="alert" className="text-xs text-red-700">{evalError}</p>}
             {evalSuccess && <p role="status" className="text-xs text-emerald-700">{isRtl ? 'تم حفظ التقييم.' : 'Evaluation saved.'}</p>}
             <div className="flex justify-end pt-2">
               <button
                 onClick={handleSaveEvaluation}
-                disabled={evalSaving}
+                disabled={evalSaving || !validScores}
                 className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition disabled:opacity-50"
               >
                 {isRtl ? `نشر تقييمي باسم ${currentUser.nameAr}` : `Publish My Evaluation as ${currentUser.nameEn}`}
@@ -806,18 +745,18 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
         <div className="space-y-6">
           {/* Quarterly Team Performance Trend Line Chart */}
           <QuarterlyTeamTrendChart
-            defaultQuarter={selectedMonth <= 3 ? 'Q1' : selectedMonth <= 6 ? 'Q2' : selectedMonth <= 9 ? 'Q3' : 'Q4'}
+            year={selectedYear} defaultQuarter={selectedMonth <= 3 ? 'Q1' : selectedMonth <= 6 ? 'Q2' : selectedMonth <= 9 ? 'Q3' : 'Q4'}
           />
 
           {/* 12-Month Department-wide KPI Comparison & Trends */}
-          <DepartmentKPITrendsVisualizer
+          <DepartmentKPITrendsVisualizer year={selectedYear}
             onOpenQuarterlyModal={() => setIsQuarterlyModalOpen(true)}
           />
 
           <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
             <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
               <h3 className="font-bold text-slate-800 text-sm">
-                {isRtl ? 'جدول تقييمات الأداء لكافة موظفي الشركة (16 موظفاً)' : 'Master Company-wide KPI Roster (16 Staff)'}
+                {isRtl ? 'تقييمات الشهر' : 'Monthly evaluations'} ({managedUsers.length})
               </h3>
               <div className="flex items-center gap-2">
                 <button
@@ -849,7 +788,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase">
               <tr>
                 <th className="p-3 text-start">Employee</th>
-                <th className="p-3 text-start">Department</th>
+                <th className="p-3 text-start">{isRtl ? 'الأقسام' : 'Departments'}</th>
                 <th className="p-3 text-start">Attendance (20%)</th>
                 <th className="p-3 text-start">Work Delivery (40%)</th>
                 <th className="p-3 text-start">Behavior (20%)</th>
@@ -859,7 +798,7 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
             </thead>
             <tbody className="divide-y divide-slate-100">
               {managedUsers.map((u) => {
-                const kpi = kpiRecords.find((r) => r.employeeId === u.id);
+                const kpi = periodScores.get(u.id);
                 return (
                   <tr key={u.id} className="hover:bg-slate-50/70 transition">
                     <td className="p-3">
@@ -878,21 +817,21 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
                         </div>
                       </div>
                     </td>
-                    <td className="p-3 uppercase text-slate-600 font-medium">{u.departmentId}</td>
+                    <td className="p-3 text-slate-600 font-medium">{departmentNames(u, isRtl)}</td>
                     <td className="p-3 font-semibold text-blue-800">
-                      {kpi?.attendanceScore.scoreOutOfWeight ?? 18.5} / 20
+                      {kpi?.attendance ?? '—'} / 20
                     </td>
                     <td className="p-3 font-semibold text-emerald-800">
-                      {kpi?.workScore.scoreOutOfWeight ?? 37.0} / 40
+                      {kpi?.work ?? '—'} / 40
                     </td>
                     <td className="p-3 font-semibold text-purple-800">
-                      {kpi?.behaviorScore.scoreOutOfWeight ?? 19.0} / 20
+                      {kpi?.behavior ?? '—'} / 20
                     </td>
                     <td className="p-3 font-semibold text-amber-800">
-                      {kpi?.selfDevScore.scoreOutOfWeight ?? 18.0} / 20
+                      {kpi?.selfDev ?? '—'} / 20
                     </td>
                     <td className="p-3 font-black text-slate-900 text-sm">
-                      {kpi?.totalScore ?? 92.5}%
+                      {formatScore(kpi?.totalScore)}
                     </td>
                   </tr>
                 );
@@ -907,14 +846,14 @@ export const KPIDashboard: React.FC<KPIDashboardProps> = ({ initialMode = 'my', 
       <QuarterlyReviewExportModal
         isOpen={isQuarterlyModalOpen}
         onClose={() => setIsQuarterlyModalOpen(false)}
-        defaultQuarter={selectedMonth <= 3 ? 'Q1' : selectedMonth <= 6 ? 'Q2' : selectedMonth <= 9 ? 'Q3' : 'Q4'}
+        year={selectedYear} defaultQuarter={selectedMonth <= 3 ? 'Q1' : selectedMonth <= 6 ? 'Q2' : selectedMonth <= 9 ? 'Q3' : 'Q4'}
       />
 
       {/* Quarterly Raw Performance Data Export Modal */}
       <QuarterlyRawDataExportModal
         isOpen={isRawDataModalOpen}
         onClose={() => setIsRawDataModalOpen(false)}
-        defaultQuarter={selectedMonth <= 3 ? 'Q1' : selectedMonth <= 6 ? 'Q2' : selectedMonth <= 9 ? 'Q3' : 'Q4'}
+        year={selectedYear} defaultQuarter={selectedMonth <= 3 ? 'Q1' : selectedMonth <= 6 ? 'Q2' : selectedMonth <= 9 ? 'Q3' : 'Q4'}
       />
     </div>
   );

@@ -15,34 +15,41 @@ import {
   CheckCircle2,
   Users,
   Building,
-  ShieldCheck,
 } from 'lucide-react';
 import {
   QuarterType,
+  kpiDepartments,
   calculateQuarterlyPerformance,
   exportQuarterlyCSV,
   exportQuarterlyPDF,
   exportRawQuarterlyPerformanceCSV,
 } from '../../utils/kpiQuarterlyExport';
 import { UserAvatar } from '../common/UserAvatar';
+import { departmentNames } from '../../utils/departments';
 
 interface QuarterlyReviewExportModalProps {
   isOpen: boolean;
   onClose: () => void;
-  defaultQuarter?: QuarterType;
+  defaultQuarter: QuarterType;
+  year: number;
 }
 
 export const QuarterlyReviewExportModal: React.FC<QuarterlyReviewExportModalProps> = ({
   isOpen,
   onClose,
-  defaultQuarter = 'Q3',
+  defaultQuarter,
+  year,
 }) => {
   const { users, currentUser } = useAuth();
   const { kpiRecords, attendanceRecords, tasks } = useData();
   const { t, isRtl } = useLanguage();
 
   const [selectedQuarter, setSelectedQuarter] = useState<QuarterType>(defaultQuarter);
-  const [selectedYear, setSelectedYear] = useState<number>(2026);
+  const [selectedYear, setSelectedYear] = useState(year);
+  React.useEffect(() => {
+    setSelectedYear(year);
+    setSelectedQuarter(defaultQuarter);
+  }, [year, defaultQuarter, isOpen]);
   const [selectedDepartment, setSelectedDepartment] = useState<string>('all');
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [isExportingCsv, setIsExportingCsv] = useState(false);
@@ -50,6 +57,7 @@ export const QuarterlyReviewExportModal: React.FC<QuarterlyReviewExportModalProp
 
   // Compute live quarterly data based on filters
   const quarterlyData = useMemo(() => {
+    if (!isOpen) return null;
     return calculateQuarterlyPerformance(
       users,
       kpiRecords,
@@ -57,9 +65,9 @@ export const QuarterlyReviewExportModal: React.FC<QuarterlyReviewExportModalProp
       selectedYear,
       selectedDepartment
     );
-  }, [users, kpiRecords, selectedQuarter, selectedYear, selectedDepartment]);
+  }, [users, kpiRecords, selectedQuarter, selectedYear, selectedDepartment, isOpen]);
 
-  if (!isOpen) return null;
+  if (!isOpen || !quarterlyData) return null;
 
   const { items, stats } = quarterlyData;
 
@@ -72,12 +80,7 @@ export const QuarterlyReviewExportModal: React.FC<QuarterlyReviewExportModalProp
 
   const departmentsList = [
     { id: 'all', nameEn: 'All Departments', nameAr: 'كافة الأقسام والمجموعات' },
-    { id: 'executive', nameEn: 'Executive Management', nameAr: 'الإدارة التنفيذية العليا' },
-    { id: 'gis', nameEn: 'GIS Department', nameAr: 'قسم نظم المعلومات الجغرافية' },
-    { id: 'remote_sensing', nameEn: 'Remote Sensing Department', nameAr: 'قسم الاستشعار عن بعد' },
-    { id: 'technical', nameEn: 'Technical Systems', nameAr: 'قسم الأنظمة والتقنية' },
-    { id: 'administrative', nameEn: 'Administration', nameAr: 'الشؤون الإدارية' },
-    { id: 'training', nameEn: 'Training & Development', nameAr: 'قسم التدريب والتأهيل' },
+    ...kpiDepartments(users),
   ];
 
   const handleDownloadCsv = () => {
@@ -143,8 +146,8 @@ export const QuarterlyReviewExportModal: React.FC<QuarterlyReviewExportModalProp
               </div>
               <p className="text-xs text-blue-200 mt-0.5">
                 {isRtl
-                  ? 'تقرير تحليلي مخصص للاجتماعات الإدارية، تقييمات الربع السنوي، وأرشفة HR المعتمدة'
-                  : 'Executive reporting dossier for manager quarterly reviews and HR archival records'}
+                  ? 'يعتمد الترتيب على متوسط التقييمات المنشورة لشهور الربع الثلاثة.'
+                  : 'Rankings use the mean of three published monthly scores.'}
               </p>
             </div>
           </div>
@@ -184,8 +187,8 @@ export const QuarterlyReviewExportModal: React.FC<QuarterlyReviewExportModalProp
                 onChange={(e) => setSelectedYear(Number(e.target.value))}
                 className="bg-transparent text-xs font-bold text-slate-800 outline-none cursor-pointer"
               >
-                <option value={2026}>2026</option>
-                <option value={2025}>2025</option>
+                {[...new Set([year, ...kpiRecords.filter(r => r.status === 'published').map(r => r.year)])]
+                  .sort((a, b) => b - a).map(value => <option key={value} value={value}>{value}</option>)}
               </select>
             </div>
 
@@ -194,6 +197,7 @@ export const QuarterlyReviewExportModal: React.FC<QuarterlyReviewExportModalProp
               <Building className="w-4 h-4 text-slate-500" />
               <span className="text-xs font-semibold text-slate-600">{isRtl ? 'القسم:' : 'Dept:'}</span>
               <select
+                aria-label={isRtl ? 'القسم' : 'Department'}
                 value={selectedDepartment}
                 onChange={(e) => setSelectedDepartment(e.target.value)}
                 className="bg-transparent text-xs font-bold text-slate-800 outline-none cursor-pointer"
@@ -211,7 +215,7 @@ export const QuarterlyReviewExportModal: React.FC<QuarterlyReviewExportModalProp
           <div className="flex items-center gap-2">
             <button
               onClick={handleDownloadCsv}
-              disabled={isExportingCsv}
+              disabled={isExportingCsv || !items.length}
               className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition disabled:opacity-50"
             >
               <FileSpreadsheet className="w-4 h-4" />
@@ -220,15 +224,16 @@ export const QuarterlyReviewExportModal: React.FC<QuarterlyReviewExportModalProp
 
             <button
               onClick={handleDownloadPdf}
-              disabled={isExportingPdf}
+              disabled={isExportingPdf || !items.length}
               className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition disabled:opacity-50"
             >
               <FileText className="w-4 h-4" />
-              <span>{isExportingPdf ? (isRtl ? 'جاري إنشاء PDF...' : 'Generating...') : (isRtl ? 'تنزيل PDF رسمي' : 'Download PDF Report')}</span>
+              <span>{isExportingPdf ? (isRtl ? 'جاري إنشاء PDF...' : 'Generating...') : (isRtl ? 'تنزيل PDF' : 'Download PDF Report')}</span>
             </button>
 
             <button
               onClick={handlePrint}
+              disabled={!items.length}
               title={isRtl ? 'طباعة التقرير' : 'Print / Save PDF'}
               className="p-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 transition"
             >
@@ -239,6 +244,15 @@ export const QuarterlyReviewExportModal: React.FC<QuarterlyReviewExportModalProp
 
         {/* Content Body */}
         <div className="p-5 space-y-5 overflow-y-auto flex-1">
+          {!items.length ? (
+            <div className="py-8 text-center" role="status">
+              <Calendar className="mx-auto mb-3 size-6 text-blue-600 dark:text-blue-300" />
+              <h3 className="font-semibold">{isRtl ? 'لم يكتمل تقييم الربع بعد' : 'No complete quarterly scores yet'}</h3>
+              <p className="mt-1 text-sm text-slate-500">
+                {isRtl ? 'يظهر التقرير عند نشر تقييمات الشهور الثلاثة لموظف واحد على الأقل.' : 'At least one employee needs a published review for all three months.'}
+              </p>
+            </div>
+          ) : <>
           {/* Executive Stats Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="p-3.5 bg-blue-50/70 border border-blue-200/80 rounded-xl space-y-1">
@@ -249,7 +263,7 @@ export const QuarterlyReviewExportModal: React.FC<QuarterlyReviewExportModalProp
                 {stats.totalEmployees}
               </span>
               <span className="text-[10px] text-blue-600 font-medium block">
-                {isRtl ? '100% نسبة تغطية المنظومة' : '100% Roster Coverage'}
+                {isRtl ? `من إجمالي ${stats.eligibleEmployees} موظف` : `Out of ${stats.eligibleEmployees} eligible staff`}
               </span>
             </div>
 
@@ -261,9 +275,7 @@ export const QuarterlyReviewExportModal: React.FC<QuarterlyReviewExportModalProp
                 {stats.averageScore}%
               </span>
               <span className="text-[10px] text-emerald-600 font-medium block">
-                {stats.averageScore >= 90
-                  ? (isRtl ? 'مستوى أداء ممتاز' : 'High Performance Level')
-                  : (isRtl ? 'مستوى أداء مرضي' : 'Satisfactory Performance')}
+                {isRtl ? 'متوسط نتائج الموظفين المكتملة' : 'Complete quarters only'}
               </span>
             </div>
 
@@ -369,8 +381,8 @@ export const QuarterlyReviewExportModal: React.FC<QuarterlyReviewExportModalProp
                           </div>
                         </div>
                       </td>
-                      <td className="p-3 uppercase font-medium text-slate-600 text-[11px]">
-                        {item.employee.departmentId}
+                      <td className="p-3 whitespace-normal font-medium text-slate-600 text-[11px]">
+                        {departmentNames(item.employee, isRtl)}
                       </td>
                       <td className="p-3 text-center font-semibold text-blue-800">
                         {item.attendanceAvg} / 20
@@ -411,56 +423,20 @@ export const QuarterlyReviewExportModal: React.FC<QuarterlyReviewExportModalProp
             </div>
           </div>
 
-          {/* Official Signatures Footnote */}
-          <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2 text-slate-600">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              <span>
-                {isRtl
-                  ? 'التقرير معتمد ثنائياً من المؤسسين (م. محمد عمر و د. غادة) ومصدق من الإدارة التنفيذية.'
-                  : 'Mohamed Omar and Dr. Ghada have view-only observer access and do not sign this report.'}
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={handleDownloadRawCsv}
-                className="text-emerald-700 hover:underline font-bold text-xs flex items-center gap-1"
-                title="Download raw performance data with all monthly pillars & task drivers"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>{isRtl ? 'تحميل البيانات الخام (Raw CSV)' : 'Download Raw CSV'}</span>
-              </button>
-              <span className="text-slate-300">|</span>
-              <button
-                onClick={handleDownloadCsv}
-                className="text-slate-700 hover:underline font-bold text-xs flex items-center gap-1"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>{isRtl ? 'ملخص الربع (CSV)' : 'Executive CSV'}</span>
-              </button>
-              <span className="text-slate-300">|</span>
-              <button
-                onClick={handleDownloadPdf}
-                className="text-blue-700 hover:underline font-bold text-xs flex items-center gap-1"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>{isRtl ? 'تحميل كـ PDF' : 'Download PDF'}</span>
-              </button>
-            </div>
-          </div>
+          </>}
         </div>
 
         {/* Footer */}
-        <div className="p-4 bg-white border-t border-slate-200 flex items-center justify-between shrink-0">
+        <div className="p-4 bg-white border-t border-slate-200 flex flex-wrap gap-2 items-center justify-between shrink-0">
           <span className="text-xs text-slate-500">
             {isRtl
-              ? `جاهز للتصدير: ${items.length} موظفاً للفترة ${selectedQuarter} ${selectedYear}`
-              : `Ready to export: ${items.length} records for ${selectedQuarter} ${selectedYear}`}
+              ? `تقييمات مكتملة ${items.length} · ${selectedQuarter} ${selectedYear}`
+              : `${items.length} complete records · ${selectedQuarter} ${selectedYear}`}
           </span>
           <div className="flex items-center gap-2">
             <button
               onClick={handleDownloadRawCsv}
-              disabled={isExportingRawCsv}
+              disabled={isExportingRawCsv || !items.length}
               className="px-4 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold flex items-center gap-1.5 transition disabled:opacity-50"
             >
               <Download className="w-4 h-4 text-emerald-600" />
@@ -474,7 +450,7 @@ export const QuarterlyReviewExportModal: React.FC<QuarterlyReviewExportModalProp
             </button>
             <button
               onClick={handleDownloadPdf}
-              disabled={isExportingPdf}
+              disabled={isExportingPdf || !items.length}
               className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-md transition disabled:opacity-50"
             >
               <FileText className="w-4 h-4" />

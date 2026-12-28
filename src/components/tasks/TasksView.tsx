@@ -1,4 +1,5 @@
 import { canAssignTeamTask } from '../../utils/leadershipTaskAssignment';
+import { deliveryDepartment } from '../../utils/departments';
 import React, { useEffect, useMemo, useState } from "react";
 import { newestFirst } from '../../utils/newestFirst';
 import {
@@ -49,7 +50,8 @@ import {
   formatTaskAttachmentSize,
   validateTaskAttachment,
 } from "../../utils/taskAttachments";
-import { addCompanyDays, companyDate, isCompanyDateRange } from "../../utils/companyDate";
+import { useCompanyDate } from "../../hooks/useCompanyDate";
+import { addCompanyDays, isCompanyDateRange } from "../../utils/companyDate";
 import { supabase } from "../../lib/supabase";
 
 interface TasksViewProps {
@@ -169,7 +171,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const c = <T,>(ar: T, en: T) => (isRtl ? ar : en);
   const locale = isRtl ? "ar-EG" : "en-GB";
   const [viewMode, setViewMode] = useState<ViewMode>(initialViewMode);
-  const [scope, setScope] = useState<"my" | "team">(filterScope);
+  const scope = filterScope;
   const [period, setPeriod] = useState<TaskPeriod>("all");
   const [query, setQuery] = useState("");
   const [priority, setPriority] = useState<"all" | TaskPriority>("all");
@@ -193,7 +195,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const [reviewNotes, setReviewNotes] = useState("");
   const [returnStageTarget, setReturnStageTarget] = useState<TaskStatus | "">("");
   const [editing, setEditing] = useState(false);
-  const companyToday = useMemo(() => companyDate(), []);
+  const companyToday = useCompanyDate();
   const defaultDueDate = useMemo(() => addCompanyDays(companyToday, 7), [companyToday]);
   const [draft, setDraft] = useState({
     title: "",
@@ -272,6 +274,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
       }).sort(newestFirst),
     [
       tasks,
+      companyToday,
       scope,
       period,
       priority,
@@ -380,7 +383,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
       title: draft.title.trim(),
       projectName: draft.projectName.trim() || c("أعمال عامة", "General work"),
       description: draft.description.trim(),
-      departmentId: currentUser.departmentId,
+      departmentId: deliveryDepartment(currentUser, users.filter(user => draft.assigneeIds.includes(user.id))),
+      departmentSource: 'delivery',
       creatorId: currentUser.id,
       assigneeIds: draft.assigneeIds,
       priority: draft.priority,
@@ -585,10 +589,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 </h1>
               </div>
               <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">
-                {c(
-                  "تابع مهامك وتقدم العمل من مكان واحد.",
-                  "Follow tasks and progress in one place.",
-                )}
+                {scope === 'team'
+                  ? c('تابع مهام الفريق ومواعيد التسليم.', 'Track team tasks and deadlines.')
+                  : c('تابع مهامك ومواعيد التسليم.', 'Track your tasks and deadlines.')}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
