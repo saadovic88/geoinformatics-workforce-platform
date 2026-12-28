@@ -440,7 +440,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
                           <div className="space-y-1 text-[11px] min-w-[172px]">
                             <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-100 text-[10px]">
                               <span className="font-bold text-slate-700">
-                                {isRtl ? `${approvedCount}/${requiredLeaveApprovals(req, users.find(user => user.id === req.employeeId))} موافقات` : `${approvedCount}/${requiredLeaveApprovals(req, users.find(user => user.id === req.employeeId))} approved`}
+                                {isRtl ? `${approvedCount} موافق — المطلوب ${requiredLeaveApprovals(req, users.find(user => user.id === req.employeeId))}` : `${approvedCount} approved — ${requiredLeaveApprovals(req, users.find(user => user.id === req.employeeId))} required`}
                               </span>
                               {rejectedCount > 0 && (
                                 <span className="font-bold text-rose-600">{isRtl ? `${rejectedCount} رفض` : `${rejectedCount} rejected`}</span>
@@ -584,7 +584,7 @@ export const LeaveManagement: React.FC<LeaveManagementProps> = ({ initialTab = '
 
                     <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
                       <span className="font-bold text-slate-700">
-                        {isRtl ? `حالة التوقيعات: ${approvedCount}/${requiredLeaveApprovals(req, users.find(user => user.id === req.employeeId))} موافق` : `Signature progress: ${approvedCount}/${requiredLeaveApprovals(req, users.find(user => user.id === req.employeeId))} approved`}
+                        {isRtl ? `حالة التوقيعات: ${approvedCount} موافق — المطلوب ${requiredLeaveApprovals(req, users.find(user => user.id === req.employeeId))}` : `Signature progress: ${approvedCount} approved — ${requiredLeaveApprovals(req, users.find(user => user.id === req.employeeId))} required`}
                       </span>
                       <span className="text-emerald-700">{isRtl ? `${approvedCount} موافق` : `${approvedCount} approved`}</span>
                       <span className="text-amber-700">{isRtl ? `${pendingCount} بانتظار التوقيع` : `${pendingCount} awaiting`}</span>

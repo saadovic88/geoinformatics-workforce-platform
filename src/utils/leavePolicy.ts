@@ -1,15 +1,15 @@
 import { User, LeaveRequest } from '../types';
 
-export function requiredLeaveApprovals(request: Pick<LeaveRequest, 'leaveType' | 'approvalSteps'>, requester?: Pick<User, 'email'>) {
-  const oneApproval = requester?.email.toLowerCase() === 'saad.barghouth@geoinformatics.com'
-    && ['annual', 'casual', 'sick', 'emergency', 'unpaid'].includes(request.leaveType);
+export function requiredLeaveApprovals(request: Pick<LeaveRequest, 'leaveType' | 'approvalSteps'>, _requester?: Pick<User, 'email'>) {
+  const oneApproval = ['annual', 'casual', 'sick', 'emergency', 'unpaid', 'late_arrival', 'early_leave', 'short_hourly'].includes(request.leaveType);
   return oneApproval ? 1 : Math.max(1, request.approvalSteps.length);
 }
 
 export function leaveDecisionStatus(request: Pick<LeaveRequest, 'leaveType' | 'approvalSteps'>, requester?: Pick<User, 'email'>): LeaveRequest['status'] {
-  if (request.approvalSteps.some(step => step.status === 'rejected')) return 'rejected';
   const count = request.approvalSteps.filter(step => step.status === 'approved').length;
-  return count >= requiredLeaveApprovals(request, requester) ? 'approved' : count > 0 ? 'partially_approved' : 'pending_approval';
+  if (count >= requiredLeaveApprovals(request, requester)) return 'approved';
+  if (request.approvalSteps.some(step => step.status === 'rejected')) return 'rejected';
+  return count > 0 ? 'partially_approved' : 'pending_approval';
 }
 
 export function isApprovedVacationOnDate(request: LeaveRequest, date: string, fullDay = false) {
